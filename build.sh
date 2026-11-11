@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Builds dist/glyphdelve.love, a Windows zip (fused exe) and a Linux tarball.
+# Needs: zip, unzip, curl, and squashfs-tools (unsquashfs) for the Linux bundle.
+set -euo pipefail
+cd "$(dirname "$0")"
+V=11.5
+mkdir -p dist .cache
+rm -rf dist/*
+zip -q -9 dist/glyphdelve.love conf.lua main.lua data.lua gen.lua game.lua render.lua sfx.lua selftest.lua font.ttf FONT-LICENSE.txt
+
+fetch() { [ -f ".cache/$1" ] || curl -sSL -o ".cache/$1" "https://github.com/love2d/love/releases/download/$V/$1"; }
+
+# Windows: love.exe with the game appended, plus LÖVE's DLLs
+fetch love-$V-win64.zip
+rm -rf .cache/win && unzip -q .cache/love-$V-win64.zip -d .cache/win
+W=dist/glyphdelve-windows
+mkdir -p $W
+cat .cache/win/love-$V-win64/love.exe dist/glyphdelve.love > $W/glyphdelve.exe
+cp .cache/win/love-$V-win64/*.dll .cache/win/love-$V-win64/license.txt $W/
+(cd dist && zip -q -r glyphdelve-windows.zip glyphdelve-windows && rm -rf glyphdelve-windows)
+
+# Linux: LÖVE's official AppImage contents plus a launcher script
+fetch love-$V-x86_64.AppImage
+L=dist/glyphdelve-linux
+mkdir -p $L
+OFF=$(LC_ALL=C grep -aobm1 'hsqs' .cache/love-$V-x86_64.AppImage | tail -1 | cut -d: -f1)
+for off in $(LC_ALL=C grep -aob 'hsqs' .cache/love-$V-x86_64.AppImage | cut -d: -f1); do
+  if unsquashfs -q -o "$off" -d $L/love .cache/love-$V-x86_64.AppImage >/dev/null 2>&1; then break; fi
+  rm -rf $L/love
+done
+cp dist/glyphdelve.love $L/
+cat > $L/glyphdelve <<'S'
+#!/bin/sh
+# Runs the bundled LÖVE runtime; falls back to a system-wide `love` if needed.
+D="$(cd "$(dirname "$0")" && pwd)"
+if [ -x "$D/love/AppRun" ]; then exec "$D/love/AppRun" "$D/glyphdelve.love" "$@"; fi
+exec love "$D/glyphdelve.love" "$@"
+S
+chmod +x $L/glyphdelve
+tar -C dist -czf dist/glyphdelve-linux.tar.gz glyphdelve-linux && rm -rf $L
+ls -la dist

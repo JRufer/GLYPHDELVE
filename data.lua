@@ -1,0 +1,139 @@
+-- Static game data: colours, custom glyphs, items, monsters, biomes, lore.
+local D = {}
+
+D.BG = {0.165, 0.165, 0.17}
+
+D.C = {
+  stone = {0.56, 0.56, 0.57}, dstone = {0.40, 0.40, 0.42}, white = {0.92, 0.92, 0.90},
+  brown = {0.62, 0.37, 0.18}, dbrown = {0.42, 0.26, 0.15}, orange = {0.95, 0.56, 0.20},
+  green = {0.36, 0.58, 0.40}, dgreen = {0.24, 0.42, 0.28}, lime = {0.62, 0.78, 0.35},
+  yellow = {1.0, 0.92, 0.22}, gold = {0.95, 0.68, 0.20}, red = {1.0, 0.42, 0.30},
+  cyan = {0.30, 0.82, 0.82}, blue = {0.30, 0.48, 0.80}, purple = {0.68, 0.38, 0.74},
+  pink = {0.90, 0.50, 0.65}, cream = {0.96, 0.86, 0.62}, bone = {0.82, 0.80, 0.70},
+  ember = {1.0, 0.45, 0.12}, grey = {0.62, 0.62, 0.62}, dgrey = {0.36, 0.36, 0.37},
+  teal = {0.25, 0.60, 0.55}, moss = {0.45, 0.55, 0.30},
+}
+
+-- custom 8x8 glyphs, stored in the atlas at byte codes 128+
+D.G = { CHECK = "\128", BRICK = "\129", TUFT = "\130", CHEST = "\131", FLAME = "\132",
+        GEM = "\133", COIN = "\134", PIP = "\135", CURSOR = "\136", SLAB = "\137",
+        DOTS = "\138", RUBBLE = "\139", BLOCK = "\140" }
+D.custom = {
+  [128] = {"11001100","11001100","00110011","00110011","11001100","11001100","00110011","00110011"},
+  [129] = {"11101110","11101110","00000000","10111011","10111011","00000000","11101110","11101110"},
+  [130] = {"00000000","00000000","00010000","00010010","01010010","01001010","00000000","00000000"},
+  [131] = {"00000000","01111110","11111111","11000011","11111111","11011011","11111111","00000000"},
+  [132] = {"00010000","00011000","00111000","00111100","01101110","01100110","00111100","00011000"},
+  [133] = {"00000000","00011000","00111100","01111110","01111110","00111100","00011000","00000000"},
+  [134] = {"00011000","00111100","00011000","00111100","01111110","01111110","00111100","00000000"},
+  [135] = {"00000000","01111110","01111110","01111110","01111110","01111110","01111110","00000000"},
+  [136] = {"11000000","11110000","11111100","11111111","11111100","11110000","11000000","00000000"},
+  [137] = {"00000000","11110111","11110111","00000000","00000000","01111011","01111011","00000000"},
+  [138] = {"00000000","01100000","01100000","00000110","00000110","00000000","00110000","00110000"},
+  [139] = {"00000000","00000000","00001100","01101100","01100000","00000110","00110110","00110000"},
+  [140] = {"11111111","11111111","11111111","11111111","11111111","11111111","11111111","11111111"},
+}
+
+local C, G = D.C, D.G
+
+-- ITEMS ---------------------------------------------------------------
+D.items = {
+  -- weapons: dmg range, energy cost, durability
+  dagger = {name="Dagger", g="!", col=C.cream, kind="weapon", dmg={2,4}, en=1, dur=70, desc="Light. Triple damage on unaware foes"},
+  sword  = {name="Sword",  g="/", col=C.white, kind="weapon", dmg={3,6}, en=1, dur=60, desc="Reliable blade"},
+  axe    = {name="Axe",    g="P", col=C.gold,  kind="weapon", dmg={4,7}, en=2, dur=50, cleave=true, desc="Cleaves every adjacent foe"},
+  spear  = {name="Spear",  g="|", col=C.brown, kind="weapon", dmg={3,5}, en=1, dur=55, reach=true, desc="Strikes two tiles in a line"},
+  mace   = {name="Mace",   g="T", col=C.grey,  kind="weapon", dmg={5,9}, en=2, dur=65, stun=true, desc="Heavy. May stun"},
+  bow    = {name="Bow",    g=")", col=C.brown, kind="bow", dmg={3,6}, dur=45, desc="Press F to loose an arrow"},
+  arrows = {name="Arrows", g="-", col=C.cream, kind="ammo", stack=true, desc="Ammunition for a bow"},
+  shield = {name="Shield", g="]", col=C.brown, kind="shield", dur=40, desc="Blocks blows. Waiting braces it"},
+  cloak  = {name="Cloak",  g="n", col=C.orange, kind="armor", armor=1, desc="Armor 1"},
+  mail   = {name="Mail",   g="H", col=C.grey,   kind="armor", armor=2, desc="Armor 2"},
+  -- charms: passive while carried
+  feather = {name="Feather", g="~", col=C.white,  kind="charm", desc="Traps do not trigger"},
+  scale   = {name="Scale",   g="^", col=C.teal,   kind="charm", desc="Armor +1"},
+  moss    = {name="Moss",    g="*", col=C.moss,   kind="charm", desc="Slowly mends wounds"},
+  leaf    = {name="Leaf",    g="*", col=C.green,  kind="charm", desc="Hunger grows slower"},
+  cinder  = {name="Cinder",  g="*", col=C.ember,  kind="charm", desc="Your light reaches further"},
+  fang    = {name="Fang",    g="v", col=C.bone,   kind="charm", desc="Kills restore 1 health"},
+  -- consumables
+  food     = {name="Food",     g="%", col=C.orange, kind="use", stack=true, desc="Fills the belly"},
+  medicine = {name="Medicine", g="&", col=C.red,    kind="use", stack=true, desc="Restores health"},
+  dew      = {name="Dew",      g="u", col=C.cyan,   kind="use", stack=true, desc="Makes health regenerate"},
+  serum    = {name="Serum",    g="j", col=C.gold,   kind="use", stack=true, desc="Cures ailments, restores energy"},
+  oil      = {name="Oil",      g="o", col=C.ember,  kind="use", stack=true, desc="Hurl at the nearest foe. Burns"},
+  map      = {name="Chart",    g="?", col=C.cream,  kind="use", stack=true, desc="Reveals this floor"},
+  blink    = {name="Blink Rune", g="?", col=C.purple, kind="use", stack=true, desc="Whisks you elsewhere"},
+  whet     = {name="Whetstone", g="=", col=C.grey,  kind="use", stack=true, desc="Restores and hones your weapon"},
+  key      = {name="Key",      g="f", col=C.yellow, kind="key", stack=true, desc="Opens a gilded chest"},
+  sunstone = {name="Sunstone", g=G.GEM, col=C.yellow, kind="quest", desc="It hums with stolen daylight"},
+}
+for id, it in pairs(D.items) do it.id = id end
+
+-- loot tables: {id, weight, minDepth}
+D.loot = {
+  {"food",10,1},{"medicine",9,1},{"dew",4,1},{"serum",4,2},{"oil",5,2},{"map",3,1},{"blink",3,2},
+  {"whet",3,2},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
+  {"mace",2,4},{"bow",3,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
+  {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
+}
+
+-- MONSTERS -------------------------------------------------------------
+-- ai: melee | erratic | ranged | web | slow | phase | boss
+D.monsters = {
+  {id="rat",      name="Rat",       g="r", col=C.brown,  hp=5,  dmg={1,2}, xp=6,  d={1,3}, ai="melee",  desc="Bold when hungry. Always hungry"},
+  {id="bat",      name="Bat",       g="b", col=C.purple, hp=4,  dmg={1,2}, xp=7,  d={1,4}, ai="erratic", fast=true, desc="Flits about without pattern"},
+  {id="hatch",    name="Hatchling", g="a", col=C.lime,   hp=4,  dmg={1,3}, xp=7,  d={1,3}, ai="melee",  desc="Newly hatched, already biting"},
+  {id="wriggler", name="Wriggler",  g="w", col=C.pink,   hp=7,  dmg={1,3}, xp=9,  d={1,4}, ai="melee",  poison=true, desc="Its bite festers"},
+  {id="snake",    name="Adder",     g="S", col=C.gold,   hp=9,  dmg={2,3}, xp=12, d={2,5}, ai="melee",  poison=true, desc="Patient and venomous"},
+  {id="arach",    name="Arachnid",  g="A", col=C.purple, hp=11, dmg={2,4}, xp=15, d={2,6}, ai="web",    desc="Spins webs that bind"},
+  {id="archer",   name="Archer",    g="R", col=C.bone,   hp=9,  dmg={2,4}, xp=16, d={2,7}, ai="ranged", desc="Dead hands, steady aim"},
+  {id="skel",     name="Skeleton",  g="s", col=C.bone,   hp=13, dmg={2,5}, xp=16, d={3,6}, ai="melee",  desc="Rattles toward the living"},
+  {id="undead",   name="Undead",    g="U", col=C.red,    hp=22, dmg={3,6}, xp=22, d={3,7}, ai="slow",   desc="Slow. Do not let it corner you"},
+  {id="ghoul",    name="Ghoul",     g="G", col=C.yellow, hp=18, dmg={3,6}, xp=24, d={4,8}, ai="melee",  desc="Feeds on what the crypt keeps"},
+  {id="myco",     name="Myconid",   g="M", col=C.cyan,   hp=16, dmg={2,4}, xp=22, d={5,8}, ai="melee",  slow=true, desc="Its spores weigh on the limbs"},
+  {id="wraith",   name="Wraith",    g="W", col=C.cyan,   hp=14, dmg={3,5}, xp=28, d={5,8}, ai="phase",  drain=true, desc="Walks through walls. Drinks vigor"},
+  {id="imp",      name="Cinder Imp",g="i", col=C.ember,  hp=12, dmg={3,5}, xp=26, d={6,8}, ai="ranged", fast=false, desc="Spits fire from afar"},
+  {id="ogre",     name="Ogre",      g="O", col=C.moss,   hp=36, dmg={5,9}, xp=40, d={6,8}, ai="slow",   desc="A wall with fists"},
+  {id="warden",   name="Vault Warden", g="V", col=C.ember, hp=95, dmg={5,9}, xp=200, d={99,99}, ai="boss", desc="Keeper of the Sunstone"},
+}
+D.monById = {}
+for _, m in ipairs(D.monsters) do D.monById[m.id] = m end
+
+-- BIOMES per depth -----------------------------------------------------
+D.depths = {
+  {biome="forest", names={"Thornwood Verge","Hollow Grove","The Wilting Mile"}},
+  {biome="ruins",  names={"Forgotten Passage","Sunken Cloister","Broken Arcade"}},
+  {biome="ruins",  names={"Hall of Dust","The Low Archive","Drowned Stair"}},
+  {biome="crypt",  names={"Weeping Ossuary","Spider Crypt","Chapel of Moths"}},
+  {biome="crypt",  names={"The Long Sleep","Gravewarden Row","Vault of Names"}},
+  {biome="cave",   names={"Fungal Hollow","Glowmire","The Dripping Dark"}},
+  {biome="cave",   names={"Sporefall Deep","Blind Lake","Rootless Cavern"}},
+  {biome="vault",  names={"The Ember Vault"}},
+}
+D.MAXDEPTH = #D.depths
+
+D.lore = {
+  "The stone reads: THE SUN WAS NOT LOST. IT WAS LOCKED AWAY",
+  "Scratched low on the wall: do not wait for the slow ones",
+  "A tally of days, abandoned after the ninth row",
+  "The stone reads: EIGHT STAIRS DOWN, ONE LIGHT UP",
+  "Someone carved: the Warden only keeps what we gave it",
+  "A faded mural of a city under a black disc",
+  "The stone reads: STEEL DULLS. PLAN FOR IT",
+  "Carved in haste: webs burn",
+  "A child's drawing of a door with a sun behind it",
+  "The stone reads: REST IS A WEAPON",
+}
+
+-- LEGACY (meta progression) -------------------------------------------
+D.legacy = {
+  {id="vigor",   name="Vigor",     max=5, cost=25, desc="+4 max health per rank"},
+  {id="stamina", name="Stamina",   max=2, cost=60, desc="+1 max energy per rank"},
+  {id="pack",    name="Packrat",   max=3, cost=30, desc="+2 bag slots per rank"},
+  {id="lantern", name="Lantern",   max=2, cost=40, desc="+1 light radius per rank"},
+  {id="larder",  name="Larder",    max=2, cost=25, desc="Begin with extra food and medicine"},
+  {id="armory",  name="Armory",    max=2, cost=50, desc="Begin with a better blade"},
+}
+
+return D

@@ -1,0 +1,826 @@
+-- Game rules: turns, combat, items, monsters, field of view, light.
+local D = require "data"
+local Gen = require "gen"
+local rnd = love.math.random
+local C = D.C
+
+local Game = {}
+local G -- current run state
+Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end }
+Game.ui = { menu = function() end, close = function() end }
+
+local function idx(x, y) return (y - 1) * G.map.w + x end
+local function tile(x, y) return Gen.get(G.map, x, y) end
+local function setTile(x, y, t) Gen.set(G.map, x, y, t) end
+local function cheb(ax, ay, bx, by) return math.max(math.abs(ax - bx), math.abs(ay - by)) end
+
+function Game.state() return G end
+function Game.itemDef(it) return D.items[it.id] end
+function Game.itemName(it)
+  if it.id == "gold" then return "Coins" end
+  local n = D.items[it.id].name
+  if it.plus and it.plus > 0 then n = n .. " +" .. it.plus end
+  return n
+end
+function Game.itemGlyph(it)
+  if it.id == "gold" then return D.G.COIN, C.gold end
+  local d = D.items[it.id]; return d.g, d.col
+end
+function Game.monName(m) return m.def.name .. (m.plus > 0 and (" +" .. m.plus) or "") end
+
+function Game.msg(s) G.message = s; G.msgT = 4; table.insert(G.log, 1, s); G.log[9] = nil end
+local msg = Game.msg
+
+local function has(id)
+  for _, it in ipairs(G.p.bag) do if it.id == id then return it end end
+end
+Game.has = has
+
+function Game.newItem(id, n)
+  local d = D.items[id]
+  local it = { id = id, n = n or 1, plus = 0 }
+  if d and d.dur then it.dur = d.dur end
+  return it
+end
+
+local function rollLoot(good)
+  local depth = G.depth
+  local total, pool = 0, {}
+  for _, l in ipairs(D.loot) do
+    local k = D.items[l[1]].kind
+    if l[3] <= depth and (not good or k == "charm" or k == "weapon" or k == "armor" or k == "shield" or k == "bow") then
+      pool[#pool + 1] = l; total = total + l[2]
+    end
+  end
+  local r = rnd() * total
+  for _, l in ipairs(pool) do
+    r = r - l[2]
+    if r <= 0 then
+      local it = Game.newItem(l[1])
+      local d = D.items[l[1]]
+      if l[1] == "arrows" then it.n = rnd(5, 10) end
+      if d.kind == "weapon" or d.kind == "bow" then
+        if rnd() < 0.2 + (good and 0.3 or 0) then it.plus = 1 end
+        if depth > 4 and rnd() < 0.15 then it.plus = 2 end
+      end
+      return it
+    end
+  end
+  return Game.newItem("food")
+end
+
+function Game.bagCap() return 10 + 2 * (G.legacy.pack or 0) end
+
+local function addItem(it)
+  local p = G.p
+  if it.id == "gold" then p.gold = p.gold + it.n; return true end
+  local d = D.items[it.id]
+  if d.stack then
+    local e = has(it.id)
+    if e then e.n = e.n + it.n; return true end
+  end
+  if #p.bag >= Game.bagCap() then return false end
+  p.bag[#p.bag + 1] = it
+  G.save.codex[it.id] = true
+  return true
+end
+Game.addItem = addItem
+
+local function dropNear(x, y, it)
+  for r = 0, 3 do
+    for dy = -r, r do for dx = -r, r do
+      local nx, ny = x + dx, y + dy
+      local t = tile(nx, ny)
+      if (t == "floor" or t == "grass" or t == "rubble" or t == "dooropen") and not G.items[idx(nx, ny)] then
+        G.items[idx(nx, ny)] = it; return true
+      end
+    end end
+  end
+end
+
+-- FIELD OF VIEW (recursive shadowcasting) ----------------------------
+local mult = { { 1, 0, 0, -1, -1, 0, 0, 1 }, { 0, 1, -1, 0, 0, -1, 1, 0 }, { 0, 1, 1, 0, 0, -1, -1, 0 }, { 1, 0, 0, 1, -1, 0, 0, -1 } }
+local function castLight(cx, cy, row, startS, endS, radius, xx, xy, yx, yy)
+  if startS < endS then return end
+  local r2 = radius * radius
+  local newStart
+  for j = row, radius do
+    local dx, dy = -j - 1, -j
+    local blocked = false
+    while dx <= 0 do
+      dx = dx + 1
+      local X, Y = cx + dx * xx + dy * xy, cy + dx * yx + dy * yy
+      local lS, rS = (dx - 0.5) / (dy + 0.5), (dx + 0.5) / (dy - 0.5)
+      if startS < rS then
+      elseif endS > lS then break
+      else
+        local inb = X >= 1 and Y >= 1 and X <= G.map.w and Y <= G.map.h
+        if inb and dx * dx + dy * dy < r2 then
+          local i = idx(X, Y); G.vis[i] = true; G.seen[i] = true
+        end
+        local op = (not inb) or Gen.opaque[G.map.t[idx(X, Y)]]
+        if blocked then
+          if op then newStart = rS
+          else blocked = false; startS = newStart end
+        elseif op and j < radius then
+          blocked = true
+          castLight(cx, cy, j + 1, startS, lS, radius, xx, xy, yx, yy)
+          newStart = rS
+        end
+      end
+    end
+    if blocked then break end
+  end
+end
+
+function Game.lightRadius()
+  return 6 + (G.legacy.lantern or 0) + (has("cinder") and 2 or 0)
+end
+
+function Game.computeFOV()
+  local p = G.p
+  G.vis = {}
+  local i0 = idx(p.x, p.y); G.vis[i0] = true; G.seen[i0] = true
+  for oct = 1, 8 do castLight(p.x, p.y, 1, 1.0, 0.0, 11, mult[1][oct], mult[2][oct], mult[3][oct], mult[4][oct]) end
+  -- light
+  local L = {}
+  local pr = Game.lightRadius()
+  local function addSource(sx, sy, r, power)
+    for y = sy - r, sy + r do for x = sx - r, sx + r do
+      if x >= 1 and y >= 1 and x <= G.map.w and y <= G.map.h then
+        local i = idx(x, y)
+        if G.vis[i] then
+          local d = math.sqrt((x - sx) ^ 2 + (y - sy) ^ 2)
+          if d < r then
+            local v = power * (1 - d / r) ^ 1.2
+            if v > (L[i] or 0) then L[i] = v end
+          end
+        end
+      end
+    end end
+  end
+  addSource(p.x, p.y, pr + 1, 1)
+  for _, s in ipairs(G.sources) do
+    if math.abs(s.x - p.x) < 20 and math.abs(s.y - p.y) < 14 then addSource(s.x, s.y, s.r, s.p) end
+  end
+  if G.map.biome == "forest" then -- pale daylight under the canopy
+    for i in pairs(G.vis) do L[i] = math.max(L[i] or 0, 0.3) end
+  end
+  G.light = L
+  -- reveal traps
+  for dy = -2, 2 do for dx = -2, 2 do
+    local x, y = p.x + dx, p.y + dy
+    if tile(x, y) == "trap" and not G.trapSeen[idx(x, y)] then
+      local d = cheb(0, 0, dx, dy)
+      if rnd() < (d <= 1 and 0.6 or 0.15) then G.trapSeen[idx(x, y)] = true; msg("You spot a trap") end
+    end
+  end end
+  for _, m in ipairs(G.mons) do if G.vis[idx(m.x, m.y)] then G.save.codex[m.def.id] = true end end
+end
+
+-- LEVEL SETUP ----------------------------------------------------------
+local function spawnMon(def, x, y, plus)
+  plus = plus or 0
+  local m = { def = def, x = x, y = y, rx = x, ry = y, plus = plus, awake = false, stun = 0, tick = 0,
+    hp = math.floor(def.hp * (1 + 0.5 * plus)), flash = 0 }
+  m.maxhp = m.hp
+  G.mons[#G.mons + 1] = m
+  G.monAt[idx(x, y)] = m
+  return m
+end
+
+function Game.enter(depth)
+  G.depth = depth
+  local m = Gen.make(depth)
+  G.map = m
+  G.mons, G.monAt, G.items, G.seen, G.vis, G.light, G.trapSeen, G.shops, G.used = {}, {}, {}, {}, {}, {}, {}, {}, {}
+  G.sources = {}
+  for y = 1, m.h do for x = 1, m.w do
+    local t = m.t[idx(x, y)]
+    if t == "torch" then G.sources[#G.sources + 1] = { x = x, y = y, r = 6, p = 0.95 }
+    elseif t == "mushroom" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.6 }
+    elseif t == "lava" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.8 }
+    elseif t == "shrine" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.7 } end
+  end end
+  local p = G.p
+  p.x, p.y, p.rx, p.ry = m.start.x, m.start.y, m.start.x, m.start.y
+  local free = Gen.freeCells(m)
+  local fi = 1
+  local function nextFree(minD)
+    while fi <= #free do
+      local c = free[fi]; fi = fi + 1
+      local d = m.dist0[idx(c.x, c.y)]
+      if d and d >= minD and not G.monAt[idx(c.x, c.y)] and not G.items[idx(c.x, c.y)] then return c end
+    end
+  end
+  if m.biome == "vault" then
+    spawnMon(D.monById.warden, m.boss.x, m.boss.y).awake = false
+    for _ = 1, 6 do
+      local c = nextFree(8); if c then spawnMon(D.monById[rnd() < 0.5 and "imp" or "ghoul"], c.x, c.y) end
+    end
+  else
+    local pool = {}
+    for _, d in ipairs(D.monsters) do if d.d[1] <= depth and depth <= d.d[2] then pool[#pool + 1] = d end end
+    for _ = 1, 9 + depth * 2 do
+      local c = nextFree(9)
+      if c then
+        local r = rnd()
+        spawnMon(pool[rnd(#pool)], c.x, c.y, r < 0.03 and 2 or (r < 0.14 and 1 or 0))
+      end
+    end
+  end
+  for _ = 1, 5 + rnd(3) do local c = nextFree(4); if c then G.items[idx(c.x, c.y)] = rollLoot() end end
+  for _ = 1, 6 do local c = nextFree(4); if c then G.items[idx(c.x, c.y)] = { id = "gold", n = rnd(4, 9) + depth * 2 } end end
+  G.areaT = 5
+  G.snap = true
+  Game.computeFOV()
+  msg(m.name)
+  Game.fx.sfx("stairs")
+end
+
+function Game.newRun(save)
+  local lg = save.legacy
+  G = { save = save, legacy = lg, turn = 0, log = {}, message = "", msgT = 0, kills = 0 }
+  local p = { hp = 20 + 4 * (lg.vigor or 0), en = 3 + (lg.stamina or 0), lv = 1, xp = 0, gold = 0, hunger = 0,
+    bag = {}, poison = 0, slow = 0, regen = 0, burn = 0, enTick = 0, brace = false, flash = 0, hop = 0 }
+  p.maxhp, p.maxen = p.hp, p.en
+  G.p = p
+  local w = Game.newItem((lg.armory or 0) >= 1 and "sword" or "dagger")
+  if (lg.armory or 0) >= 2 then w.plus = 1 end
+  w.eq = true; p.bag[1] = w; p.weapon = w
+  addItem(Game.newItem("food", 2 + (lg.larder or 0)))
+  addItem(Game.newItem("medicine", 1 + (lg.larder or 0)))
+  Game.enter(1)
+  return G
+end
+
+-- COMBAT ---------------------------------------------------------------
+local function gainXP(n)
+  local p = G.p
+  p.xp = p.xp + n
+  while p.xp >= 40 * p.lv do
+    p.xp = p.xp - 40 * p.lv
+    p.lv = p.lv + 1
+    p.maxhp = p.maxhp + 4
+    p.hp = math.min(p.maxhp, p.hp + math.floor(p.maxhp / 2))
+    msg("Reached level " .. p.lv)
+    Game.fx.float(p.x, p.y, "LEVEL UP", C.yellow)
+    Game.fx.sfx("level")
+  end
+end
+
+local function killMon(m)
+  for i, o in ipairs(G.mons) do if o == m then table.remove(G.mons, i) break end end
+  G.monAt[idx(m.x, m.y)] = nil
+  G.kills = G.kills + 1
+  Game.fx.burst(m.x, m.y, m.def.g, m.def.col)
+  msg(Game.monName(m) .. " died")
+  gainXP(math.floor(m.def.xp * (1 + 0.5 * m.plus)))
+  if has("fang") then G.p.hp = math.min(G.p.maxhp, G.p.hp + 1) end
+  if m.def.ai == "boss" then
+    dropNear(m.x, m.y, Game.newItem("sunstone"))
+    msg("The Warden falls. Something gleams")
+    Game.fx.shake(8)
+  else
+    local r = rnd()
+    if r < 0.30 then dropNear(m.x, m.y, { id = "gold", n = rnd(3, 8) + G.depth * 2 + m.plus * 10 })
+    elseif r < 0.42 + m.plus * 0.3 then dropNear(m.x, m.y, m.plus > 0 and rnd() < 0.4 and Game.newItem("key") or rollLoot()) end
+  end
+end
+
+local function hurtMon(m, dmg, quiet)
+  m.hp = m.hp - dmg
+  m.flash = 0.18
+  m.awake = true
+  Game.fx.float(m.x, m.y, tostring(dmg), C.white)
+  if m.hp <= 0 then killMon(m); return true end
+  if not quiet then Game.fx.sfx("hit") end
+end
+
+local function wearWeapon(w, slot)
+  if not w.dur then return end
+  w.dur = w.dur - 1
+  if w.dur <= 0 then
+    msg(Game.itemName(w) .. " breaks")
+    Game.fx.sfx("break")
+    for i, it in ipairs(G.p.bag) do if it == w then table.remove(G.p.bag, i) break end end
+    G.p[slot] = nil
+  elseif w.dur == 8 then msg(Game.itemName(w) .. " is about to break") end
+end
+
+local function attack(m, dx, dy)
+  local p = G.p
+  local w = p.weapon
+  local wd = w and D.items[w.id]
+  local cost = wd and wd.en or 1
+  p.lunge = { dx = dx, dy = dy, t = 0.12 }
+  local tired = p.en < cost
+  if tired then msg("Too tired to strike well. Wait to catch your breath") else p.en = p.en - cost end
+  p.attacked = true
+  local function roll(target)
+    local dmg = wd and rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) or rnd(1, 2)
+    dmg = dmg + math.floor((p.lv - 1) / 2)
+    if tired then dmg = math.max(1, math.floor(dmg / 2)) end
+    if wd and w.id == "dagger" and not target.awake then dmg = dmg * 3; Game.fx.float(target.x, target.y - 0.6, "SNEAK", C.yellow) end
+    return dmg
+  end
+  Game.fx.sfx("swing")
+  if wd and wd.cleave then
+    for ddy = -1, 1 do for ddx = -1, 1 do
+      local o = G.monAt[idx(p.x + ddx, p.y + ddy)]
+      if o then hurtMon(o, roll(o)) end
+    end end
+  else
+    local dead = hurtMon(m, roll(m))
+    if not dead and wd and wd.stun and rnd() < 0.35 then m.stun = 2; Game.fx.float(m.x, m.y - 0.6, "STUN", C.cyan) end
+    if wd and wd.reach then
+      local o = G.monAt[idx(m.x + dx, m.y + dy)]
+      if o and o ~= m then hurtMon(o, roll(o)) end
+    end
+  end
+  if w then wearWeapon(w, "weapon") end
+end
+
+function Game.armor()
+  local a = 0
+  if G.p.armor then a = a + D.items[G.p.armor.id].armor end
+  if has("scale") then a = a + 1 end
+  return a
+end
+
+local function hurtPlayer(dmg, source, pierce)
+  local p = G.p
+  if not pierce then
+    if p.shield and rnd() < (p.brace and 0.8 or 0.25) then
+      msg("Blocked " .. source)
+      Game.fx.float(p.x, p.y, "BLOCK", C.cyan)
+      Game.fx.sfx("block")
+      wearWeapon(p.shield, "shield")
+      return
+    end
+    dmg = math.max(1, dmg - Game.armor())
+  end
+  p.hp = p.hp - dmg
+  p.flash = 0.2
+  Game.fx.float(p.x, p.y, "-" .. dmg, C.red)
+  Game.fx.shake(2 + dmg * 0.4)
+  Game.fx.sfx("hurt")
+  if p.hp <= 0 then
+    p.hp = 0
+    G.dead = true
+    G.cause = source
+    Game.fx.burst(p.x, p.y, "@", C.orange)
+    Game.fx.sfx("death")
+  end
+end
+
+-- MONSTER AI -----------------------------------------------------------
+local function monFree(x, y, m)
+  local t = tile(x, y)
+  if m.def.ai == "phase" then
+    if x < 2 or y < 2 or x > G.map.w - 1 or y > G.map.h - 1 then return false end
+  else
+    if not Gen.walk[t] then return false end
+    if t == "lava" and m.def.id ~= "imp" and m.def.ai ~= "boss" then return false end
+  end
+  if G.monAt[idx(x, y)] then return false end
+  if x == G.p.x and y == G.p.y then return false end
+  return true
+end
+
+local function monMove(m, nx, ny)
+  if tile(nx, ny) == "door" then setTile(nx, ny, "dooropen") end
+  G.monAt[idx(m.x, m.y)] = nil
+  if m.def.ai == "web" and rnd() < 0.2 and tile(m.x, m.y) == "floor" then setTile(m.x, m.y, "web") end
+  m.x, m.y = nx, ny
+  G.monAt[idx(nx, ny)] = m
+end
+
+local function monApproach(m)
+  local best, bx, by = 1e9, nil, nil
+  local p = G.p
+  for dy = -1, 1 do for dx = -1, 1 do
+    if dx ~= 0 or dy ~= 0 then
+      local nx, ny = m.x + dx, m.y + dy
+      if monFree(nx, ny, m) then
+        local d
+        if m.def.ai == "phase" then d = (nx - p.x) ^ 2 + (ny - p.y) ^ 2
+        else d = G.pdist[idx(nx, ny)] end
+        if d then
+          d = d + ((dx ~= 0 and dy ~= 0) and 0.1 or 0)
+          if d < best then best, bx, by = d, nx, ny end
+        end
+      end
+    end
+  end end
+  if bx then monMove(m, bx, by) end
+end
+
+local function monWander(m)
+  local dx, dy = rnd(-1, 1), rnd(-1, 1)
+  if (dx ~= 0 or dy ~= 0) and monFree(m.x + dx, m.y + dy, m) then monMove(m, m.x + dx, m.y + dy) end
+end
+
+local function monAttack(m)
+  local p = G.p
+  local dmg = rnd(m.def.dmg[1], m.def.dmg[2]) + m.plus + math.floor(G.depth / 3)
+  m.lunge = { dx = p.x - m.x, dy = p.y - m.y, t = 0.12 }
+  local hp0 = p.hp
+  hurtPlayer(dmg, Game.monName(m))
+  if p.hp < hp0 and not G.dead then
+    if m.def.poison and rnd() < 0.5 then p.poison = p.poison + 6; msg("Poisoned") end
+    if m.def.slow and rnd() < 0.5 then p.slow = p.slow + 4; msg("Spores slow you") end
+    if m.def.drain and p.en > 0 then p.en = p.en - 1; msg("The Wraith drinks your vigor") end
+  end
+end
+
+local function monAct(m)
+  local p = G.p
+  local d = cheb(m.x, m.y, p.x, p.y)
+  local sees = G.vis[idx(m.x, m.y)]
+  local ai = m.def.ai
+  if d <= 1 then monAttack(m) return end
+  if ai == "erratic" and rnd() < 0.45 then monWander(m) return end
+  if (ai == "ranged" or ai == "boss") and sees and d <= 6 and rnd() < (ai == "boss" and 0.35 or 0.65) then
+    Game.fx.shot(m.x, m.y, p.x, p.y, ai == "ranged" and m.def.id == "archer" and "-" or "*", m.def.col)
+    if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0), Game.monName(m))
+    else msg(Game.monName(m) .. " misses") end
+    return
+  end
+  if ai == "boss" then
+    m.cd = (m.cd or 4) - 1
+    if m.cd <= 0 then
+      m.cd = 7
+      local n = 0
+      for dy = -2, 2 do for dx = -2, 2 do
+        if n < 2 and rnd() < 0.2 and monFree(m.x + dx, m.y + dy, m) and tile(m.x + dx, m.y + dy) == "floor" then
+          spawnMon(D.monById[rnd() < 0.5 and "imp" or "skel"], m.x + dx, m.y + dy).awake = true; n = n + 1
+        end
+      end end
+      if n > 0 then msg("The Warden calls its servants"); Game.fx.shake(4) end
+      return
+    end
+  end
+  monApproach(m)
+end
+
+local function monstersTurn()
+  local p = G.p
+  G.pdist = Gen.bfs(G.map, p.x, p.y, true)
+  local list = {}
+  for i, m in ipairs(G.mons) do list[i] = m end
+  for _, m in ipairs(list) do
+    if G.dead then return end
+    if m.hp > 0 then
+      m.tick = m.tick + 1
+      if m.stun > 0 then m.stun = m.stun - 1
+      elseif not m.awake then
+        local d = cheb(m.x, m.y, p.x, p.y)
+        local sneak = (p.weapon and p.weapon.id == "dagger") and 0.2 or 0.4
+        if d <= 1 or (G.vis[idx(m.x, m.y)] and d <= 7 and rnd() < sneak) or G.alarm then
+          m.awake = true
+          if G.vis[idx(m.x, m.y)] then Game.fx.float(m.x, m.y - 0.5, "!", C.yellow) end
+        elseif rnd() < 0.15 then monWander(m) end
+      else
+        local slow = m.def.ai == "slow"
+        if not (slow and m.tick % 2 == 0) then
+          monAct(m)
+          if m.def.fast and not G.dead and m.hp > 0 then monAct(m) end
+        end
+      end
+    end
+  end
+  G.alarm = nil
+end
+
+-- END OF TURN ----------------------------------------------------------
+local function hungerName(h)
+  if h > 1150 then return "Starving", C.red end
+  if h > 900 then return "Hungry", C.gold end
+  if h > 600 then return "Peckish", C.white end
+end
+Game.hungerName = function() return hungerName(G.p.hunger) end
+
+local function endTurn()
+  local p = G.p
+  G.turn = G.turn + 1
+  p.hunger = p.hunger + (has("leaf") and 0.6 or 1)
+  local hn = hungerName(p.hunger)
+  if hn ~= p.lastHunger then p.lastHunger = hn; if hn then msg("You are " .. hn:lower()) end end
+  if p.hunger > 1150 and G.turn % 3 == 0 then hurtPlayer(1, "starvation", true) end
+  if p.poison > 0 then p.poison = p.poison - 1; if G.turn % 2 == 0 then hurtPlayer(1, "poison", true) end end
+  if p.regen > 0 then p.regen = p.regen - 1; p.hp = math.min(p.maxhp, p.hp + 1) end
+  if has("moss") and G.turn % 6 == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
+  if p.hunger <= 900 and G.turn % 14 == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
+  if tile(p.x, p.y) == "lava" then hurtPlayer(4, "lava", true); msg("The lava sears you") end
+  if not p.attacked then
+    p.enTick = p.enTick + 1
+    if p.enTick >= 2 then p.enTick = 0; p.en = math.min(p.maxen, p.en + 1) end
+  else p.enTick = 0 end
+  p.attacked = false
+  if not G.dead then monstersTurn() end
+  if p.slow > 0 and not G.dead then
+    p.slow = p.slow - 1
+    if G.turn % 2 == 0 then monstersTurn() end
+  end
+  p.brace = false
+  Game.computeFOV()
+end
+
+-- PLAYER ACTIONS -------------------------------------------------------
+local function pickup()
+  local p = G.p
+  local i = idx(p.x, p.y)
+  local it = G.items[i]
+  if not it then return end
+  if it.id == "sunstone" then
+    G.items[i] = nil; G.won = true
+    Game.fx.sfx("level"); return
+  end
+  if addItem(it) then
+    G.items[i] = nil
+    if it.id == "gold" then msg("+" .. it.n .. " coins") else msg("Took " .. Game.itemName(it)) end
+    Game.fx.sfx(it.id == "gold" and "coin" or "pickup")
+  else msg("Inventory full") end
+end
+
+local function openChest(x, y, gilded)
+  if gilded then
+    local k = has("key")
+    if not k then msg("The gilded chest is locked") return false end
+    k.n = k.n - 1
+    if k.n <= 0 then for i, it in ipairs(G.p.bag) do if it == k then table.remove(G.p.bag, i) break end end end
+  end
+  setTile(x, y, "floor")
+  G.items[idx(x, y)] = nil
+  dropNear(x, y, rollLoot(gilded))
+  if gilded then dropNear(x, y, rollLoot(true)) end
+  dropNear(x, y, { id = "gold", n = (gilded and 50 or 10) + rnd(5, 15) * G.depth })
+  msg(gilded and "The gilded chest swings open" or "Opened chest")
+  Game.fx.burst(x, y, D.G.CHEST, C.brown)
+  Game.fx.sfx("chest")
+  return true
+end
+
+local function shrine(x, y)
+  local p = G.p
+  local i = idx(x, y)
+  if G.used[i] then msg("The shrine is silent") return end
+  local function done(text) G.used[i] = true; msg(text); Game.fx.sfx("level"); Game.ui.close() end
+  Game.ui.menu {
+    title = "Shrine", hint = "Choose one blessing",
+    items = {
+      { label = "Vitality", desc = "+5 max health, fully healed", act = function() p.maxhp = p.maxhp + 5; p.hp = p.maxhp; done("Warmth floods your limbs") end },
+      { label = "Edge", desc = "Your weapon gains +1 and is restored", act = function()
+        if p.weapon then p.weapon.plus = p.weapon.plus + 1; p.weapon.dur = D.items[p.weapon.id].dur end; done("Your weapon hums") end },
+      { label = "Breath", desc = "+1 max energy", act = function() p.maxen = p.maxen + 1; p.en = p.maxen; done("Your breath deepens") end },
+      { label = "Leave", desc = "Save it for later", act = function() Game.ui.close() end },
+    } }
+end
+
+local function merchant(x, y)
+  local i = idx(x, y)
+  if not G.shops[i] then
+    local s = {}
+    for k = 1, 5 do
+      local it = k == 1 and Game.newItem("food") or (k == 2 and Game.newItem("medicine") or rollLoot(k == 5))
+      local d = D.items[it.id]
+      local price = (d.kind == "use" or d.kind == "ammo" or d.kind == "key") and 20 or 60
+      s[k] = { it = it, price = price + G.depth * 5 + (it.plus or 0) * 30 }
+    end
+    G.shops[i] = s
+  end
+  local function build()
+    local items = {}
+    for _, e in ipairs(G.shops[i]) do
+      local g, col = Game.itemGlyph(e.it)
+      items[#items + 1] = { label = Game.itemName(e.it) .. (e.it.n > 1 and (" x" .. e.it.n) or ""), glyph = g, col = col,
+        right = e.sold and "sold" or tostring(e.price), desc = D.items[e.it.id].desc, dim = e.sold,
+        act = function()
+          if e.sold then return end
+          if G.p.gold < e.price then msg("Not enough coins") return end
+          if addItem(e.it) then G.p.gold = G.p.gold - e.price; e.sold = true; msg("Bought " .. Game.itemName(e.it)); Game.fx.sfx("coin")
+          else msg("Inventory full") end
+          merchant(x, y)
+        end }
+    end
+    return items
+  end
+  Game.ui.menu { title = "Pedlar", hint = "Coins " .. G.p.gold, items = build(), keep = true }
+end
+
+function Game.act(dx, dy)
+  if G.dead or G.won then return end
+  local p = G.p
+  local nx, ny = p.x + dx, p.y + dy
+  local m = G.monAt[idx(nx, ny)]
+  local t = tile(nx, ny)
+  if m then attack(m, dx, dy); endTurn(); return end
+  -- spear reach
+  local w = p.weapon
+  if w and D.items[w.id].reach and Gen.walk[t] and t ~= "door" then
+    local m2 = G.monAt[idx(nx + dx, ny + dy)]
+    if m2 and m2.awake then attack(m2, dx, dy); endTurn(); return end
+  end
+  if t == "door" then setTile(nx, ny, "dooropen"); Game.fx.sfx("door"); endTurn(); return end
+  if t == "chest" then openChest(nx, ny); endTurn(); return end
+  if t == "gchest" then if openChest(nx, ny, true) then endTurn() end return end
+  if t == "shrine" then shrine(nx, ny) return end
+  if t == "merchant" then merchant(nx, ny) return end
+  if t == "tablet" then msg(D.lore[(nx * 7 + ny * 13 + G.depth) % #D.lore + 1]) return end
+  if t == "coffin" then
+    if not G.used[idx(nx, ny)] then
+      G.used[idx(nx, ny)] = true
+      if rnd() < 0.4 then
+        setTile(nx, ny, "rubble"); msg("Something stirs in the coffin")
+        spawnMon(D.monById[G.depth >= 4 and "ghoul" or "skel"], nx, ny).awake = true
+      else msg("Dust and old bones"); if rnd() < 0.5 then dropNear(p.x, p.y, { id = "gold", n = rnd(8, 20) }) end end
+      endTurn()
+    else msg("An empty coffin") end
+    return
+  end
+  if not Gen.walk[t] then return end
+  if dx ~= 0 and dy ~= 0 then -- no squeezing through wall corners
+    if not Gen.walk[tile(p.x + dx, p.y)] and not Gen.walk[tile(p.x, p.y + dy)] then return end
+  end
+  p.x, p.y = nx, ny
+  p.hop = 1
+  Game.fx.sfx("step")
+  if t == "web" then
+    setTile(nx, ny, "floor"); p.slow = p.slow + 3; msg("Caught in a web")
+  elseif t == "trap" then
+    setTile(nx, ny, "floor")
+    if has("feather") then msg("You drift over a trap")
+    else
+      local r = rnd(3)
+      Game.fx.sfx("trap")
+      if r == 1 then msg("Spikes!"); hurtPlayer(3 + G.depth, "a spike trap", true)
+      elseif r == 2 then msg("A dart! Poisoned"); p.poison = p.poison + 8; hurtPlayer(1, "a dart trap", true)
+      else msg("An alarm rings through the dark"); G.alarm = true end
+    end
+  elseif t == "stairs" then msg("Stairs down. Press E to descend")
+  elseif t == "water" and rnd() < 0.3 then msg("You wade through cold water") end
+  pickup()
+  endTurn()
+end
+
+function Game.wait()
+  if G.dead or G.won then return end
+  local p = G.p
+  if tile(p.x, p.y) == "stairs" then
+    G.p.hp = math.min(p.maxhp, p.hp + 3)
+    Game.enter(G.depth + 1)
+    return
+  end
+  if G.items[idx(p.x, p.y)] then pickup() end
+  if p.shield then p.brace = true; msg("Holding " .. Game.itemName(p.shield)) end
+  p.en = math.min(p.maxen, p.en + 1)
+  endTurn()
+  if p.shield then p.brace = true end
+end
+
+local function nearestFoe(range)
+  local p, best, bd = G.p, nil, 1e9
+  for _, m in ipairs(G.mons) do
+    if G.vis[idx(m.x, m.y)] then
+      local d = (m.x - p.x) ^ 2 + (m.y - p.y) ^ 2
+      if d < bd and d <= range * range then best, bd = m, d end
+    end
+  end
+  return best
+end
+
+function Game.fire()
+  if G.dead or G.won then return end
+  local p = G.p
+  if not p.bow then msg("No bow equipped") return end
+  local a = has("arrows")
+  if not a then msg("Out of arrows") return end
+  local m = nearestFoe(9)
+  if not m then msg("No target in sight") return end
+  a.n = a.n - 1
+  if a.n <= 0 then for i, it in ipairs(p.bag) do if it == a then table.remove(p.bag, i) break end end end
+  local bd = D.items.bow
+  Game.fx.shot(p.x, p.y, m.x, m.y, "-", C.cream)
+  Game.fx.sfx("bow")
+  if rnd() < 0.85 then
+    local dmg = rnd(bd.dmg[1], bd.dmg[2]) + p.bow.plus + math.floor((p.lv - 1) / 2)
+    if not m.awake then dmg = dmg * 2 end
+    hurtMon(m, dmg)
+  else msg("The arrow goes wide"); m.awake = true end
+  wearWeapon(p.bow, "bow")
+  p.attacked = true
+  endTurn()
+end
+
+local function consume(it)
+  it.n = it.n - 1
+  if it.n <= 0 then for i, o in ipairs(G.p.bag) do if o == it then table.remove(G.p.bag, i) break end end end
+end
+
+function Game.useItem(it)
+  local p = G.p
+  local d = D.items[it.id]
+  local k = d.kind
+  if k == "weapon" or k == "bow" or k == "shield" or k == "armor" then
+    local slot = k
+    if p[slot] == it then it.eq = nil; p[slot] = nil; msg("Put away " .. Game.itemName(it))
+    else
+      if p[slot] then p[slot].eq = nil end
+      p[slot] = it; it.eq = true; msg("Readied " .. Game.itemName(it))
+    end
+    Game.fx.sfx("pickup")
+    endTurn()
+    return true
+  end
+  if k ~= "use" then msg(d.desc) return false end
+  local id = it.id
+  if id == "food" then p.hunger = math.max(0, p.hunger - 750); msg("Ate Food")
+  elseif id == "medicine" then p.hp = math.min(p.maxhp, p.hp + 14); msg("Wounds close")
+  elseif id == "dew" then p.regen = p.regen + 20; msg("A cool calm settles in")
+  elseif id == "serum" then p.poison, p.slow, p.en = 0, 0, p.maxen; msg("Clarity returns")
+  elseif id == "map" then
+    for i = 1, G.map.w * G.map.h do if G.map.t[i] ~= "wall" and G.map.t[i] ~= "tree" then G.seen[i] = true end end
+    for y = 2, G.map.h - 1 do for x = 2, G.map.w - 1 do
+      if Gen.walk[tile(x, y)] then for dy = -1, 1 do for dx = -1, 1 do G.seen[idx(x + dx, y + dy)] = true end end end
+    end end
+    msg("The floor's shape becomes clear")
+  elseif id == "blink" then
+    local free = Gen.freeCells(G.map)
+    for _, c in ipairs(free) do
+      if not G.monAt[idx(c.x, c.y)] and cheb(c.x, c.y, p.x, p.y) > 10 and G.map.dist0[idx(c.x, c.y)] then
+        Game.fx.burst(p.x, p.y, "*", C.purple)
+        p.x, p.y, p.rx, p.ry = c.x, c.y, c.x, c.y
+        break
+      end
+    end
+    msg("The world folds")
+  elseif id == "whet" then
+    if not p.weapon then msg("No weapon to hone") return false end
+    p.weapon.dur = D.items[p.weapon.id].dur + 15; msg("Your weapon is keen again")
+  elseif id == "oil" then
+    local m = nearestFoe(7)
+    if not m then msg("No target in sight") return false end
+    Game.fx.shot(p.x, p.y, m.x, m.y, "o", C.ember)
+    Game.fx.shake(4)
+    local cx, cy = m.x, m.y
+    for dy = -1, 1 do for dx = -1, 1 do
+      local o = G.monAt[idx(cx + dx, cy + dy)]
+      Game.fx.burst(cx + dx, cy + dy, D.G.FLAME, C.ember, 2)
+      if tile(cx + dx, cy + dy) == "web" then setTile(cx + dx, cy + dy, "floor") end
+      if o then hurtMon(o, rnd(6, 10) + G.depth, true) end
+    end end
+    Game.fx.sfx("fire")
+    msg("Flames burst")
+  end
+  if id == "food" or id == "medicine" or id == "dew" or id == "serum" then Game.fx.sfx("drink") end
+  consume(it)
+  endTurn()
+  return true
+end
+
+function Game.dropItem(it)
+  local p = G.p
+  for _, s in ipairs { "weapon", "bow", "shield", "armor" } do if p[s] == it then p[s] = nil; it.eq = nil end end
+  for i, o in ipairs(p.bag) do if o == it then table.remove(p.bag, i) break end end
+  dropNear(p.x, p.y, it)
+  msg("Dropped " .. Game.itemName(it))
+end
+
+-- NEARBY list for the HUD ---------------------------------------------
+local featName = { tree = { "Tree", D.G.CHECK, C.green }, bush = { "Bush", D.G.CHECK, C.dgreen }, rock = { "Boulder", "0", C.stone },
+  pillar = { "Pillar", "0", C.stone }, web = { "Web", "x", C.bone }, chest = { "Chest", D.G.CHEST, C.brown },
+  gchest = { "Gilded Chest", D.G.CHEST, C.yellow }, stairs = { "Stairs", ">", C.yellow }, shrine = { "Shrine", "_", C.cyan },
+  merchant = { "Pedlar", "@", C.cyan }, tablet = { "Tablet", "n", C.stone }, door = { "Door", "+", C.brown },
+  mushroom = { "Glowcap", "\"", C.cyan }, lava = { "Lava", "~", C.ember }, water = { "Water", "~", C.blue },
+  coffin = { "Coffin", "=", C.bone }, torch = { "Torch", "i", C.ember }, trap = { "Trap", "^", C.red } }
+
+function Game.nearby()
+  local p = G.p
+  local out, seen = {}, {}
+  local cand = {}
+  for _, m in ipairs(G.mons) do
+    if G.vis[idx(m.x, m.y)] then cand[#cand + 1] = { d = cheb(m.x, m.y, p.x, p.y) - 100, name = Game.monName(m), g = m.def.g, col = m.def.col } end
+  end
+  for dy = -6, 6 do for dx = -6, 6 do
+    local x, y = p.x + dx, p.y + dy
+    if x >= 1 and y >= 1 and x <= G.map.w and y <= G.map.h and (dx ~= 0 or dy ~= 0) then
+      local i = idx(x, y)
+      if G.vis[i] then
+        local d = cheb(0, 0, dx, dy)
+        local it = G.items[i]
+        if it then local g, col = Game.itemGlyph(it); cand[#cand + 1] = { d = d - 50, name = Game.itemName(it), g = g, col = col } end
+        local t = G.map.t[i]
+        local f = featName[t]
+        if f and (t ~= "trap" or G.trapSeen[i]) then cand[#cand + 1] = { d = d + ((t == "tree" or t == "torch") and 20 or 0), name = f[1], g = f[2], col = f[3] } end
+      end
+    end
+  end end
+  table.sort(cand, function(a, b) return a.d < b.d end)
+  for _, c in ipairs(cand) do
+    if not seen[c.name] then seen[c.name] = true; out[#out + 1] = c; if #out >= 5 then break end end
+  end
+  return out
+end
+
+return Game

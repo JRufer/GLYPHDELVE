@@ -1,0 +1,4 @@
+font.ttf is "Press Start 2P" by CodeMan38 (Cody Boisclair),
+Copyright 2012 The Press Start 2P Project Authors,
+licensed under the SIL Open Font License, Version 1.1.
+https://openfontlicense.org  -  https://github.com/google/fonts/tree/main/ofl/pressstart2p

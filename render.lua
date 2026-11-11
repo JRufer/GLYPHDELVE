@@ -1,0 +1,431 @@
+-- 3D glyph renderer: every tile, creature and particle is a stack of text
+-- glyphs placed in 3D space and projected through a top-down perspective camera.
+local D = require "data"
+local Gen = require "gen"
+local Game = require "game"
+local C, GL, BG = D.C, D.G, D.BG
+local bxor = bit.bxor
+
+local R = {}
+R.W, R.H = 640, 360         -- internal resolution
+local TS = 20               -- ground tile pitch in px
+local CAMH = 9              -- camera height in tiles
+local CELL, PITCH = 8, 10
+
+R.cam = { x = 0, y = 0 }
+R.time = 0
+R.shakeAmt = 0
+local parts, motes = {}, {}
+local quads = {}
+local atlas, batch, hudBatch, canvas
+local buckets, NB = {}, 80
+
+function R.load()
+  love.graphics.setDefaultFilter("nearest", "nearest")
+  local font = love.graphics.newFont("font.ttf", 8, "mono")
+  font:setFilter("nearest", "nearest")
+  local cols = 16
+  local aw, ah = cols * PITCH, 16 * PITCH
+  local cv = love.graphics.newCanvas(aw, ah)
+  love.graphics.setCanvas(cv)
+  love.graphics.clear(0, 0, 0, 0)
+  love.graphics.setFont(font)
+  love.graphics.setColor(1, 1, 1, 1)
+  for code = 33, 126 do
+    local cx, cy = (code % cols) * PITCH + 1, math.floor(code / cols) * PITCH + 1
+    love.graphics.print(string.char(code), cx, cy)
+  end
+  love.graphics.setCanvas()
+  local img = cv:newImageData()
+  for code, rows in pairs(D.custom) do
+    local cx, cy = (code % cols) * PITCH + 1, math.floor(code / cols) * PITCH + 1
+    for y = 1, 8 do for x = 1, 8 do
+      if rows[y]:sub(x, x) == "1" then img:setPixel(cx + x - 1, cy + y - 1, 1, 1, 1, 1) end
+    end end
+  end
+  -- binarise so glyphs stay crisp
+  img:mapPixel(function(_, _, r, g, b, a) if a > 0.5 then return 1, 1, 1, 1 end return 0, 0, 0, 0 end)
+  atlas = love.graphics.newImage(img)
+  atlas:setFilter("nearest", "nearest")
+  for code = 32, 143 do
+    quads[code] = love.graphics.newQuad((code % cols) * PITCH + 1, math.floor(code / cols) * PITCH + 1, CELL, CELL, aw, ah)
+  end
+  batch = love.graphics.newSpriteBatch(atlas, 8000, "stream")
+  hudBatch = love.graphics.newSpriteBatch(atlas, 3000, "stream")
+  canvas = love.graphics.newCanvas(R.W, R.H)
+  canvas:setFilter("nearest", "nearest")
+  for i = 1, NB do buckets[i] = { n = 0 } end
+  for i = 1, 70 do
+    motes[i] = { x = love.math.random() * 40 - 20, y = love.math.random() * 26 - 13, z = love.math.random() * 6 + 0.3,
+      vx = (love.math.random() - 0.5) * 0.3, vy = (love.math.random() - 0.5) * 0.3, ph = love.math.random() * 6 }
+  end
+end
+
+-- WORLD GLYPH QUEUE ----------------------------------------------------
+local function put(ch, wx, wy, z, col, b, scale, alpha)
+  local d = CAMH - z
+  if d < 1.2 then return end
+  local k = CAMH / d
+  local sx = R.W / 2 + (wx - R.cam.x) * TS * k
+  local sy = R.H / 2 + (wy - R.cam.y) * TS * k
+  local s = 2 * k * (scale or 1)
+  if sx < -40 or sy < -40 or sx > R.W + 40 or sy > R.H + 40 then return end
+  local a = alpha or 1
+  if d < 5 then a = a * math.max(0, (d - 1.5) / 3.5) end
+  if a <= 0.02 then return end
+  local bi = math.floor((z + 4) * 6) + 1
+  if bi < 1 then bi = 1 elseif bi > NB then bi = NB end
+  local bk = buckets[bi]
+  local n = bk.n
+  bk[n + 1], bk[n + 2], bk[n + 3], bk[n + 4] = ch, sx, sy, s
+  bk[n + 5] = BG[1] + (col[1] - BG[1]) * b
+  bk[n + 6] = BG[2] + (col[2] - BG[2]) * b
+  bk[n + 7] = BG[3] + (col[3] - BG[3]) * b
+  bk[n + 8] = a
+  bk.n = n + 8
+end
+
+local function hash(x, y) return bxor(x * 73856093, y * 19349663) % 1000 end
+
+local floorSets = {
+  ruins = { GL.SLAB, "=", GL.SLAB, "-", GL.SLAB, ".", "=", GL.SLAB },
+  crypt = { "=", GL.SLAB, ":", "-", GL.SLAB, "=", ".", GL.BRICK },
+  cave = { GL.DOTS, ".", ",", GL.RUBBLE, GL.DOTS, ":", ".", "," },
+  forest = { GL.DOTS, ",", GL.DOTS, ".", GL.TUFT, GL.RUBBLE, "'", GL.DOTS, ".", ":" },
+  vault = { GL.SLAB, "=", "+", GL.SLAB, "=", GL.SLAB, "-", "#" },
+}
+local floorCol = {
+  ruins = { { 0.50, 0.50, 0.52 }, { 0.46, 0.44, 0.42 }, C.stone, { 0.52, 0.42, 0.34 } }, crypt = { { 0.40, 0.42, 0.50 }, { 0.46, 0.45, 0.42 }, C.dstone },
+  cave = { { 0.47, 0.38, 0.30 }, C.dbrown, C.dstone }, forest = { C.dgreen, C.brown, C.dbrown, C.green, C.moss },
+  vault = { { 0.50, 0.32, 0.28 }, C.dstone, { 0.42, 0.30, 0.30 } },
+}
+local wallCol = { ruins = C.stone, crypt = { 0.62, 0.62, 0.70 }, cave = { 0.58, 0.47, 0.38 }, forest = C.stone, vault = { 0.66, 0.42, 0.36 } }
+
+local function drawFloor(biome, x, y, h, b)
+  local set, cols = floorSets[biome], floorCol[biome]
+  put(set[h % #set + 1], x, y, 0, cols[math.floor(h / 8) % #cols + 1], b)
+end
+
+local function drawTile(G, t, x, y, b, mem, pdist)
+  local biome = G.map.biome
+  local h = hash(x, y)
+  local tm = R.time
+  if t == "floor" or t == "grass" then drawFloor(biome, x, y, h, b)
+  elseif t == "wall" or t == "torch" then
+    local wc = wallCol[biome]
+    put(GL.BRICK, x, y, 0.3, wc, b * 0.40)
+    put(GL.BRICK, x, y, 0.85, wc, b * 0.55)
+    put(GL.BRICK, x, y, 1.4, wc, b * 0.72)
+    put((h % 5 == 0) and "#" or GL.BRICK, x, y, 1.95, wc, b)
+    if t == "torch" then
+      local fl = 0.8 + 0.2 * math.sin(tm * 11 + h)
+      put("i", x, y, 2.3, C.brown, mem and b or 1)
+      if not mem then put(GL.FLAME, x, y - 0.05, 2.75 + 0.05 * math.sin(tm * 7 + h), C.ember, fl, 0.8) end
+    end
+  elseif t == "tree" then
+    local sway = math.sin(tm * 0.8 + h) * 0.06
+    local fade = 1
+    if pdist < 3.2 then fade = 0.25 + 0.75 * math.max(0, (pdist - 1.2) / 2) end
+    put("|", x, y, 0.3, C.dbrown, b * 0.6)
+    put("|", x, y, 0.9, C.brown, b * 0.75)
+    put("|", x, y, 1.5, C.brown, b * 0.85)
+    local gc = (h % 3 == 0) and C.dgreen or C.green
+    put(GL.CHECK, x + sway, y, 2.2, gc, b * 0.8, 1.35, fade)
+    put(GL.CHECK, x + (h % 7 - 3) * 0.07 + sway * 1.5, y + (h % 5 - 2) * 0.07, 3.0, C.green, b, 1.1, fade)
+    if h % 4 == 0 then put(GL.CHECK, x - sway, y, 3.9, C.lime, b * 0.9, 0.8, fade * 0.8) end
+  elseif t == "bush" then
+    drawFloor(biome, x, y, h, b)
+    put(GL.CHECK, x, y, 0.3, C.dgreen, b * 0.8)
+    put(GL.CHECK, x, y, 0.75, C.green, b, 0.75)
+  elseif t == "rock" then
+    put("0", x, y, 0.15, C.dstone, b * 0.7)
+    put("0", x, y, 0.6, C.stone, b)
+  elseif t == "pillar" then
+    for i = 0, 4 do put("0", x, y, 0.2 + i * 0.6, C.stone, b * (0.5 + i * 0.125)) end
+  elseif t == "rubble" then
+    drawFloor(biome, x, y, h, b)
+    put(GL.RUBBLE, x, y, 0.15, C.stone, b * 0.8)
+  elseif t == "door" then
+    put("+", x, y, 0.2, C.dbrown, b * 0.6)
+    put("+", x, y, 0.8, C.brown, b * 0.8)
+    put("+", x, y, 1.4, C.brown, b)
+  elseif t == "dooropen" then
+    drawFloor(biome, x, y, h, b)
+    put("'", x - 0.3, y, 0.6, C.brown, b)
+    put("'", x - 0.3, y, 1.2, C.brown, b)
+  elseif t == "stairs" then
+    local pulse = mem and 1 or (0.8 + 0.2 * math.sin(tm * 3))
+    put(">", x, y, 0.05, C.yellow, math.max(b, 0.5) * pulse)
+    put(">", x + 0.1, y, -0.6, C.gold, b * 0.6)
+    put(">", x + 0.2, y, -1.3, C.brown, b * 0.4)
+  elseif t == "water" then
+    local w = math.sin(tm * 1.5 + x * 0.9 + y * 0.6) * 0.12
+    put("~", x + w, y, -0.35, C.blue, b)
+    put("~", x - w, y + 0.1, -1.0, C.blue, b * 0.45)
+  elseif t == "lava" then
+    local w = math.sin(tm * 1.1 + x * 0.7 + y) * 0.12
+    local glow = mem and b or (0.8 + 0.2 * math.sin(tm * 2 + h))
+    put("~", x + w, y, -0.3, C.ember, glow)
+    put("~", x - w, y, -0.9, C.red, glow * 0.5)
+  elseif t == "web" then
+    drawFloor(biome, x, y, h, b)
+    put("x", x, y, 0.45, C.bone, b * 0.9)
+  elseif t == "trap" then
+    drawFloor(biome, x, y, h, b)
+    if G.trapSeen[Gen.idx(G.map, x, y)] then put("^", x, y, 0.15, C.red, b) end
+  elseif t == "chest" or t == "gchest" then
+    drawFloor(biome, x, y, h, b)
+    local cc = t == "gchest" and C.yellow or C.brown
+    put(GL.CHEST, x, y, 0.2, cc, b * 0.7)
+    put(GL.CHEST, x, y, 0.55, cc, math.max(b, mem and 0 or 0.5))
+  elseif t == "shrine" then
+    drawFloor(biome, x, y, h, b)
+    put("T", x, y, 0.3, C.teal, b * 0.7)
+    put("T", x, y, 0.9, C.cyan, b)
+    if not mem then put("*", x, y, 1.7 + 0.15 * math.sin(tm * 2), C.cyan, 1, 0.7) end
+  elseif t == "merchant" then
+    drawFloor(biome, x, y, h, b)
+    put("@", x, y, 0.5, C.cyan, math.max(b, mem and 0 or 0.6))
+    put("=", x, y + 0.55, 0.3, C.brown, b)
+  elseif t == "tablet" then
+    drawFloor(biome, x, y, h, b)
+    put("n", x, y, 0.3, C.dstone, b * 0.7)
+    put("n", x, y, 0.8, C.stone, b)
+  elseif t == "coffin" then
+    drawFloor(biome, x, y, h, b)
+    put("=", x, y, 0.2, C.dbrown, b * 0.7)
+    put("=", x, y, 0.5, C.bone, b)
+  elseif t == "mushroom" then
+    drawFloor(biome, x, y, h, b)
+    put(GL.TUFT, x, y, 0.2, C.cyan, mem and b or (0.75 + 0.25 * math.sin(tm * 1.7 + h)), 0.8)
+  end
+end
+
+-- PARTICLES ------------------------------------------------------------
+function R.float(x, y, text, col)
+  parts[#parts + 1] = { x = x, y = y - 0.2, z = 1.2, vx = 0, vy = -0.4, vz = 1.6, text = text, col = col, life = 0.9, max = 0.9, grav = 0 }
+end
+function R.burst(x, y, g, col, n)
+  local frag = { g, ".", ",", "'", GL.DOTS, "*" }
+  for i = 1, n or 9 do
+    local a, sp = love.math.random() * 6.283, 1 + love.math.random() * 3
+    parts[#parts + 1] = { x = x, y = y, z = 0.5, vx = math.cos(a) * sp, vy = math.sin(a) * sp, vz = 2 + love.math.random() * 5,
+      g = frag[(i - 1) % #frag + 1], col = col, life = 0.9, max = 0.9, grav = 12, scale = i == 1 and 1 or 0.6 }
+  end
+end
+function R.shot(x1, y1, x2, y2, g, col)
+  local t = 0.14
+  parts[#parts + 1] = { x = x1, y = y1, z = 0.8, vx = (x2 - x1) / t, vy = (y2 - y1) / t, vz = 0, g = g, col = col, life = t, max = t, grav = 0, solid = true }
+end
+function R.shake(a) R.shakeAmt = math.min(10, R.shakeAmt + a) end
+function R.clearFx() parts = {} end
+
+function R.update(dt, G)
+  R.time = R.time + dt
+  R.shakeAmt = math.max(0, R.shakeAmt - dt * 30)
+  if not G then return end
+  local p = G.p
+  if G.snap then G.snap = nil; R.cam.x, R.cam.y = p.x, p.y end
+  local k = math.min(1, dt * 16)
+  p.rx = p.rx + (p.x - p.rx) * k; p.ry = p.ry + (p.y - p.ry) * k
+  if p.hop > 0 then p.hop = math.max(0, p.hop - dt * 6) end
+  if p.flash > 0 then p.flash = p.flash - dt end
+  if p.lunge then p.lunge.t = p.lunge.t - dt; if p.lunge.t <= 0 then p.lunge = nil end end
+  for _, m in ipairs(G.mons) do
+    m.rx = m.rx + (m.x - m.rx) * k; m.ry = m.ry + (m.y - m.ry) * k
+    if m.flash > 0 then m.flash = m.flash - dt end
+    if m.lunge then m.lunge.t = m.lunge.t - dt; if m.lunge.t <= 0 then m.lunge = nil end end
+  end
+  local ck = math.min(1, dt * 5)
+  R.cam.x = R.cam.x + (p.rx - R.cam.x) * ck
+  R.cam.y = R.cam.y + (p.ry - R.cam.y) * ck
+  for i = #parts, 1, -1 do
+    local q = parts[i]
+    q.life = q.life - dt
+    q.x, q.y, q.z = q.x + q.vx * dt, q.y + q.vy * dt, q.z + q.vz * dt
+    q.vz = q.vz - q.grav * dt
+    if q.z < 0 then q.z = 0; q.vz = -q.vz * 0.4; q.vx = q.vx * 0.5; q.vy = q.vy * 0.5 end
+    if q.life <= 0 then table.remove(parts, i) end
+  end
+  for _, mt in ipairs(motes) do
+    mt.x = mt.x + mt.vx * dt; mt.y = mt.y + mt.vy * dt
+    local rx, ry = mt.x - R.cam.x, mt.y - R.cam.y
+    if rx > 20 then mt.x = mt.x - 40 elseif rx < -20 then mt.x = mt.x + 40 end
+    if ry > 13 then mt.y = mt.y - 26 elseif ry < -13 then mt.y = mt.y + 26 end
+  end
+end
+
+function R.snapCam(G) R.cam.x, R.cam.y = G.p.x, G.p.y end
+
+-- WORLD ----------------------------------------------------------------
+local function lungeOff(e)
+  if not e.lunge then return 0, 0 end
+  local s = math.sin(math.pi * (1 - e.lunge.t / 0.12)) * 0.35
+  return e.lunge.dx * s, e.lunge.dy * s
+end
+
+function R.drawWorld(G, dim)
+  for i = 1, NB do buckets[i].n = 0 end
+  local map, p = G.map, G.p
+  -- gentle idle sway so the parallax is always alive
+  local camx0, camy0 = R.cam.x, R.cam.y
+  R.cam.x = camx0 + math.sin(R.time * 0.35) * 0.18 + (love.math.random() - 0.5) * R.shakeAmt * 0.03
+  R.cam.y = camy0 + math.cos(R.time * 0.27) * 0.14 + (love.math.random() - 0.5) * R.shakeAmt * 0.03
+  local flick = 0.96 + 0.04 * math.sin(R.time * 9) * math.sin(R.time * 2.3)
+  local x0, x1 = math.max(1, math.floor(camx0 - 19)), math.min(map.w, math.ceil(camx0 + 19))
+  local y0, y1 = math.max(1, math.floor(camy0 - 12)), math.min(map.h, math.ceil(camy0 + 12))
+  for y = y0, y1 do
+    for x = x0, x1 do
+      local i = (y - 1) * map.w + x
+      if G.seen[i] then
+        local t = map.t[i]
+        local vis = G.vis[i]
+        local b, mem
+        if vis then b = (0.16 + 0.84 * (G.light[i] or 0)) * flick else b, mem = 0.17, true end
+        local pd = math.sqrt((x - p.rx) ^ 2 + (y - p.ry) ^ 2)
+        drawTile(G, t, x, y, b * dim, mem, pd)
+        local it = G.items[i]
+        if it and (vis or t ~= "void") then
+          local g, col = Game.itemGlyph(it)
+          put(g, x, y, 0.35 + (vis and 0.08 * math.sin(R.time * 3 + x + y) or 0), col, (vis and math.max(b, 0.55) or 0.25) * dim, 0.8)
+        end
+      end
+    end
+  end
+  for _, m in ipairs(G.mons) do
+    local i = (m.y - 1) * map.w + m.x
+    if G.vis[i] then
+      local b = math.max(0.5, 0.2 + 0.8 * (G.light[i] or 0))
+      local ox, oy = lungeOff(m)
+      local col = m.flash > 0 and C.white or m.def.col
+      local bob = m.awake and math.abs(math.sin(R.time * 4 + m.x)) * 0.12 or 0
+      put(m.def.g, m.rx + ox, m.ry + oy, 0.5 + bob, col, (m.awake and b or b * 0.6) * dim, m.def.ai == "boss" and 1.5 or 1)
+      if m.plus > 0 then put("+", m.rx + 0.4, m.ry - 0.4, 1.0, C.yellow, b * dim, 0.5) end
+      if not m.awake and math.floor(R.time * 1.2 + m.x) % 2 == 0 then put("z", m.rx + 0.4, m.ry - 0.4, 1.2, C.grey, 0.8 * dim, 0.5) end
+      if m.stun > 0 then put("*", m.rx, m.ry - 0.5, 1.3, C.cyan, dim, 0.5) end
+      if m.hp < m.maxhp then -- pips of remaining health hovering above
+        local n = math.max(1, math.ceil(4 * m.hp / m.maxhp))
+        for k = 1, n do put(".", m.rx + (k - (n + 1) / 2) * 0.22, m.ry - 0.75, 1.0, C.red, dim, 0.5) end
+      end
+    end
+  end
+  if not G.dead then
+    local ox, oy = lungeOff(p)
+    local hop = math.sin(math.pi * p.hop) * 0.5
+    put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim)
+    if p.brace and p.shield then put("]", p.rx + 0.45, p.ry, 0.7, C.brown, dim, 0.7) end
+  end
+  for _, q in ipairs(parts) do
+    local a = q.solid and 1 or math.min(1, q.life / q.max * 1.6)
+    if q.text then
+      local n = #q.text
+      for c = 1, n do put(q.text:sub(c, c), q.x + (c - (n + 1) / 2) * 0.36, q.y, q.z, q.col, dim, 0.5, a) end
+    else put(q.g, q.x, q.y, q.z, q.col, dim, q.scale or 0.8, a) end
+  end
+  for _, mt in ipairs(motes) do
+    local tw = 0.25 + 0.2 * math.sin(R.time * 1.3 + mt.ph)
+    put(".", mt.x, mt.y, mt.z, C.white, dim, 0.45, tw)
+  end
+  R.cam.x, R.cam.y = camx0, camy0
+  batch:clear()
+  for bi = 1, NB do
+    local bk = buckets[bi]
+    for n = 1, bk.n, 8 do
+      local s = bk[n + 3]
+      batch:setColor(bk[n + 4], bk[n + 5], bk[n + 6], bk[n + 7])
+      batch:add(quads[bk[n]:byte()], bk[n + 1], bk[n + 2], 0, s, s, 4, 4)
+    end
+  end
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(batch)
+end
+
+-- HUD TEXT -------------------------------------------------------------
+function R.text(s, x, y, col, scale, alpha)
+  scale = scale or 1
+  hudBatch:setColor(col[1], col[2], col[3], alpha or 1)
+  x, y = math.floor(x), math.floor(y)
+  for i = 1, #s do
+    local c = s:byte(i)
+    if c ~= 32 and quads[c] then hudBatch:add(quads[c], x + (i - 1) * 8 * scale, y, 0, scale, scale) end
+  end
+end
+function R.textR(s, x, y, col, scale, alpha) R.text(s, x - #s * 8 * (scale or 1), y, col, scale, alpha) end
+function R.textC(s, x, y, col, scale, alpha) R.text(s, x - #s * 4 * (scale or 1), y, col, scale, alpha) end
+
+function R.begin()
+  love.graphics.setCanvas(canvas)
+  love.graphics.clear(BG[1], BG[2], BG[3], 1)
+  hudBatch:clear()
+end
+function R.veil(a)
+  love.graphics.setColor(BG[1], BG[2], BG[3], a)
+  love.graphics.rectangle("fill", 0, 0, R.W, R.H)
+  love.graphics.setColor(1, 1, 1, 1)
+end
+function R.flushHud()
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(hudBatch)
+  hudBatch:clear()
+end
+function R.finish()
+  R.flushHud()
+  love.graphics.setCanvas()
+  local ww, wh = love.graphics.getDimensions()
+  local s = math.min(ww / R.W, wh / R.H)
+  if s >= 1 then s = math.floor(s * 2 + 0.001) / 2 end
+  love.graphics.clear(0.09, 0.09, 0.095, 1)
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(canvas, math.floor((ww - R.W * s) / 2), math.floor((wh - R.H * s) / 2), 0, s, s)
+end
+
+local M = 26 -- margin
+function R.drawHud(G)
+  local p = G.p
+  local LH = 12
+  -- message
+  if G.msgT > 0 then R.text(G.message, M, M, C.white, 1, math.min(1, G.msgT)) end
+  -- coins / depth
+  local gs = tostring(p.gold)
+  R.textR(gs, R.W - M, M, C.white)
+  R.textR(GL.COIN, R.W - M - #gs * 8 - 4, M, C.gold)
+  R.textR("depth " .. G.depth, R.W - M, M + LH, C.dgrey)
+  -- bottom-left stat stack, built upward
+  local y = R.H - M - 8
+  R.text("hp " .. p.hp .. "/" .. p.maxhp, M, y, C.red); y = y - LH
+  R.text("en", M, y, C.yellow)
+  for i = 1, p.maxen do R.text(GL.PIP, M + 16 + i * 8, y, i <= p.en and C.yellow or C.dgrey) end
+  y = y - LH
+  R.text("lv " .. p.lv, M, y, C.white)
+  R.text("(" .. p.xp .. "/" .. (40 * p.lv) .. ")", M + (#("lv " .. p.lv) + 1) * 8, y, C.gold); y = y - LH
+  local function line(it, dim)
+    local g, col = Game.itemGlyph(it)
+    R.text(g, M, y, col)
+    local name = Game.itemName(it)
+    if it.id == "bow" then local a = Game.has("arrows"); name = name .. " (" .. (a and a.n or 0) .. ")" end
+    local low = it.dur and it.dur <= 8
+    R.text(name, M + 16, y, low and C.red or (dim and C.grey or C.white)); y = y - LH
+  end
+  for _, s in ipairs { "armor", "shield", "bow", "weapon" } do if p[s] then line(p[s]) end end
+  for i = #p.bag, 1, -1 do if D.items[p.bag[i].id].kind == "charm" then line(p.bag[i], true) end end
+  local hn, hc = Game.hungerName()
+  if hn then R.text(hn, M, y, hc); y = y - LH end
+  if p.slow > 0 then R.text("Slowed", M, y, C.cyan); y = y - LH end
+  if p.poison > 0 then R.text("Poisoned", M, y, C.lime); y = y - LH end
+  if p.regen > 0 then R.text("Mending", M, y, C.green); y = y - LH end
+  -- nearby (bottom-right)
+  local near = Game.nearby()
+  local wmax = 0
+  for _, n in ipairs(near) do wmax = math.max(wmax, #n.name) end
+  local nx = R.W - M - wmax * 8
+  local ny = R.H - M - 8 - (#near - 1) * LH
+  for _, n in ipairs(near) do
+    R.text(n.g, nx - 14, ny, n.col)
+    R.text(n.name, nx, ny, C.white)
+    ny = ny + LH
+  end
+  -- area name
+  if G.areaT > 0 then R.textC(G.map.name, R.W / 2, R.H - M - 8, C.white, 1, math.min(1, G.areaT)) end
+end
+
+return R

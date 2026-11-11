@@ -1,0 +1,346 @@
+-- GLYPHDELVE: a rogue-lite dungeon crawler drawn in 3D text.
+local D = require "data"
+local Game = require "game"
+local R = require "render"
+local S = require "sfx"
+local C, GL = D.C, D.G
+
+local VERSION = "v0.1"
+local state = "title"
+local G            -- active run
+local menu         -- active overlay menu
+local save
+local endT, endInfo = 0, nil
+local test = os.getenv("GD_TEST")
+
+-- SAVE -----------------------------------------------------------------
+local function ser(v, ind)
+  ind = ind or ""
+  if type(v) == "table" then
+    local out = { "{\n" }
+    for k, x in pairs(v) do
+      local key = type(k) == "number" and ("[" .. k .. "]") or ("[" .. string.format("%q", k) .. "]")
+      out[#out + 1] = ind .. "  " .. key .. " = " .. ser(x, ind .. "  ") .. ",\n"
+    end
+    out[#out + 1] = ind .. "}"
+    return table.concat(out)
+  elseif type(v) == "string" then return string.format("%q", v)
+  else return tostring(v) end
+end
+local function saveGame() love.filesystem.write("save.lua", "return " .. ser(save)) end
+local function loadSave()
+  save = { legacy = {}, embers = 0, scores = {}, codex = {}, fullscreen = false, sound = true }
+  if love.filesystem.getInfo("save.lua") then
+    local ok, chunk = pcall(love.filesystem.load, "save.lua")
+    if ok and chunk then
+      local ok2, t = pcall(chunk)
+      if ok2 and type(t) == "table" then for k, v in pairs(t) do save[k] = v end end
+    end
+  end
+end
+
+-- MENUS ----------------------------------------------------------------
+local function openMenu(m) m.sel = math.min(m.sel or (menu and m.keep and menu.sel) or 1, math.max(1, #m.items)); menu = m end
+local function closeMenu() menu = nil end
+Game.ui.menu, Game.ui.close = openMenu, closeMenu
+Game.fx.float, Game.fx.burst, Game.fx.shake, Game.fx.shot = R.float, R.burst, R.shake, R.shot
+Game.fx.sfx = S.play
+
+local openInventory
+openInventory = function(sel)
+  local items = {}
+  for _, it in ipairs(G.p.bag) do
+    local g, col = Game.itemGlyph(it)
+    local d = D.items[it.id]
+    local right = ""
+    if it.n > 1 then right = "x" .. it.n elseif it.dur then right = math.ceil(100 * it.dur / d.dur) .. "%" end
+    items[#items + 1] = { label = Game.itemName(it), glyph = g, col = col, right = right, desc = d.desc, mark = it.eq, it = it,
+      act = function()
+        local used = Game.useItem(it)
+        if used then closeMenu() end
+      end }
+  end
+  if #items == 0 then items[1] = { label = "(empty)", dim = true, act = function() end } end
+  openMenu { title = "Bag", hint = #G.p.bag .. "/" .. Game.bagCap(), items = items, sel = sel, inv = true,
+    foot = "Enter use/equip   X drop   Esc close" }
+end
+
+local function openLegacy()
+  local items = {}
+  for _, l in ipairs(D.legacy) do
+    local rank = save.legacy[l.id] or 0
+    local cost = l.cost * (rank + 1)
+    items[#items + 1] = { label = l.name .. " " .. string.rep(GL.PIP, rank) .. string.rep(".", l.max - rank), desc = l.desc,
+      right = rank >= l.max and "max" or tostring(cost), dim = rank >= l.max,
+      act = function()
+        if rank >= l.max then return end
+        if save.embers < cost then S.play("block") return end
+        save.embers = save.embers - cost
+        save.legacy[l.id] = rank + 1
+        saveGame(); S.play("level")
+        local s = menu.sel; openLegacy(); menu.sel = s
+      end }
+  end
+  openMenu { title = "Legacy", hint = "Embers " .. save.embers, items = items, foot = "Embers are earned at the end of every run" }
+end
+
+local function openCodex()
+  local items = {}
+  for _, m in ipairs(D.monsters) do
+    local known = save.codex[m.id]
+    items[#items + 1] = { label = known and m.name or "???", glyph = known and m.g or "?", col = known and m.col or C.dgrey,
+      desc = known and (m.desc .. "  hp " .. m.hp) or "Not yet encountered", dim = not known, act = function() end }
+  end
+  local ids = {}
+  for id in pairs(D.items) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do
+    local d = D.items[id]
+    local known = save.codex[id]
+    items[#items + 1] = { label = known and d.name or "???", glyph = known and d.g or "?", col = known and d.col or C.dgrey,
+      desc = known and d.desc or "Not yet found", dim = not known, act = function() end }
+  end
+  openMenu { title = "Codex", hint = "", items = items }
+end
+
+local toTitle
+local function openPause()
+  openMenu { title = "Paused", hint = "", items = {
+    { label = "Resume", act = closeMenu },
+    { label = "Codex", act = openCodex },
+    { label = "Fullscreen", act = function() save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame() end },
+    { label = "Sound", act = function() save.sound = not save.sound; S.set(save.sound); saveGame() end },
+    { label = "Abandon run", act = function() closeMenu(); toTitle() end },
+  }, foot = "Arrows/WASD move  Space wait  E interact  I bag  F fire  C codex" }
+end
+
+local titleSel = 1
+local titleItems = { "Start", "Legacy", "Codex", "Fullscreen", "Sound", "Quit" }
+
+local function startRun()
+  R.clearFx()
+  G = Game.newRun(save)
+  R.snapCam(G)
+  state = "play"
+  endInfo = nil
+end
+toTitle = function()
+  R.clearFx()
+  G = Game.newRun(save) -- backdrop
+  R.snapCam(G)
+  state = "title"
+end
+
+local function finishRun(won)
+  local p = G.p
+  local embers = math.floor(p.gold / 10) + (G.depth - 1) * 4 + (won and 60 or 0)
+  local score = p.gold + (G.depth - 1) * 100 + G.kills * 5 + (won and 1000 or 0)
+  save.embers = save.embers + embers
+  table.insert(save.scores, score)
+  table.sort(save.scores, function(a, b) return a > b end)
+  save.scores[6] = nil
+  saveGame()
+  endInfo = { won = won, embers = embers, score = score, depth = G.depth, cause = G.cause, kills = G.kills }
+  state = "over"
+  endT = 0
+end
+
+-- LOVE CALLBACKS -------------------------------------------------------
+function love.load()
+  love.keyboard.setKeyRepeat(true)
+  loadSave()
+  if save.fullscreen and not test then love.window.setFullscreen(true) end
+  R.load()
+  S.load()
+  S.set(save.sound)
+  toTitle()
+  if os.getenv("GD_LOGIC") then
+    local ok, err = xpcall(function() require("selftest")(save) end, debug.traceback)
+    if not ok then print("SELFTEST FAIL", err) end
+    love.event.quit(ok and 0 or 1)
+    return
+  end
+  if test then
+    love.math.setRandomSeed(tonumber(test) or 1)
+    if os.getenv("GD_TITLE") then return end
+    startRun()
+    local dd = tonumber(os.getenv("GD_DEPTH") or "")
+    if dd then Game.enter(dd); R.snapCam(G) end
+  end
+end
+
+local shots, frame, tstep = 0, 0, 0
+local function testDrive(dt)
+  frame = frame + 1
+  if state == "play" and not menu and frame % 3 == 0 and tstep < 400 then
+    tstep = tstep + 1
+    local r = love.math.random(10)
+    G.p.hp = math.max(G.p.hp, 12)
+    local foe
+    for dy = -1, 1 do for dx = -1, 1 do
+      local m = G.monAt[(G.p.y + dy - 1) * G.map.w + G.p.x + dx]
+      if m then foe = { dx, dy } end
+    end end
+    if foe then Game.act(foe[1], foe[2])
+    elseif r <= 8 then
+      -- walk toward the stairs using the map's distance field when possible
+      local best, bx, by = 1e9, 0, 0
+      local Gen = require "gen"
+      G.exitDist = G.exitDist and G.exitMap == G.map and G.exitDist or (G.map.exit and Gen.bfs(G.map, G.map.exit.x, G.map.exit.y))
+      G.exitMap = G.map
+      for dy = -1, 1 do for dx = -1, 1 do
+        local d = G.exitDist and G.exitDist[Gen.idx(G.map, G.p.x + dx, G.p.y + dy)]
+        if d and d + love.math.random() * 3 < best then best, bx, by = d + love.math.random() * 3, dx, dy end
+      end end
+      if bx == 0 and by == 0 then Game.wait() else Game.act(bx, by) end
+    elseif r == 9 then Game.wait() else Game.fire() end
+  elseif menu and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
+  if frame % 90 == 60 then
+    shots = shots + 1
+    do local n = 0; for _ in pairs(G.seen) do n = n + 1 end
+      print("SHOT", shots, state, G.depth, G.p.x, G.p.y, G.p.rx, G.p.ry, R.cam.x, R.cam.y, "seen", n, "dead", tostring(G.dead), G.map.w, #G.mons, G.message) end
+    love.graphics.captureScreenshot("shot" .. shots .. ".png")
+    if shots == 3 and state == "play" then openInventory() end
+    if shots == 4 then closeMenu() end
+    if shots >= 9 then love.event.quit() end
+  end
+end
+
+function love.update(dt)
+  dt = math.min(dt, 0.05)
+  if test then testDrive(dt) end
+  R.update(dt, G)
+  if G then
+    if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
+    if G.areaT > 0 then G.areaT = G.areaT - dt end
+    if state == "play" and (G.dead or G.won) then
+      endT = endT + dt
+      if endT > (G.won and 0.6 or 1.3) then closeMenu(); finishRun(G.won) end
+    end
+  end
+  if state == "over" then endT = endT + dt end
+end
+
+local function drawMenu()
+  R.veil(0.86)
+  local x0, y0 = 208, 70
+  R.text(menu.title, x0, y0, C.white)
+  R.textR(menu.hint or "", x0 + 250, y0, C.white)
+  local rows = 15
+  local top = math.max(1, math.min(menu.sel - 7, #menu.items - rows + 1))
+  local y = y0 + 30
+  for i = top, math.min(#menu.items, top + rows - 1) do
+    local it = menu.items[i]
+    local sel = i == menu.sel
+    local col = sel and C.yellow or (it.dim and C.dgrey or C.white)
+    if sel then R.text(GL.CURSOR, x0 - 14, y, C.yellow) end
+    if it.mark then R.text("e", x0 + 2, y, C.dgrey) end
+    if it.glyph then R.text(it.glyph, x0 + 16, y, it.dim and C.dgrey or it.col) end
+    R.text(it.label, x0 + 30, y, col)
+    if it.right then R.textR(it.right, x0 + 250, y, it.dim and C.dgrey or C.white) end
+    y = y + 12
+  end
+  if top + rows - 1 < #menu.items then R.text("...", x0 + 30, y, C.dgrey) end
+  local it = menu.items[menu.sel]
+  if it and it.desc then R.textC(it.desc, R.W / 2, R.H - 66, C.grey) end
+  if menu.foot then R.textC(menu.foot, R.W / 2, R.H - 40, C.dgrey) end
+end
+
+function love.draw()
+  R.begin()
+  if state == "title" then
+    R.drawWorld(G, 0.45)
+    R.veil(0.25)
+    if not menu then
+      R.textC("GLYPHDELVE", R.W / 2, 56, C.white, 4)
+      R.textC("eight stairs down, one light up", R.W / 2, 100, C.dgrey)
+      for i, name in ipairs(titleItems) do
+        local sel = i == titleSel
+        local label = name
+        if name == "Sound" then label = "Sound " .. (save.sound and "on" or "off") end
+        if sel then R.text(GL.CURSOR, 132, 168 + i * 14, C.yellow) end
+        R.text(label, 144, 168 + i * 14, sel and C.yellow or C.white)
+      end
+      local medal = { C.gold, C.grey, C.brown, C.dgrey, C.dgrey }
+      for i = 1, 5 do
+        if save.scores[i] then
+          R.text(GL.COIN, 430, 168 + i * 14, medal[i])
+          R.text(tostring(save.scores[i]), 444, 168 + i * 14, C.white)
+        end
+      end
+      R.textC(GL.FLAME .. " " .. save.embers .. " embers", R.W / 2, R.H - 74, C.ember)
+      R.textC(VERSION, R.W / 2, R.H - 50, C.dgrey)
+    end
+  else
+    R.drawWorld(G, 1)
+    if state == "play" then R.drawHud(G) end
+    if state == "over" then
+      R.veil(math.min(0.8, endT * 0.8))
+      local e = endInfo
+      R.textC(e.won and "THE SUN RETURNS" or "YOU DIED", R.W / 2, 90, e.won and C.yellow or C.red, 3)
+      local lines = {
+        e.won and "You carried the Sunstone out of the dark" or ("Slain by " .. (e.cause or "the dark") .. " on depth " .. e.depth),
+        "", "Foes felled    " .. e.kills, "Coins          " .. G.p.gold, "Score          " .. e.score, "",
+      }
+      for i, l in ipairs(lines) do R.textC(l, R.W / 2, 140 + i * 14, C.white) end
+      R.textC(GL.FLAME .. " +" .. e.embers .. " embers for your legacy", R.W / 2, 250, C.ember)
+      if endT > 0.8 then R.textC("Press Enter", R.W / 2, 290, C.dgrey) end
+    end
+  end
+  if menu then R.flushHud(); drawMenu() end
+  R.finish()
+end
+
+local moves = {
+  up = { 0, -1 }, down = { 0, 1 }, left = { -1, 0 }, right = { 1, 0 },
+  w = { 0, -1 }, s = { 0, 1 }, a = { -1, 0 }, d = { 1, 0 },
+  k = { 0, -1 }, j = { 0, 1 }, h = { -1, 0 }, l = { 1, 0 }, y = { -1, -1 }, u = { 1, -1 }, b = { -1, 1 }, n = { 1, 1 },
+  kp8 = { 0, -1 }, kp2 = { 0, 1 }, kp4 = { -1, 0 }, kp6 = { 1, 0 }, kp7 = { -1, -1 }, kp9 = { 1, -1 }, kp1 = { -1, 1 }, kp3 = { 1, 1 },
+}
+
+local function menuKey(key)
+  if key == "up" or key == "w" or key == "k" or key == "kp8" then menu.sel = (menu.sel - 2) % #menu.items + 1; S.play("select")
+  elseif key == "down" or key == "s" or key == "j" or key == "kp2" then menu.sel = menu.sel % #menu.items + 1; S.play("select")
+  elseif key == "return" or key == "kpenter" or key == "space" or key == "e" then menu.items[menu.sel].act()
+  elseif key == "x" and menu.inv then
+    local it = menu.items[menu.sel].it
+    if it then local s = menu.sel; Game.dropItem(it); openInventory(s) end
+  elseif key == "escape" or key == "i" or key == "c" or key == "backspace" then closeMenu() end
+end
+
+function love.keypressed(key, _, isrepeat)
+  if key == "f11" then save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame() return end
+  if menu then menuKey(key) return end
+  if state == "title" then
+    if isrepeat then return end
+    if key == "up" or key == "w" then titleSel = (titleSel - 2) % #titleItems + 1; S.play("select")
+    elseif key == "down" or key == "s" then titleSel = titleSel % #titleItems + 1; S.play("select")
+    elseif key == "return" or key == "kpenter" or key == "space" then
+      local n = titleItems[titleSel]
+      if n == "Start" then startRun()
+      elseif n == "Legacy" then openLegacy()
+      elseif n == "Codex" then openCodex()
+      elseif n == "Fullscreen" then save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame()
+      elseif n == "Sound" then save.sound = not save.sound; S.set(save.sound); saveGame()
+      elseif n == "Quit" then love.event.quit() end
+    elseif key == "escape" then love.event.quit() end
+  elseif state == "play" then
+    if G.dead or G.won then return end
+    local mv = moves[key]
+    if mv then Game.act(mv[1], mv[2])
+    elseif key == "space" or key == "." or key == "kp5" or key == "e" or key == "return" then if not isrepeat or key == "space" then Game.wait() end
+    elseif isrepeat then return
+    elseif key == "i" or key == "tab" then openInventory()
+    elseif key == "f" then Game.fire()
+    elseif key == "c" then openCodex()
+    elseif key == "escape" then openPause() end
+  elseif state == "over" then
+    if endT > 0.8 and not isrepeat and (key == "return" or key == "space" or key == "escape" or key == "kpenter") then toTitle() end
+  end
+end
+
+local padMap = { dpup = "up", dpdown = "down", dpleft = "left", dpright = "right", a = "return", b = "escape", x = "i", y = "f", start = "escape" }
+function love.gamepadpressed(_, button)
+  local k = padMap[button]
+  if k then love.keypressed(k, nil, false) end
+end
