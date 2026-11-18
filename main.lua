@@ -153,6 +153,8 @@ local function finishRun(won)
 end
 
 -- LOVE CALLBACKS -------------------------------------------------------
+R.smooth = T.mobile -- fill phone screens exactly; desktop keeps whole-pixel scaling
+
 function love.load()
   love.keyboard.setKeyRepeat(true)
   loadSave()
@@ -229,6 +231,18 @@ function love.update(dt)
   if state == "over" then endT = endT + dt end
 end
 
+-- Menus, title and end screen are laid out for 640x360 and centred in the
+-- canvas, which can be wider (phones) or taller (4:3, unfolded Fold).
+local function origin()
+  return math.floor((R.W - R.MINW) / 2), math.floor((R.H - R.MINH) / 2)
+end
+local function menuOrigin()
+  local ox, oy = origin()
+  -- keep the footer clear of the touch controls on squarer screens
+  local bottom = R.H - math.max(R.ctrl.lh, R.ctrl.rh) - 8
+  return ox + 208, math.max(8, math.min(oy + 70, bottom - 258))
+end
+
 local function menuRows()
   local rows = 15
   return rows, math.max(1, math.min(menu.sel - 7, #menu.items - rows + 1))
@@ -236,7 +250,7 @@ end
 
 local function drawMenu()
   R.veil(0.86)
-  local x0, y0 = 208, 70
+  local x0, y0 = menuOrigin()
   R.text(menu.title, x0, y0, C.white)
   R.textR(menu.hint or "", x0 + 250, y0, C.white)
   local rows, top = menuRows()
@@ -254,8 +268,8 @@ local function drawMenu()
   end
   if top + rows - 1 < #menu.items then R.text("...", x0 + 30, y, C.dgrey) end
   local it = menu.items[menu.sel]
-  if it and it.desc then R.textC(it.desc, R.W / 2, R.H - 66, C.grey) end
-  if menu.foot then R.textC(menu.foot, R.W / 2, R.H - 40, C.dgrey) end
+  if it and it.desc then R.textC(it.desc, R.W / 2, y0 + 224, C.grey) end
+  if menu.foot then R.textC(menu.foot, R.W / 2, y0 + 250, C.dgrey) end
 end
 
 function love.draw()
@@ -264,24 +278,25 @@ function love.draw()
     R.drawWorld(G, 0.45)
     R.veil(0.25)
     if not menu then
-      R.textC("GLYPHDELVE", R.W / 2, 56, C.white, 4)
-      R.textC("eight stairs down, one light up", R.W / 2, 100, C.dgrey)
+      local ox, oy = origin()
+      R.textC("GLYPHDELVE", R.W / 2, oy + 56, C.white, 4)
+      R.textC("eight stairs down, one light up", R.W / 2, oy + 100, C.dgrey)
       for i, name in ipairs(titleItems) do
         local sel = i == titleSel
         local label = name
         if name == "Sound" then label = "Sound " .. (save.sound and "on" or "off") end
-        if sel then R.text(GL.CURSOR, 132, 168 + i * 14, C.yellow) end
-        R.text(label, 144, 168 + i * 14, sel and C.yellow or C.white)
+        if sel then R.text(GL.CURSOR, ox + 132, oy + 168 + i * 14, C.yellow) end
+        R.text(label, ox + 144, oy + 168 + i * 14, sel and C.yellow or C.white)
       end
       local medal = { C.gold, C.grey, C.brown, C.dgrey, C.dgrey }
       for i = 1, 5 do
         if save.scores[i] then
-          R.text(GL.COIN, 430, 168 + i * 14, medal[i])
-          R.text(tostring(save.scores[i]), 444, 168 + i * 14, C.white)
+          R.text(GL.COIN, ox + 430, oy + 168 + i * 14, medal[i])
+          R.text(tostring(save.scores[i]), ox + 444, oy + 168 + i * 14, C.white)
         end
       end
-      R.textC(GL.FLAME .. " " .. save.embers .. " embers", R.W / 2, R.H - 74, C.ember)
-      R.textC(VERSION, R.W / 2, R.H - 50, C.dgrey)
+      R.textC(GL.FLAME .. " " .. save.embers .. " embers", R.W / 2, oy + 286, C.ember)
+      R.textC(VERSION, R.W / 2, oy + 310, C.dgrey)
     end
   else
     R.drawWorld(G, 1)
@@ -289,14 +304,15 @@ function love.draw()
     if state == "over" then
       R.veil(math.min(0.8, endT * 0.8))
       local e = endInfo
-      R.textC(e.won and "THE SUN RETURNS" or "YOU DIED", R.W / 2, 90, e.won and C.yellow or C.red, 3)
+      local _, oy = origin()
+      R.textC(e.won and "THE SUN RETURNS" or "YOU DIED", R.W / 2, oy + 90, e.won and C.yellow or C.red, 3)
       local lines = {
         e.won and "You carried the Sunstone out of the dark" or ("Slain by " .. (e.cause or "the dark") .. " on depth " .. e.depth),
         "", "Foes felled    " .. e.kills, "Coins          " .. G.p.gold, "Score          " .. e.score, "",
       }
-      for i, l in ipairs(lines) do R.textC(l, R.W / 2, 140 + i * 14, C.white) end
-      R.textC(GL.FLAME .. " +" .. e.embers .. " embers for your legacy", R.W / 2, 250, C.ember)
-      if endT > 0.8 then R.textC(T.enabled and "Tap to continue" or "Press Enter", R.W / 2, 290, C.dgrey) end
+      for i, l in ipairs(lines) do R.textC(l, R.W / 2, oy + 140 + i * 14, C.white) end
+      R.textC(GL.FLAME .. " +" .. e.embers .. " embers for your legacy", R.W / 2, oy + 250, C.ember)
+      if endT > 0.8 then R.textC(T.enabled and "Tap to continue" or "Press Enter", R.W / 2, oy + 290, C.dgrey) end
     end
   end
   if menu then R.flushHud(); drawMenu() end
@@ -322,7 +338,7 @@ local function menuKey(key)
 end
 
 local function handleKey(key, isrepeat)
-  if key == "f11" then save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame() return end
+  if key == "f11" and not T.mobile then save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame() return end
   if menu then menuKey(key) return end
   if state == "title" then
     if isrepeat then return end
@@ -363,13 +379,15 @@ end
 local function tapAt(cx, cy)
   if menu then
     local rows, top = menuRows()
-    local i = top + math.floor((cy - 98) / 12)
-    if cx >= 180 and cx <= 470 and i >= top and i < top + rows and menu.items[i] then
+    local x0, y0 = menuOrigin()
+    local i = top + math.floor((cy - y0 - 28) / 12)
+    if cx >= x0 - 28 and cx <= x0 + 262 and i >= top and i < top + rows and menu.items[i] then
       if i == menu.sel then menu.items[i].act() else menu.sel = i; S.play("select") end
     end
   elseif state == "title" then
-    local i = math.floor((cy - 172) / 14 + 0.5)
-    if cx >= 110 and cx <= 330 and titleItems[i] then titleSel = i; handleKey("return", false) end
+    local ox, oy = origin()
+    local i = math.floor((cy - oy - 172) / 14 + 0.5)
+    if cx >= ox + 110 and cx <= ox + 330 and titleItems[i] then titleSel = i; handleKey("return", false) end
   elseif state == "over" then
     handleKey("return", false)
   end
