@@ -50,6 +50,16 @@ app.version_code=$VERSION_CODE
 app.version_name=$VERSION_NAME
 EOF
 
+# Foldables: let the activity be resized instead of letterboxed/restarted when
+# the screen changes (Galaxy Fold folding/unfolding), and handle density and
+# size changes in place so a run isn't lost to an activity restart.
+M="$LA/app/src/main/AndroidManifest.xml"
+git -C "$LA" checkout -q -- app/src/main/AndroidManifest.xml
+sed -i -e 's/android:resizeableActivity="false"/android:resizeableActivity="true"/' \
+       -e 's/android:configChanges="[^"]*"/android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation"/' "$M"
+grep -q 'resizeableActivity="true"' "$M" && grep -q 'density|uiMode' "$M" \
+  || { echo "could not patch $M for foldables" >&2; exit 1; }
+
 (cd "$LA" && ./gradlew --no-daemon --quiet assembleEmbedNoRecordRelease)
 UNSIGNED=$(find "$LA/app/build/outputs/apk/embedNoRecord/release" -name '*.apk' | head -1)
 [ -n "$UNSIGNED" ] || { echo "gradle produced no apk" >&2; exit 1; }

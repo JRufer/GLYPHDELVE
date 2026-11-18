@@ -4,7 +4,7 @@ A turn-based rogue-lite dungeon crawler drawn entirely in **3D text**. Every wal
 monster and spark is a glyph placed in 3D space and viewed through a top-down perspective
 camera, so stacks of characters lean, parallax and fade as you move.
 
-Runs natively on Linux, Windows and Android (LÖVE 11.5, no browser).
+Runs natively on Linux, Windows and Android (LÖVE 11.5, no browser). The picture fills the window at any aspect ratio (16:9, 4:3, ultrawide, phones, foldables).
 
 ## Run
 
@@ -21,6 +21,9 @@ Runs natively on Linux, Windows and Android (LÖVE 11.5, no browser).
 ## Android
 
 The APK is LÖVE for Android 11.5 with the game embedded (`com.jrufer.glyphdelve`, landscape).
+It runs true fullscreen (no status or navigation bar, drawn under camera cutouts) and fills any aspect
+ratio: the view is at least 640x360 game pixels and widens on long phones or grows taller on 4:3 tablets
+and the unfolded Galaxy Fold. Folding or unfolding mid-run resizes in place without restarting.
 Install it by opening the `.apk` on the phone and allowing installs from that source.
 
 On touchscreens the game shows its own controls: a d-pad on the left (centre = wait, hold to repeat,

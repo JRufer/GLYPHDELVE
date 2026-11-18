@@ -7,7 +7,9 @@ local C, GL, BG = D.C, D.G, D.BG
 local bxor = bit.bxor
 
 local R = {}
-R.W, R.H = 640, 360         -- internal resolution
+R.W, R.H = 640, 360         -- internal resolution; grows to match the window's shape (see R.fit)
+R.MINW, R.MINH = 640, 360    -- the canvas is never smaller than this
+R.smooth = false             -- true on phones: scale to fit exactly instead of whole-pixel steps
 local TS = 20               -- ground tile pitch in px
 local CAMH = 9              -- camera height in tiles
 local CELL, PITCH = 8, 10
@@ -52,8 +54,6 @@ function R.load()
   end
   batch = love.graphics.newSpriteBatch(atlas, 8000, "stream")
   hudBatch = love.graphics.newSpriteBatch(atlas, 3000, "stream")
-  canvas = love.graphics.newCanvas(R.W, R.H)
-  canvas:setFilter("nearest", "nearest")
   for i = 1, NB do buckets[i] = { n = 0 } end
   for i = 1, 70 do
     motes[i] = { x = love.math.random() * 40 - 20, y = love.math.random() * 26 - 13, z = love.math.random() * 6 + 0.3,
@@ -272,8 +272,9 @@ function R.drawWorld(G, dim)
   R.cam.x = camx0 + math.sin(R.time * 0.35) * 0.18 + (love.math.random() - 0.5) * R.shakeAmt * 0.03
   R.cam.y = camy0 + math.cos(R.time * 0.27) * 0.14 + (love.math.random() - 0.5) * R.shakeAmt * 0.03
   local flick = 0.96 + 0.04 * math.sin(R.time * 9) * math.sin(R.time * 2.3)
-  local x0, x1 = math.max(1, math.floor(camx0 - 19)), math.min(map.w, math.ceil(camx0 + 19))
-  local y0, y1 = math.max(1, math.floor(camy0 - 12)), math.min(map.h, math.ceil(camy0 + 12))
+  local rx, ry = math.ceil(19 * R.W / R.MINW), math.ceil(12 * R.H / R.MINH)  -- wider/taller screens see more
+  local x0, x1 = math.max(1, math.floor(camx0 - rx)), math.min(map.w, math.ceil(camx0 + rx))
+  local y0, y1 = math.max(1, math.floor(camy0 - ry)), math.min(map.h, math.ceil(camy0 + ry))
   for y = y0, y1 do
     for x = x0, x1 do
       local i = (y - 1) * map.w + x
@@ -354,6 +355,7 @@ function R.textR(s, x, y, col, scale, alpha) R.text(s, x - #s * 8 * (scale or 1)
 function R.textC(s, x, y, col, scale, alpha) R.text(s, x - #s * 4 * (scale or 1), y, col, scale, alpha) end
 
 function R.begin()
+  R.fit()
   love.graphics.setCanvas(canvas)
   love.graphics.clear(BG[1], BG[2], BG[3], 1)
   hudBatch:clear()
@@ -368,21 +370,34 @@ function R.flushHud()
   love.graphics.draw(hudBatch)
   hudBatch:clear()
 end
--- Where the game canvas sits in the window. `R.reserve` (set by the touch
--- layer) asks for clear side columns so on-screen controls don't cover the HUD.
+-- The canvas always fills the whole window: it keeps at least 640x360 game
+-- pixels and grows in whichever direction the screen is longer, so 16:9,
+-- 4:3, 20:9 phones and both Galaxy Fold screens are covered edge to edge.
+-- R.view.s is window units (DPI-scaled) per canvas pixel.
 R.view = { x = 0, y = 0, s = 1 }
-R.reserve = 0
-function R.layout()
+R.ctrl = { lw = 0, lh = 0, rw = 0, rh = 0 }   -- touch-control blocks, canvas px (set by touch.lua)
+R.safe = { l = 0, t = 0, r = 0, b = 0 }       -- display cutout insets, canvas px
+function R.fit()
   local ww, wh = love.graphics.getDimensions()
-  local full = math.min(ww / R.W, wh / R.H)
-  local s = full
-  if R.reserve > 0 then
-    local r = math.min((ww - 2 * R.reserve) / R.W, wh / R.H)
-    -- only shrink for the controls if the game stays reasonably large
-    if r >= full * 0.72 then s = r end
-  elseif s >= 1 then s = math.floor(s * 2 + 0.001) / 2 end
+  local dpi = love.window.getDPIScale()
+  local pw, ph = ww * dpi, wh * dpi
+  local s = math.min(pw / R.MINW, ph / R.MINH)          -- device pixels per canvas pixel
+  if not R.smooth and s >= 1 then s = math.floor(s * 2 + 0.001) / 2 end -- desktop: crisp half-pixel steps
+  s = math.max(s, 0.25)
+  local W, H = math.ceil(pw / s - 0.01), math.ceil(ph / s - 0.01)
+  if W ~= R.W or H ~= R.H or not canvas then
+    R.W, R.H = W, H
+    if canvas then canvas:release() end
+    canvas = love.graphics.newCanvas(W, H)
+  end
   local v = R.view
-  v.s, v.x, v.y = s, math.floor((ww - R.W * s) / 2), math.floor((wh - R.H * s) / 2)
+  v.s = s / dpi
+  v.x, v.y = math.floor((ww - W * v.s) / 2), math.floor((wh - H * v.s) / 2)
+  -- keep HUD and controls clear of camera cutouts (Android fullscreen draws under them)
+  local sx, sy, sw, sh = love.window.getSafeArea()
+  local f = R.safe
+  f.l, f.t = math.max(0, sx) / v.s, math.max(0, sy) / v.s
+  f.r, f.b = math.max(0, ww - sx - sw) / v.s, math.max(0, wh - sy - sh) / v.s
   return v
 end
 function R.toCanvas(px, py)
@@ -392,13 +407,13 @@ end
 function R.finish()
   R.flushHud()
   love.graphics.setCanvas()
-  local v = R.layout()
-  if R.reserve > 0 then love.graphics.clear(BG[1] * 0.6, BG[2] * 0.6, BG[3] * 0.6, 1)
-  else love.graphics.clear(0.09, 0.09, 0.095, 1) end
+  local v = R.view
+  love.graphics.clear(BG[1], BG[2], BG[3], 1)
   love.graphics.setColor(1, 1, 1, 1)
   -- nearest-neighbour keeps glyphs crisp when blown up; below ~1.75 physical
   -- pixels per canvas pixel it drops rows, so smooth instead
-  canvas:setFilter(v.s * love.window.getDPIScale() < 1.75 and "linear" or "nearest", "nearest")
+  local px = v.s * love.window.getDPIScale()
+  canvas:setFilter(px < 1.75 and "linear" or "nearest", "nearest")
   love.graphics.draw(canvas, v.x, v.y, 0, v.s, v.s)
 end
 
@@ -415,18 +430,38 @@ function R.screenText(s, cx, cy, scale, col, alpha)
 end
 
 local M = 26 -- margin
+-- Where the bottom-corner HUD stacks go. With touch controls on a wide screen
+-- they sit beside the controls; on a squarer screen (4:3, unfolded Fold) they
+-- sit above them, using the extra height.
+local function hudBox()
+  local f, c = R.safe, R.ctrl
+  local L, Rt = M + f.l, M + f.r
+  local Lb, Rb = M + f.b, M + f.b
+  if c.lw > 0 then
+    if R.W - c.lw - c.rw - 2 * (f.l + f.r) >= 400 then
+      L, Rt = math.max(L, c.lw + 10), math.max(Rt, c.rw + 10)
+    else
+      Lb, Rb = math.max(Lb, c.lh + 10), math.max(Rb, c.rh + 10)
+    end
+  end
+  return L, Rt, Lb, Rb, M + f.t
+end
+
 function R.drawHud(G)
   local p = G.p
   local LH = 12
+  local L, Rt, Lb, Rb, Tp = hudBox()
   -- message
-  if G.msgT > 0 then R.text(G.message, M, M, C.white, 1, math.min(1, G.msgT)) end
+  if G.msgT > 0 then R.text(G.message, M + R.safe.l, Tp, C.white, 1, math.min(1, G.msgT)) end
   -- coins / depth
   local gs = tostring(p.gold)
-  R.textR(gs, R.W - M, M, C.white)
-  R.textR(GL.COIN, R.W - M - #gs * 8 - 4, M, C.gold)
-  R.textR("depth " .. G.depth, R.W - M, M + LH, C.dgrey)
+  local TR = R.W - M - R.safe.r
+  R.textR(gs, TR, Tp, C.white)
+  R.textR(GL.COIN, TR - #gs * 8 - 4, Tp, C.gold)
+  R.textR("depth " .. G.depth, TR, Tp + LH, C.dgrey)
   -- bottom-left stat stack, built upward
-  local y = R.H - M - 8
+  local M = L
+  local y = R.H - Lb - 8
   R.text("hp " .. p.hp .. "/" .. p.maxhp, M, y, C.red); y = y - LH
   R.text("en", M, y, C.yellow)
   for i = 1, p.maxen do R.text(GL.PIP, M + 16 + i * 8, y, i <= p.en and C.yellow or C.dgrey) end
@@ -452,15 +487,15 @@ function R.drawHud(G)
   local near = Game.nearby()
   local wmax = 0
   for _, n in ipairs(near) do wmax = math.max(wmax, #n.name) end
-  local nx = R.W - M - wmax * 8
-  local ny = R.H - M - 8 - (#near - 1) * LH
+  local nx = R.W - Rt - wmax * 8
+  local ny = R.H - Rb - 8 - (#near - 1) * LH
   for _, n in ipairs(near) do
     R.text(n.g, nx - 14, ny, n.col)
     R.text(n.name, nx, ny, C.white)
     ny = ny + LH
   end
   -- area name
-  if G.areaT > 0 then R.textC(G.map.name, R.W / 2, R.H - M - 8, C.white, 1, math.min(1, G.areaT)) end
+  if G.areaT > 0 then R.textC(G.map.name, R.W / 2, R.H - 26 - R.safe.b - 8, C.white, 1, math.min(1, G.areaT)) end
 end
 
 return R

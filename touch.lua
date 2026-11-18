@@ -28,11 +28,14 @@ local function build(ctx)
   local ww, wh = love.graphics.getDimensions()
   local u = math.max(34, math.min(64, wh / 8.2))      -- one d-pad cell
   local m = math.floor(u * 0.35)
-  R.reserve = T.enabled and (3 * u + 2 * m) or 0
-  if not T.enabled then return end
+  local c = R.ctrl
+  if not T.enabled then c.lw, c.lh, c.rw, c.rh = 0, 0, 0, 0 return end
+  -- step in from camera cutouts (safe area is in canvas px; controls are in window units)
+  local vs = R.view.s
+  local sl, sr, sb = R.safe.l * vs, R.safe.r * vs, R.safe.b * vs
 
   -- d-pad, bottom-left. In menus only up/down matter.
-  local cx, cy = m + 1.5 * u, wh - m - 1.5 * u
+  local cx, cy = sl + m + 1.5 * u, wh - sb - m - 1.5 * u
   for _, d in ipairs(DIRS) do
     local key = d[3]
     local show = true
@@ -56,7 +59,10 @@ local function build(ctx)
     list = { { "OK", "return", C.yellow } }
   end
   local r = u * 0.62
-  local bx, by = ww - m - r, wh - m - r
+  local bx, by = ww - sr - m - r, wh - sb - m - r
+  -- tell the HUD how much of each bottom corner the controls take (canvas px)
+  c.lw, c.lh = (sl + 2 * m + 3 * u) / vs, (sb + 2 * m + 3 * u) / vs
+  c.rw, c.rh = (sr + 1.5 * m + 4.3 * r) / vs, (sb + 1.5 * m + 4.3 * r) / vs
   -- primary action sits closest to the thumb
   local spots = { { bx, by }, { bx, by - 2.15 * r }, { bx - 2.15 * r, by }, { bx - 2.15 * r, by - 2.15 * r } }
   for i, b in ipairs(list) do
