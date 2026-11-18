@@ -14,7 +14,16 @@ T.tap = function() end     -- set by main.lua: tap(canvasX, canvasY) for menus/t
 
 local held = {}            -- touch id -> { b = button, t = time held, key = current key }
 local btns = {}            -- current layout
-local DELAY, RATE = 0.30, 0.13
+-- Holding a move repeats it, but slowly (taps are the main way to move):
+-- one step every 0.65 s, a fifth of the old 0.13 s rate. Menus scroll faster.
+local MOVE_DELAY, MOVE_RATE = 0.65, 0.65
+local MENU_DELAY, MENU_RATE = 0.30, 0.13
+local mode = "title"
+
+-- Overlay opacity; the small pill at the bottom centre cycles it.
+T.LEVELS = { 0.30, 0.20, 0.10 }
+T.opacity = 0.30
+T.onOpacity = function() end -- set by main.lua to persist the choice
 
 local DIRS = {             -- d-pad cells (col, row) -> key
   { -1, -1, "y" }, { 0, -1, "up" }, { 1, -1, "u" },
@@ -25,6 +34,7 @@ local DIRS = {             -- d-pad cells (col, row) -> key
 -- ctx: { mode = "play"|"menu"|"title"|"over", inv = bool }
 local function build(ctx)
   btns = {}
+  mode = ctx.mode
   local ww, wh = love.graphics.getDimensions()
   local u = math.max(34, math.min(64, wh / 8.2))      -- one d-pad cell
   local m = math.floor(u * 0.35)
@@ -63,6 +73,11 @@ local function build(ctx)
   -- tell the HUD how much of each bottom corner the controls take (canvas px)
   c.lw, c.lh = (sl + 2 * m + 3 * u) / vs, (sb + 2 * m + 3 * u) / vs
   c.rw, c.rh = (sr + 1.5 * m + 4.3 * r) / vs, (sb + 1.5 * m + 4.3 * r) / vs
+
+  -- opacity pill, bottom centre, below the area name
+  local ph = math.max(18, u * 0.42)
+  btns[#btns + 1] = { kind = "opt", x = ww / 2, y = wh - sb - ph * 0.5 - 3, w = ph * 2.6, h = ph,
+    r = ph * 0.5, label = math.floor(T.opacity * 100 + 0.5) .. "%" }
   -- primary action sits closest to the thumb
   local spots = { { bx, by }, { bx, by - 2.15 * r }, { bx - 2.15 * r, by }, { bx - 2.15 * r, by - 2.15 * r } }
   for i, b in ipairs(list) do
@@ -70,13 +85,22 @@ local function build(ctx)
   end
 end
 
+-- Buttons are rebuilt every frame, so compare them by a stable id, not by table.
+local function bid(b) return b.kind .. ":" .. (b.dx or "") .. "," .. (b.dy or "") .. ":" .. (b.label or b.key or "") end
+
 local function hit(x, y)
   local best, bd
   for _, b in ipairs(btns) do
     local dx, dy = x - b.x, y - b.y
     local d = dx * dx + dy * dy
-    local reach = b.kind == "pad" and (b.r * 1.45) or (b.r * 1.2)
-    if d <= reach * reach and (not bd or d < bd) then best, bd = b, d end
+    local hitIt
+    if b.kind == "opt" then
+      hitIt = math.abs(dx) <= b.w * 0.5 + 6 and math.abs(dy) <= b.h * 0.5 + 8
+    else
+      local reach = b.kind == "pad" and (b.r * 1.45) or (b.r * 1.2)
+      hitIt = d <= reach * reach
+    end
+    if hitIt and (not bd or d < bd) then best, bd = b, d end
   end
   return best
 end
@@ -98,8 +122,10 @@ function T.update(dt, ctx)
   for _, h in pairs(held) do
     if h.rep then
       h.t = h.t + dt
-      if h.t >= DELAY then
-        h.t = h.t - RATE
+      local delay, rate = MENU_DELAY, MENU_RATE
+      if mode == "play" then delay, rate = MOVE_DELAY, MOVE_RATE end
+      if h.t >= delay then
+        h.t = h.t - rate
         T.press(h.key, true)
       end
     end
@@ -110,7 +136,16 @@ function T.pressed(id, x, y, ctx)
   T.enabled = true
   build(ctx)
   local b = hit(x, y)
-  if b then
+  if b and b.kind == "opt" then
+    local nxt = T.LEVELS[1]
+    for i, v in ipairs(T.LEVELS) do
+      if math.abs(v - T.opacity) < 0.001 then nxt = T.LEVELS[i % #T.LEVELS + 1] end
+    end
+    T.opacity = nxt
+    held[id] = { b = b, t = 0 }
+    buzz()
+    T.onOpacity(nxt)
+  elseif b then
     held[id] = { b = b, key = b.key, rep = b.rep, t = 0 }
     buzz()
     T.press(b.key, false)
@@ -128,10 +163,10 @@ function T.moved(id, x, y)
   if not h then return end
   if h.world then
     h.key = worldKey(x, y)
-  elseif h.b.kind == "pad" then
+  elseif h.b and h.b.kind == "pad" then
     -- slide across the d-pad to change direction
     local b = hit(x, y)
-    if b and b.kind == "pad" and b ~= h.b then
+    if b and b.kind == "pad" and bid(b) ~= bid(h.b) then
       h.b, h.key, h.t = b, b.key, 0
       buzz()
       T.press(b.key, false)
@@ -143,7 +178,8 @@ function T.released(id) held[id] = nil end
 function T.reset() held = {} end
 
 local function isHeld(b)
-  for _, h in pairs(held) do if h.b == b then return true end end
+  local id = bid(b)
+  for _, h in pairs(held) do if h.b and bid(h.b) == id then return true end end
   return false
 end
 
@@ -153,24 +189,35 @@ local function fit(s, w) return math.max(0.5, math.floor(w / (#s * 8) * 2) / 2) 
 function T.draw()
   if not T.enabled then return end
   local lg = love.graphics
+  local op = T.opacity
   for _, b in ipairs(btns) do
     local on = isHeld(b)
-    local a = on and 0.55 or 0.28
-    if b.kind == "pad" then
+    -- everything in a control is drawn at the chosen opacity; a pressed
+    -- control brightens so a touch still gives feedback
+    local a = on and math.min(0.9, op + 0.35) or op
+    if b.kind == "opt" then
+      -- the pill stays findable even at the lowest setting
+      local pa = on and 0.8 or 0.35
+      lg.setColor(0.05, 0.05, 0.06, pa)
+      lg.rectangle("fill", b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, b.h / 2)
+      lg.setColor(1, 1, 1, pa)
+      lg.rectangle("line", b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, b.h / 2)
+      R.screenText(b.label, b.x, b.y, fit(b.label, b.w * 0.8), C.white, math.min(1, pa + 0.25))
+    elseif b.kind == "pad" then
       local s = b.r * 0.92
-      lg.setColor(0.05, 0.05, 0.06, on and 0.75 or 0.5)
+      lg.setColor(0.05, 0.05, 0.06, a * 0.8)
       lg.rectangle("fill", b.x - s, b.y - s, 2 * s, 2 * s, s * 0.3)
       lg.setColor(1, 1, 1, a)
       lg.rectangle("line", b.x - s, b.y - s, 2 * s, 2 * s, s * 0.3)
       if b.label then
-        R.screenText(b.label, b.x, b.y, fit(b.label, b.r * 1.6), C.grey, on and 1 or 0.7)
+        R.screenText(b.label, b.x, b.y, fit(b.label, b.r * 1.6), C.grey, a)
       else
         -- arrow pointing in the cell's direction
         local len = math.sqrt(b.dx * b.dx + b.dy * b.dy)
         local ux, uy = b.dx / len, b.dy / len
         local px, py = -uy, ux
         local t = s * 0.55
-        lg.setColor(1, 1, 1, on and 0.95 or 0.6)
+        lg.setColor(1, 1, 1, a)
         -- shaft + head, so diagonals read as clearly as the cardinals
         lg.setLineWidth(math.max(2, t * 0.28))
         lg.line(b.x - ux * t * 0.8, b.y - uy * t * 0.8, b.x + ux * t * 0.2, b.y + uy * t * 0.2)
@@ -181,13 +228,13 @@ function T.draw()
           hx - ux * t * 0.75 - px * t * 0.55, hy - uy * t * 0.75 - py * t * 0.55)
       end
     else
-      lg.setColor(0.05, 0.05, 0.06, on and 0.8 or 0.55)
+      lg.setColor(0.05, 0.05, 0.06, a * 0.8)
       lg.circle("fill", b.x, b.y, b.r)
-      lg.setColor(b.col[1], b.col[2], b.col[3], on and 0.95 or 0.55)
+      lg.setColor(b.col[1], b.col[2], b.col[3], a)
       lg.setLineWidth(2)
       lg.circle("line", b.x, b.y, b.r)
       lg.setLineWidth(1)
-      R.screenText(b.label, b.x, b.y, fit(b.label, b.r * 1.6), b.col, on and 1 or 0.85)
+      R.screenText(b.label, b.x, b.y, fit(b.label, b.r * 1.6), b.col, a)
     end
   end
   lg.setColor(1, 1, 1, 1)

@@ -162,6 +162,8 @@ function love.load()
   R.load()
   S.load()
   S.set(save.sound)
+  T.opacity = save.touchOpacity or T.opacity
+  T.onOpacity = function(v) save.touchOpacity = v; saveGame() end
   toTitle()
   if os.getenv("GD_LOGIC") then
     local ok, err = xpcall(function() require("selftest")(save) end, debug.traceback)
