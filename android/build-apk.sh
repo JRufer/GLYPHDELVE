@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Builds dist/glyphdelve-android.apk by embedding dist/glyphdelve.love in
+# LÖVE for Android (love-android 11.5) and signing the result.
+#
+# Needs: git, JDK 17, an Android SDK (ANDROID_SDK_ROOT or ANDROID_HOME) with
+# NDK 25.2.9519653, platform 34 and build-tools installed. ./build.sh calls this.
+#
+# Signing: set ANDROID_KEYSTORE (path), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS
+# and optionally ANDROID_KEY_PASSWORD to sign with your own key. Without them a
+# local key is created in .cache/ and reused, which is fine for sideloading but
+# means installs signed with a different key must be uninstalled first.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+LOVE_ANDROID_TAG=11.5
+APP_ID=${APP_ID:-com.jrufer.glyphdelve}
+APP_NAME=${APP_NAME:-GLYPHDELVE}
+VERSION_NAME=${VERSION_NAME:-$(sed -n 's/^local VERSION = "v\{0,1\}\([^"]*\)".*/\1/p' main.lua)}
+VERSION_CODE=${VERSION_CODE:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
+SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
+[ -n "$SDK" ] || { echo "ANDROID_SDK_ROOT/ANDROID_HOME is not set" >&2; exit 1; }
+[ -f dist/glyphdelve.love ] || { echo "dist/glyphdelve.love missing; run ./build.sh" >&2; exit 1; }
+export ANDROID_SDK_ROOT=$SDK
+
+LA=.cache/love-android-$LOVE_ANDROID_TAG
+if [ ! -f "$LA/love/src/jni/love/src/love.cpp" ]; then
+  rm -rf "$LA"
+  git clone --quiet --depth 1 --branch "$LOVE_ANDROID_TAG" --recurse-submodules --shallow-submodules \
+    https://github.com/love2d/love-android "$LA"
+fi
+
+# game + identity
+rm -rf "$LA/app/src/embed/assets" && mkdir -p "$LA/app/src/embed/assets"
+cp dist/glyphdelve.love "$LA/app/src/embed/assets/game.love"
+cp -r android/res/. "$LA/app/src/main/res/"
+P="$LA/gradle.properties"
+sed -i -e '/^#\{0,1\}app\.name=/d' -e '/^app\.name_byte_array=/d' \
+       -e '/^app\.application_id=/d' -e '/^app\.orientation=/d' \
+       -e '/^app\.version_code=/d' -e '/^app\.version_name=/d' "$P"
+cat >> "$P" <<EOF
+app.name=$APP_NAME
+app.application_id=$APP_ID
+app.orientation=sensorLandscape
+app.version_code=$VERSION_CODE
+app.version_name=$VERSION_NAME
+EOF
+
+(cd "$LA" && ./gradlew --no-daemon --quiet assembleEmbedNoRecordRelease)
+UNSIGNED=$(find "$LA/app/build/outputs/apk/embedNoRecord/release" -name '*.apk' | head -1)
+[ -n "$UNSIGNED" ] || { echo "gradle produced no apk" >&2; exit 1; }
+
+BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+if [ -z "${ANDROID_KEYSTORE:-}" ]; then
+  ANDROID_KEYSTORE=.cache/glyphdelve-local.keystore
+  ANDROID_KEYSTORE_PASSWORD=glyphdelve
+  ANDROID_KEY_ALIAS=glyphdelve
+  if [ ! -f "$ANDROID_KEYSTORE" ]; then
+    echo "No ANDROID_KEYSTORE given; creating a local signing key at $ANDROID_KEYSTORE"
+    keytool -genkeypair -keystore "$ANDROID_KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+      -alias "$ANDROID_KEY_ALIAS" -keypass "$ANDROID_KEYSTORE_PASSWORD" -keyalg RSA -keysize 2048 \
+      -validity 10000 -dname "CN=GLYPHDELVE" >/dev/null 2>&1
+  fi
+fi
+"$BT/zipalign" -f -p 4 "$UNSIGNED" dist/glyphdelve-android-aligned.apk
+"$BT/apksigner" sign --ks "$ANDROID_KEYSTORE" --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
+  --ks-key-alias "$ANDROID_KEY_ALIAS" --key-pass "pass:${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" \
+  --out dist/glyphdelve-android.apk dist/glyphdelve-android-aligned.apk
+rm -f dist/glyphdelve-android-aligned.apk dist/glyphdelve-android.apk.idsig
+"$BT/apksigner" verify dist/glyphdelve-android.apk
+echo "Built dist/glyphdelve-android.apk ($APP_ID $VERSION_NAME, code $VERSION_CODE)"
