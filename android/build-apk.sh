@@ -30,8 +30,13 @@ if [ ! -f "$LA/love/src/jni/love/src/love.cpp" ]; then
 fi
 
 # game + identity
+# The game goes in loose (assets/main.lua, ...), not as assets/game.love:
+# love-android 11.5's embed flavor never flags game.love for loading
+# (GameActivity only sets needToCopyGameInArchive in the non-embed path), so a
+# game.love-only APK boots to the "No Game" screen. Loose files are mounted
+# straight from the APK by the native side instead.
 rm -rf "$LA/app/src/embed/assets" && mkdir -p "$LA/app/src/embed/assets"
-cp dist/glyphdelve.love "$LA/app/src/embed/assets/game.love"
+unzip -q dist/glyphdelve.love -d "$LA/app/src/embed/assets"
 cp -r android/res/. "$LA/app/src/main/res/"
 P="$LA/gradle.properties"
 sed -i -e '/^#\{0,1\}app\.name=/d' -e '/^app\.name_byte_array=/d' \
@@ -67,4 +72,7 @@ fi
   --out dist/glyphdelve-android.apk dist/glyphdelve-android-aligned.apk
 rm -f dist/glyphdelve-android-aligned.apk dist/glyphdelve-android.apk.idsig
 "$BT/apksigner" verify dist/glyphdelve-android.apk
+# guard against shipping an APK that boots to "No Game"
+unzip -l dist/glyphdelve-android.apk | grep -q ' assets/main.lua$' \
+  || { echo "APK has no assets/main.lua" >&2; exit 1; }
 echo "Built dist/glyphdelve-android.apk ($APP_ID $VERSION_NAME, code $VERSION_CODE)"
