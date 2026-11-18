@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # attach builds to GitHub Releases on v* tags
+  contents: write   # publish GitHub Releases
 
 jobs:
   build:
@@ -76,11 +76,12 @@ jobs:
             dist/glyphdelve-android.apk
           if-no-files-found: error
 
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Every build of main (and every v* tag) becomes a downloadable GitHub
+      # Release; pull requests only get the workflow artifact above.
+      - name: Publish release
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" dist/glyphdelve.love dist/glyphdelve-windows.zip \
-            dist/glyphdelve-linux.tar.gz dist/glyphdelve-android.apk --clobber
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ./release.sh "$GITHUB_REF_NAME"; else ./release.sh; fi

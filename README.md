@@ -12,8 +12,11 @@ Runs natively on Linux, Windows and Android (LÖVE 11.5, no browser).
 - **Packaged builds:** `./build.sh` writes `dist/glyphdelve-linux.tar.gz` (bundled runtime, run `./glyphdelve`),
   `dist/glyphdelve-windows.zip` (run `glyphdelve.exe`) and `dist/glyphdelve.love`. With an Android SDK
   installed it also writes `dist/glyphdelve-android.apk` (see below).
-- **CI:** every push and pull request runs `.github/workflows/build.yml`, which uploads all four builds,
-  APK included, as one workflow artifact. Pushing a `v*` tag also attaches them to a GitHub Release.
+- **Releases:** every push to `main` builds everything in CI and publishes a GitHub Release
+  (`v0.1-build.N`, marked latest) with the APK, Windows zip, Linux tarball and `.love` attached.
+  Pushing a `v*` tag publishes a release under that tag. The newest APK is always at
+  `https://github.com/JRufer/GLYPHDELVE/releases/latest/download/glyphdelve-android.apk`.
+  Pull requests only get a workflow artifact. To publish a local build: `./build.sh && ./release.sh`.
 
 ## Android
 
