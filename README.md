@@ -30,6 +30,11 @@ On touchscreens the game shows its own controls: a d-pad on the left (centre = w
 slide between arrows), and ACT / FIRE / BAG / MENU on the right. You can also hold a finger on the map to
 walk toward it, and tap menu rows directly (tap again to use). The phone's Back button pauses or closes menus. The small pill at the bottom centre sets how see-through the controls are (30%, 20% or 10%); the choice is remembered.
 
+Controllers work on every platform. Connecting or using one hides the on-screen controls (touching the
+screen brings them back). Left stick or D-pad moves in 8 directions (tap for one step, hold to keep
+walking slowly); A acts/waits (hold to keep waiting), X opens the bag, Y fires, B or Start pauses,
+Back/Select opens the codex. In menus: A confirm, B back, X drop.
+
 To build locally: JDK 17, the Android SDK with `ndk;25.2.9519653`, `platforms;android-34` and a
 `build-tools` version, then `ANDROID_SDK_ROOT=... ./build.sh` (or `./android/build-apk.sh` after a build).
 
@@ -74,6 +79,7 @@ Things worth knowing:
 | `sfx.lua` | Synthesised sound effects and ambience |
 | `main.lua` | States, menus, input, save file |
 | `touch.lua` | On-screen touch controls (d-pad, buttons, tap-to-walk) |
+| `pad.lua` | Game controller input (stick/D-pad, buttons, hold-to-repeat) |
 | `android/` | APK build script and launcher icons |
 | `selftest.lua` | `GD_LOGIC=1 love .` runs a headless rules smoke test |
 
