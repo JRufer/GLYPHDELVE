@@ -4,6 +4,7 @@ local Game = require "game"
 local R = require "render"
 local S = require "sfx"
 local T = require "touch"
+local P = require "pad"
 local C, GL = D.C, D.G
 
 local VERSION = "v0.1"
@@ -64,7 +65,8 @@ openInventory = function(sel)
   end
   if #items == 0 then items[1] = { label = "(empty)", dim = true, act = function() end } end
   openMenu { title = "Bag", hint = #G.p.bag .. "/" .. Game.bagCap(), items = items, sel = sel, inv = true,
-    foot = T.enabled and "OK use/equip   DROP   BACK close" or "Enter use/equip   X drop   Esc close" }
+    foot = P.active and "A use/equip   X drop   B close"
+      or T.enabled and "OK use/equip   DROP   BACK close" or "Enter use/equip   X drop   Esc close" }
 end
 
 local function openLegacy()
@@ -116,7 +118,8 @@ local function openPause()
   }
   if T.mobile then table.remove(items, 3) end -- phones are always fullscreen
   openMenu { title = "Paused", hint = "", items = items,
-    foot = T.enabled and "Pad move  ACT interact  hold WAIT rest  tap map to walk"
+    foot = P.active and "Stick move  A act/wait  X bag  Y fire  Back codex"
+      or T.enabled and "Pad move  ACT interact  hold WAIT rest  tap map to walk"
       or "Arrows/WASD move  Space wait  E interact  I bag  F fire  C codex" }
 end
 
@@ -162,6 +165,9 @@ function love.load()
   R.load()
   S.load()
   S.set(save.sound)
+  T.opacity = save.touchOpacity or T.opacity
+  T.onOpacity = function(v) save.touchOpacity = v; saveGame() end
+  if P.connected() then T.enabled = false end
   toTitle()
   if os.getenv("GD_LOGIC") then
     local ok, err = xpcall(function() require("selftest")(save) end, debug.traceback)
@@ -219,6 +225,7 @@ function love.update(dt)
   dt = math.min(dt, 0.05)
   if test then testDrive(dt) end
   T.update(dt, touchCtx())
+  P.update(dt, touchCtx())
   R.update(dt, G)
   if G then
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
@@ -312,7 +319,7 @@ function love.draw()
       }
       for i, l in ipairs(lines) do R.textC(l, R.W / 2, oy + 140 + i * 14, C.white) end
       R.textC(GL.FLAME .. " +" .. e.embers .. " embers for your legacy", R.W / 2, oy + 250, C.ember)
-      if endT > 0.8 then R.textC(T.enabled and "Tap to continue" or "Press Enter", R.W / 2, oy + 290, C.dgrey) end
+      if endT > 0.8 then R.textC(P.active and "Press A" or T.enabled and "Tap to continue" or "Press Enter", R.W / 2, oy + 290, C.dgrey) end
     end
   end
   if menu then R.flushHud(); drawMenu() end
@@ -369,9 +376,12 @@ local function handleKey(key, isrepeat)
 end
 
 function love.keypressed(key, _, isrepeat)
+  -- some Android controllers also send the system Back key with B/Back
+  if key == "escape" and love.timer.getTime() - P.lastBack < 0.25 then return end
   -- a real keyboard on desktop hides the touch overlay again (Android's back
   -- button arrives as "escape" and must not)
   if not T.mobile and T.enabled then T.enabled = false; T.reset() end
+  P.active = false
   handleKey(key, isrepeat)
 end
 
@@ -399,7 +409,7 @@ touchCtx = function()
 end
 T.press = handleKey
 T.tap = tapAt
-function love.touchpressed(id, x, y) T.pressed(id, x, y, touchCtx()) end
+function love.touchpressed(id, x, y) P.active = false; T.pressed(id, x, y, touchCtx()) end
 function love.touchmoved(id, x, y) T.moved(id, x, y) end
 function love.touchreleased(id) T.released(id) end
 function love.mousepressed(x, y, button, istouch)
@@ -407,8 +417,21 @@ function love.mousepressed(x, y, button, istouch)
   tapAt(R.toCanvas(x, y))
 end
 
-local padMap = { dpup = "up", dpdown = "down", dpleft = "left", dpright = "right", a = "return", b = "escape", x = "i", y = "f", start = "escape" }
-function love.gamepadpressed(_, button)
-  local k = padMap[button]
-  if k then handleKey(k, false) end
+-- CONTROLLERS ------------------------------------------------------------
+-- A connected or used controller hides the on-screen controls; touching the
+-- screen brings them back (and on phones they return when the last controller
+-- disconnects).
+local function hideTouch()
+  if T.enabled then T.enabled = false; T.reset() end
+end
+P.press = handleKey
+P.onActive = hideTouch
+function love.gamepadpressed(_, button) P.pressed(button, touchCtx()) end
+function love.gamepadreleased(_, button) P.released(button) end
+function love.joystickadded(j) if j:isGamepad() then hideTouch() end end
+function love.joystickremoved()
+  if not P.connected() then
+    P.active = false; P.reset()
+    if T.mobile then T.enabled = true end
+  end
 end
