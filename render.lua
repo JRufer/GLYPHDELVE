@@ -368,15 +368,50 @@ function R.flushHud()
   love.graphics.draw(hudBatch)
   hudBatch:clear()
 end
+-- Where the game canvas sits in the window. `R.reserve` (set by the touch
+-- layer) asks for clear side columns so on-screen controls don't cover the HUD.
+R.view = { x = 0, y = 0, s = 1 }
+R.reserve = 0
+function R.layout()
+  local ww, wh = love.graphics.getDimensions()
+  local full = math.min(ww / R.W, wh / R.H)
+  local s = full
+  if R.reserve > 0 then
+    local r = math.min((ww - 2 * R.reserve) / R.W, wh / R.H)
+    -- only shrink for the controls if the game stays reasonably large
+    if r >= full * 0.72 then s = r end
+  elseif s >= 1 then s = math.floor(s * 2 + 0.001) / 2 end
+  local v = R.view
+  v.s, v.x, v.y = s, math.floor((ww - R.W * s) / 2), math.floor((wh - R.H * s) / 2)
+  return v
+end
+function R.toCanvas(px, py)
+  local v = R.view
+  return (px - v.x) / v.s, (py - v.y) / v.s
+end
 function R.finish()
   R.flushHud()
   love.graphics.setCanvas()
-  local ww, wh = love.graphics.getDimensions()
-  local s = math.min(ww / R.W, wh / R.H)
-  if s >= 1 then s = math.floor(s * 2 + 0.001) / 2 end
-  love.graphics.clear(0.09, 0.09, 0.095, 1)
+  local v = R.layout()
+  if R.reserve > 0 then love.graphics.clear(BG[1] * 0.6, BG[2] * 0.6, BG[3] * 0.6, 1)
+  else love.graphics.clear(0.09, 0.09, 0.095, 1) end
   love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(canvas, math.floor((ww - R.W * s) / 2), math.floor((wh - R.H * s) / 2), 0, s, s)
+  -- nearest-neighbour keeps glyphs crisp when blown up; below ~1.75 physical
+  -- pixels per canvas pixel it drops rows, so smooth instead
+  canvas:setFilter(v.s * love.window.getDPIScale() < 1.75 and "linear" or "nearest", "nearest")
+  love.graphics.draw(canvas, v.x, v.y, 0, v.s, v.s)
+end
+
+-- Screen-space glyph text (used by the touch controls, drawn over the canvas).
+function R.screenText(s, cx, cy, scale, col, alpha)
+  love.graphics.setColor(col[1], col[2], col[3], alpha or 1)
+  local x = math.floor(cx - #s * 4 * scale + 0.5)
+  local y = math.floor(cy - 4 * scale + 0.5)
+  for i = 1, #s do
+    local c = s:byte(i)
+    if c ~= 32 and quads[c] then love.graphics.draw(atlas, quads[c], x + (i - 1) * 8 * scale, y, 0, scale, scale) end
+  end
+  love.graphics.setColor(1, 1, 1, 1)
 end
 
 local M = 26 -- margin

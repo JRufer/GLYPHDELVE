@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Builds dist/glyphdelve.love, a Windows zip (fused exe) and a Linux tarball.
+# Builds dist/glyphdelve.love, a Windows zip (fused exe), a Linux tarball and,
+# when an Android SDK is available, an Android APK (see android/build-apk.sh).
 # Needs: zip, unzip, curl, and squashfs-tools (unsquashfs) for the Linux bundle.
+# BUILD_ANDROID=1 forces the APK step, BUILD_ANDROID=0 skips it.
 set -euo pipefail
 cd "$(dirname "$0")"
 V=11.5
 mkdir -p dist .cache
 rm -rf dist/*
-zip -q -9 dist/glyphdelve.love conf.lua main.lua data.lua gen.lua game.lua render.lua sfx.lua selftest.lua font.ttf FONT-LICENSE.txt
+zip -q -9 dist/glyphdelve.love conf.lua main.lua data.lua gen.lua game.lua render.lua sfx.lua touch.lua selftest.lua font.ttf FONT-LICENSE.txt
 
 fetch() { [ -f ".cache/$1" ] || curl -sSL -o ".cache/$1" "https://github.com/love2d/love/releases/download/$V/$1"; }
 
@@ -38,4 +40,12 @@ exec love "$D/glyphdelve.love" "$@"
 S
 chmod +x $L/glyphdelve
 tar -C dist -czf dist/glyphdelve-linux.tar.gz glyphdelve-linux && rm -rf $L
+
+# Android: LÖVE for Android with the game embedded
+A=${BUILD_ANDROID:-}
+if [ "$A" = 1 ] || { [ -z "$A" ] && [ -n "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}" ]; }; then
+  ./android/build-apk.sh
+else
+  echo "Skipping Android APK (no Android SDK; set BUILD_ANDROID=1 to force)"
+fi
 ls -la dist

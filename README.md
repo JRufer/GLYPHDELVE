@@ -4,13 +4,33 @@ A turn-based rogue-lite dungeon crawler drawn entirely in **3D text**. Every wal
 monster and spark is a glyph placed in 3D space and viewed through a top-down perspective
 camera, so stacks of characters lean, parallax and fade as you move.
 
-Runs natively on Linux and Windows (LÖVE 11.5, no browser).
+Runs natively on Linux, Windows and Android (LÖVE 11.5, no browser).
 
 ## Run
 
 - **From source:** install [LÖVE 11.x](https://love2d.org) (`sudo apt install love`, `pacman -S love`, ...) and run `love .` in this folder.
 - **Packaged builds:** `./build.sh` writes `dist/glyphdelve-linux.tar.gz` (bundled runtime, run `./glyphdelve`),
-  `dist/glyphdelve-windows.zip` (run `glyphdelve.exe`) and `dist/glyphdelve.love`.
+  `dist/glyphdelve-windows.zip` (run `glyphdelve.exe`) and `dist/glyphdelve.love`. With an Android SDK
+  installed it also writes `dist/glyphdelve-android.apk` (see below).
+- **CI:** every push and pull request runs `.github/workflows/build.yml`, which uploads all four builds,
+  APK included, as one workflow artifact. Pushing a `v*` tag also attaches them to a GitHub Release.
+
+## Android
+
+The APK is LÖVE for Android 11.5 with the game embedded (`com.jrufer.glyphdelve`, landscape).
+Install it by opening the `.apk` on the phone and allowing installs from that source.
+
+On touchscreens the game shows its own controls: a d-pad on the left (centre = wait, hold to repeat,
+slide between arrows), and ACT / FIRE / BAG / MENU on the right. You can also hold a finger on the map to
+walk toward it, and tap menu rows directly (tap again to use). The phone's Back button pauses or closes menus.
+
+To build locally: JDK 17, the Android SDK with `ndk;25.2.9519653`, `platforms;android-34` and a
+`build-tools` version, then `ANDROID_SDK_ROOT=... ./build.sh` (or `./android/build-apk.sh` after a build).
+
+Signing: CI signs with a throwaway key unless the repo has the secrets `ANDROID_KEYSTORE_BASE64`
+(`base64 -w0 my.keystore`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and optionally
+`ANDROID_KEY_PASSWORD`. With a throwaway key Android refuses to update over a previous install, so
+uninstall first (your Legacy progress lives in app data and goes with it) or add the secrets.
 
 ## Play
 
@@ -47,6 +67,8 @@ Things worth knowing:
 | `data.lua` | Items, monsters, biomes, custom glyph bitmaps, legacy upgrades |
 | `sfx.lua` | Synthesised sound effects and ambience |
 | `main.lua` | States, menus, input, save file |
+| `touch.lua` | On-screen touch controls (d-pad, buttons, tap-to-walk) |
+| `android/` | APK build script and launcher icons |
 | `selftest.lua` | `GD_LOGIC=1 love .` runs a headless rules smoke test |
 
 Font: Press Start 2P (SIL OFL 1.1), see `FONT-LICENSE.txt`.

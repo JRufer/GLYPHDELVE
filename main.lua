@@ -3,6 +3,7 @@ local D = require "data"
 local Game = require "game"
 local R = require "render"
 local S = require "sfx"
+local T = require "touch"
 local C, GL = D.C, D.G
 
 local VERSION = "v0.1"
@@ -12,6 +13,7 @@ local menu         -- active overlay menu
 local save
 local endT, endInfo = 0, nil
 local test = os.getenv("GD_TEST")
+local touchCtx     -- defined with the touch handlers below
 
 -- SAVE -----------------------------------------------------------------
 local function ser(v, ind)
@@ -62,7 +64,7 @@ openInventory = function(sel)
   end
   if #items == 0 then items[1] = { label = "(empty)", dim = true, act = function() end } end
   openMenu { title = "Bag", hint = #G.p.bag .. "/" .. Game.bagCap(), items = items, sel = sel, inv = true,
-    foot = "Enter use/equip   X drop   Esc close" }
+    foot = T.enabled and "OK use/equip   DROP   BACK close" or "Enter use/equip   X drop   Esc close" }
 end
 
 local function openLegacy()
@@ -105,17 +107,22 @@ end
 
 local toTitle
 local function openPause()
-  openMenu { title = "Paused", hint = "", items = {
+  local items = {
     { label = "Resume", act = closeMenu },
     { label = "Codex", act = openCodex },
     { label = "Fullscreen", act = function() save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame() end },
     { label = "Sound", act = function() save.sound = not save.sound; S.set(save.sound); saveGame() end },
     { label = "Abandon run", act = function() closeMenu(); toTitle() end },
-  }, foot = "Arrows/WASD move  Space wait  E interact  I bag  F fire  C codex" }
+  }
+  if T.mobile then table.remove(items, 3) end -- phones are always fullscreen
+  openMenu { title = "Paused", hint = "", items = items,
+    foot = T.enabled and "Pad move  ACT interact  hold WAIT rest  tap map to walk"
+      or "Arrows/WASD move  Space wait  E interact  I bag  F fire  C codex" }
 end
 
 local titleSel = 1
-local titleItems = { "Start", "Legacy", "Codex", "Fullscreen", "Sound", "Quit" }
+local titleItems = T.mobile and { "Start", "Legacy", "Codex", "Sound", "Quit" }
+  or { "Start", "Legacy", "Codex", "Fullscreen", "Sound", "Quit" }
 
 local function startRun()
   R.clearFx()
@@ -209,6 +216,7 @@ end
 function love.update(dt)
   dt = math.min(dt, 0.05)
   if test then testDrive(dt) end
+  T.update(dt, touchCtx())
   R.update(dt, G)
   if G then
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
@@ -221,13 +229,17 @@ function love.update(dt)
   if state == "over" then endT = endT + dt end
 end
 
+local function menuRows()
+  local rows = 15
+  return rows, math.max(1, math.min(menu.sel - 7, #menu.items - rows + 1))
+end
+
 local function drawMenu()
   R.veil(0.86)
   local x0, y0 = 208, 70
   R.text(menu.title, x0, y0, C.white)
   R.textR(menu.hint or "", x0 + 250, y0, C.white)
-  local rows = 15
-  local top = math.max(1, math.min(menu.sel - 7, #menu.items - rows + 1))
+  local rows, top = menuRows()
   local y = y0 + 30
   for i = top, math.min(#menu.items, top + rows - 1) do
     local it = menu.items[i]
@@ -284,11 +296,12 @@ function love.draw()
       }
       for i, l in ipairs(lines) do R.textC(l, R.W / 2, 140 + i * 14, C.white) end
       R.textC(GL.FLAME .. " +" .. e.embers .. " embers for your legacy", R.W / 2, 250, C.ember)
-      if endT > 0.8 then R.textC("Press Enter", R.W / 2, 290, C.dgrey) end
+      if endT > 0.8 then R.textC(T.enabled and "Tap to continue" or "Press Enter", R.W / 2, 290, C.dgrey) end
     end
   end
   if menu then R.flushHud(); drawMenu() end
   R.finish()
+  T.draw()
 end
 
 local moves = {
@@ -308,7 +321,7 @@ local function menuKey(key)
   elseif key == "escape" or key == "i" or key == "c" or key == "backspace" then closeMenu() end
 end
 
-function love.keypressed(key, _, isrepeat)
+local function handleKey(key, isrepeat)
   if key == "f11" then save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame() return end
   if menu then menuKey(key) return end
   if state == "title" then
@@ -339,8 +352,45 @@ function love.keypressed(key, _, isrepeat)
   end
 end
 
+function love.keypressed(key, _, isrepeat)
+  -- a real keyboard on desktop hides the touch overlay again (Android's back
+  -- button arrives as "escape" and must not)
+  if not T.mobile and T.enabled then T.enabled = false; T.reset() end
+  handleKey(key, isrepeat)
+end
+
+-- TOUCH / MOUSE ----------------------------------------------------------
+local function tapAt(cx, cy)
+  if menu then
+    local rows, top = menuRows()
+    local i = top + math.floor((cy - 98) / 12)
+    if cx >= 180 and cx <= 470 and i >= top and i < top + rows and menu.items[i] then
+      if i == menu.sel then menu.items[i].act() else menu.sel = i; S.play("select") end
+    end
+  elseif state == "title" then
+    local i = math.floor((cy - 172) / 14 + 0.5)
+    if cx >= 110 and cx <= 330 and titleItems[i] then titleSel = i; handleKey("return", false) end
+  elseif state == "over" then
+    handleKey("return", false)
+  end
+end
+
+touchCtx = function()
+  if menu then return { mode = "menu", inv = menu.inv } end
+  return { mode = state }
+end
+T.press = handleKey
+T.tap = tapAt
+function love.touchpressed(id, x, y) T.pressed(id, x, y, touchCtx()) end
+function love.touchmoved(id, x, y) T.moved(id, x, y) end
+function love.touchreleased(id) T.released(id) end
+function love.mousepressed(x, y, button, istouch)
+  if istouch or button ~= 1 then return end
+  tapAt(R.toCanvas(x, y))
+end
+
 local padMap = { dpup = "up", dpdown = "down", dpleft = "left", dpright = "right", a = "return", b = "escape", x = "i", y = "f", start = "escape" }
 function love.gamepadpressed(_, button)
   local k = padMap[button]
-  if k then love.keypressed(k, nil, false) end
+  if k then handleKey(k, false) end
 end
