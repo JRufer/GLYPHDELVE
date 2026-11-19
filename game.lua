@@ -823,4 +823,25 @@ function Game.nearby()
   return out
 end
 
+-- DAY / NIGHT ----------------------------------------------------------
+-- 12 in-game hours pass every TURNS_PER_HALF_DAY turns; a run starts at 08:00.
+Game.TURNS_PER_HALF_DAY = 100
+Game.START_HOUR = 8
+function Game.clock()
+  local hours = Game.START_HOUR + (G and G.turn or 0) * 12 / Game.TURNS_PER_HALF_DAY
+  return hours % 24, math.floor(hours / 24) + 1
+end
+-- 0 = full night, 1 = full day; dawn ramps 05-07, dusk 17-19
+function Game.daylight()
+  local h = Game.clock()
+  local function ss(t) t = math.max(0, math.min(1, t)); return t * t * (3 - 2 * t) end
+  if h < 12 then return ss((h - 5) / 2) end
+  return 1 - ss((h - 17) / 2)
+end
+-- daylight that actually reaches the player: none indoors
+function Game.skyLight()
+  if not (G and G.map and D.outdoor[G.map.biome]) then return 0 end
+  return Game.daylight()
+end
+
 return Game
