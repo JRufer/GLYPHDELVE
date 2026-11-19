@@ -65,10 +65,14 @@ function S.load()
   if not ok then S.on = false; S.broken = true end
 end
 
-function S.play(name)
+function S.play(name, vol)
   if not S.on or S.broken then return end
   local s = S.src[name]
-  if s then local c = s:clone(); c:setPitch(0.94 + love.math.random() * 0.12); c:play() end
+  if s then
+    local c = s:clone(); c:setPitch(0.94 + love.math.random() * 0.12)
+    if vol then c:setVolume(vol) end
+    c:play()
+  end
 end
 
 function S.set(on)

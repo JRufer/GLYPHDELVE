@@ -31,6 +31,13 @@ local bgk = 1               -- how much of the background colour put() blends fr
 local NEAR_R = 9
 local pool                  -- radial gradient image for the dark pool under the player
 
+-- Footstep ripples: a ring that runs out from each step across the ground,
+-- briefly lifting floor brightness and saturation. Crosses the screen in ~0.5 s.
+local ripples = {}
+local RIP_SPEED, RIP_WIDTH, RIP_LIFE = 40, 1.6, 0.8   -- tiles/s, ring half-width in tiles, seconds
+local rip = 0               -- ripple amount for the tile being drawn (read by drawFloor)
+function R.ripple(x, y, strength) ripples[#ripples + 1] = { x = x, y = y, t = 0, s = strength or 1 } end
+
 -- player settings (main.lua Settings menu); 0.5 on the two enemy sliders = the default look
 local cfg = { tilt = 2.0, contrast = 0.5, saturation = 0.5 }
 local envSat, envMul = 1, 1         -- environment saturation / brightness, derived from cfg
@@ -198,6 +205,13 @@ local FLOOR_UNDER = 0.72    -- underground floors sit back so walls read first
 local function drawFloor(biome, x, y, h, b)
   local set, cols = floorSets[biome], floorCol[biome]
   if not D.outdoor[biome] then b = b * FLOOR_UNDER end
+  if rip > 0.01 then
+    local f0 = fade
+    fade = fade - 0.8 * rip
+    put(set[h % #set + 1], x, y, 0, cols[math.floor(h / 8) % #cols + 1], b + 0.5 * rip)  -- additive, so dim night floors show it too
+    fade = f0
+    return
+  end
   put(set[h % #set + 1], x, y, 0, cols[math.floor(h / 8) % #cols + 1], b)
 end
 
@@ -324,11 +338,16 @@ function R.shot(x1, y1, x2, y2, g, col)
   parts[#parts + 1] = { x = x1, y = y1, z = 0.8, vx = (x2 - x1) / t, vy = (y2 - y1) / t, vz = 0, g = g, col = col, life = t, max = t, grav = 0, solid = true }
 end
 function R.shake(a) R.shakeAmt = math.min(10, R.shakeAmt + a) end
-function R.clearFx() parts = {} end
+function R.clearFx() parts = {}; ripples = {} end
 
 function R.update(dt, G)
   R.time = R.time + dt
   R.shakeAmt = math.max(0, R.shakeAmt - dt * 30)
+  for i = #ripples, 1, -1 do
+    local rp = ripples[i]
+    rp.t = rp.t + dt
+    if rp.t >= RIP_LIFE then table.remove(ripples, i) end
+  end
   if not G then return end
   local p = G.p
   local dl = Game.skyLight()
@@ -465,8 +484,16 @@ function R.drawWorld(G, dim)
           b, mem = 0.24 + 0.04 * day, true                     -- out of sight: the old faded-grey look by day
           fade = 0.85 * day
         end
+        rip = 0
+        for _, rp in ipairs(ripples) do
+          local dd = math.sqrt((x - rp.x) ^ 2 + (y - rp.y) ^ 2) - rp.t * RIP_SPEED
+          if dd > -3 * RIP_WIDTH and dd < 3 * RIP_WIDTH then
+            rip = rip + rp.s * (1 - rp.t / RIP_LIFE) ^ 1.5 * math.exp(-(dd / RIP_WIDTH) ^ 2)
+          end
+        end
+        if rip > 1.2 then rip = 1.2 end
         drawTile(G, t, x, y, b * dim, mem, pd)
-        fade, bgk = 0, 1
+        fade, bgk, rip = 0, 1, 0
         local it = G.items[i]
         if it and (vis or t ~= "void") then
           local g, col = Game.itemGlyph(it)
@@ -696,6 +723,7 @@ function R.drawHud(G)
   if p.slow > 0 then R.text("Slowed", M, y, C.cyan); y = y - LH end
   if p.poison > 0 then R.text("Poisoned", M, y, C.lime); y = y - LH end
   if p.regen > 0 then R.text("Mending", M, y, C.green); y = y - LH end
+  if p.sneak then R.text("Sneaking", M, y, C.teal); y = y - LH end
   -- nearby (bottom-right)
   local near = Game.nearby()
   local wmax = 0
