@@ -177,6 +177,7 @@ function love.load()
   end
   if test then
     love.math.setRandomSeed(tonumber(test) or 1)
+    if os.getenv("GD_HOUR") then Game.START_HOUR = tonumber(os.getenv("GD_HOUR")) end
     if os.getenv("GD_TITLE") then return end
     startRun()
     local dd = tonumber(os.getenv("GD_DEPTH") or "")

@@ -15,6 +15,9 @@ local CAMH = 9              -- camera height in tiles
 local CELL, PITCH = 8, 10
 
 R.cam = { x = 0, y = 0 }
+R.day = 1                   -- smoothed daylight, 0 night .. 1 day (see Game.daylight)
+local DAY_BG = { 0.165, 0.165, 0.17 }  -- the original charcoal: daytime haze colour
+local fade = 0              -- 0..1: how far put() washes a glyph out to grey (daytime distance)
 R.time = 0
 R.shakeAmt = 0
 local parts, motes = {}, {}
@@ -95,9 +98,14 @@ local function put(ch, wx, wy, z, col, b, scale, alpha, glow)
   local bk = buckets[bi]
   local n = bk.n
   bk[n + 1], bk[n + 2], bk[n + 3], bk[n + 4] = ch, sx, sy, s
-  bk[n + 5] = BG[1] + (col[1] - BG[1]) * b
-  bk[n + 6] = BG[2] + (col[2] - BG[2]) * b
-  bk[n + 7] = BG[3] + (col[3] - BG[3]) * b
+  local r, g, bl = col[1], col[2], col[3]
+  if fade > 0 then
+    local gy = (r + g + bl) / 3
+    r, g, bl = r + (gy - r) * fade, g + (gy - g) * fade, bl + (gy - bl) * fade
+  end
+  bk[n + 5] = BG[1] + (r - BG[1]) * b
+  bk[n + 6] = BG[2] + (g - BG[2]) * b
+  bk[n + 7] = BG[3] + (bl - BG[3]) * b
   bk[n + 8] = a
   bk[n + 9] = glow or 0
   bk.n = n + STRIDE
@@ -243,7 +251,11 @@ function R.update(dt, G)
   R.shakeAmt = math.max(0, R.shakeAmt - dt * 30)
   if not G then return end
   local p = G.p
-  if G.snap then G.snap = nil; R.cam.x, R.cam.y = p.x, p.y end
+  local dl = Game.daylight()
+  if G.snap then G.snap = nil; R.cam.x, R.cam.y = p.x, p.y; R.day = dl end
+  R.day = R.day + (dl - R.day) * math.min(1, dt * 1.5)
+  -- background follows the sun: jet black at night, the old charcoal by day
+  for c = 1, 3 do BG[c] = DAY_BG[c] * R.day end
   local k = math.min(1, dt * 16)
   p.rx = p.rx + (p.x - p.rx) * k; p.ry = p.ry + (p.y - p.ry) * k
   if p.hop > 0 then p.hop = math.max(0, p.hop - dt * 6) end
@@ -299,7 +311,7 @@ local function vivid(c)
   return v
 end
 
-local function drawGlow()
+local function drawGlow(gain)
   local prevCanvas = love.graphics.getCanvas()
   love.graphics.push("all")
   love.graphics.origin()
@@ -320,9 +332,10 @@ local function drawGlow()
   love.graphics.setCanvas(prevCanvas)
   love.graphics.setBlendMode("add", "premultiplied")
   -- drawn twice rather than with a colour above 1, which some GPUs clamp
-  love.graphics.setColor(1, 1, 1, 1)
+  local g1 = math.min(1, GLOW_GAIN * gain)
+  love.graphics.setColor(g1, g1, g1, 1)
   love.graphics.draw(glowA, 0, 0, 0, 1 / GS, 1 / GS)
-  local extra = GLOW_GAIN - 1
+  local extra = GLOW_GAIN * gain - 1
   if extra > 0 then
     love.graphics.setColor(extra, extra, extra, 1)
     love.graphics.draw(glowA, 0, 0, 0, 1 / GS, 1 / GS)
@@ -337,7 +350,9 @@ function R.drawWorld(G, dim)
   local camx0, camy0 = R.cam.x, R.cam.y
   R.cam.x = camx0 + math.sin(R.time * 0.35) * 0.18 + (love.math.random() - 0.5) * R.shakeAmt * 0.03
   R.cam.y = camy0 + math.cos(R.time * 0.27) * 0.14 + (love.math.random() - 0.5) * R.shakeAmt * 0.03
+  local day = R.day
   local flick = 0.96 + 0.04 * math.sin(R.time * 9) * math.sin(R.time * 2.3)
+  flick = flick + (1 - flick) * day
   local rx, ry = math.ceil(19 * R.W / R.MINW), math.ceil(12 * R.H / R.MINH)  -- wider/taller screens see more
   local x0, x1 = math.max(1, math.floor(camx0 - rx)), math.min(map.w, math.ceil(camx0 + rx))
   local y0, y1 = math.max(1, math.floor(camy0 - ry)), math.min(map.h, math.ceil(camy0 + ry))
@@ -348,9 +363,19 @@ function R.drawWorld(G, dim)
         local t = map.t[i]
         local vis = G.vis[i]
         local b, mem
-        if vis then b = (0.16 + 0.84 * (G.light[i] or 0)) * flick else b, mem = 0.24, true end
         local pd = math.sqrt((x - p.rx) ^ 2 + (y - p.ry) ^ 2)
+        if vis then
+          b = (0.16 + 0.84 * (G.light[i] or 0)) * flick
+          b = b + (1 - b) * 0.85 * day                       -- sunlight fills what you can see
+          local haze = math.max(0, math.min(1, (pd - 6) / 9)) * day  -- far but visible: drift to grey
+          b = b * (1 - 0.45 * haze)
+          fade = 0.8 * haze
+        else
+          b, mem = 0.24 + 0.04 * day, true                     -- out of sight: the old faded-grey look by day
+          fade = 0.85 * day
+        end
         drawTile(G, t, x, y, b * dim, mem, pd)
+        fade = 0
         local it = G.items[i]
         if it and (vis or t ~= "void") then
           local g, col = Game.itemGlyph(it)
@@ -391,7 +416,7 @@ function R.drawWorld(G, dim)
   end
   for _, mt in ipairs(motes) do
     local tw = 0.25 + 0.2 * math.sin(R.time * 1.3 + mt.ph)
-    put(".", mt.x, mt.y, mt.z, C.white, dim, 0.45, tw)
+    put(".", mt.x, mt.y, mt.z, C.white, dim, 0.45, tw * (1 - 0.7 * day))
   end
   R.cam.x, R.cam.y = camx0, camy0
   batch:clear()
@@ -404,7 +429,7 @@ function R.drawWorld(G, dim)
       if gl > 0 then
         -- black knockout ring so the glyph separates from whatever sits behind it
         local o = math.max(1, s * 0.6)
-        batch:setColor(BG[1], BG[2], BG[3], a * 0.95)
+        batch:setColor(0, 0, 0, a * 0.95)
         for _, d in ipairs(RING) do batch:add(q, x + d[1] * o, y + d[2] * o, 0, s, s, 4, 4) end
         glowBatch:setColor(bk[n + 4] * gl, bk[n + 5] * gl, bk[n + 6] * gl, a)
         glowBatch:add(q, x * GS, y * GS, 0, s * GS * 1.15, s * GS * 1.15, 4, 4)
@@ -416,7 +441,7 @@ function R.drawWorld(G, dim)
   end
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(batch)
-  if anyGlow then drawGlow() end
+  if anyGlow then drawGlow(1 - 0.55 * day) end
 end
 
 -- HUD TEXT -------------------------------------------------------------
@@ -540,7 +565,13 @@ function R.drawHud(G)
   local TR = R.W - M - R.safe.r
   R.textR(gs, TR, Tp, C.white)
   R.textR(GL.COIN, TR - #gs * 8 - 4, Tp, C.gold)
-  R.textR("depth " .. G.depth, TR, Tp + LH, C.dgrey)
+  R.textR("depth " .. G.depth, TR, Tp + LH, C.grey)
+  local hr, dayN = Game.clock()
+  local dl = Game.daylight()
+  local icon = dl > 0.5 and "*" or ")"
+  local clock = string.format("day %d  %02d:%02d", dayN, math.floor(hr), math.floor((hr % 1) * 60))
+  R.textR(clock, TR, Tp + 2 * LH, C.grey)
+  R.textR(icon, TR - #clock * 8 - 4, Tp + 2 * LH, dl > 0.5 and C.yellow or C.cyan)
   -- bottom-left stat stack, built upward
   local M = L
   local y = R.H - Lb - 8
