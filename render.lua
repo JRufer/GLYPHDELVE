@@ -25,6 +25,26 @@ R.lean = { x = 0, y = 0 }
 R.day = 1                   -- smoothed daylight, 0 night .. 1 day (see Game.daylight)
 local DAY_BG = { 0.165, 0.165, 0.17 }  -- the original charcoal: daytime haze colour
 local fade = 0              -- 0..1: how far put() washes a glyph out to grey (daytime distance)
+
+-- player settings (main.lua Settings menu); 0.5 on the two enemy sliders = the default look
+local cfg = { tilt = 2.0, contrast = 0.5, saturation = 0.5 }
+local envSat, envMul = 1, 1         -- environment saturation / brightness, derived from cfg
+local enemySat, enemyGlow, enemyMinB = 1.3, 1, 0.8
+local vividCache = {}
+function R.setConfig(c)
+  for k, v in pairs(c) do cfg[k] = v end
+  local ct, sa = cfg.contrast, cfg.saturation
+  -- contrast: low = enemies blend in (no outline/glow); high = brighter enemies, darker world
+  enemyGlow = math.min(1, ct * 2)
+  enemyMinB = 0.5 + 0.5 * math.min(1, ct * 1.6)
+  envMul = 1.1 - 0.2 * ct
+  if ct > 0.5 then envMul = 1.0 - (ct - 0.5) * 0.7 end   -- 1.0 at default, 0.65 at max
+  -- saturation: right = vivid enemies in a muted world, left = the reverse
+  enemySat = 0.6 + 1.4 * sa                               -- 1.3 at default
+  envSat = 1.3 - 0.6 * sa                                 -- 1.0 at default
+  vividCache = {}
+end
+function R.getConfig() return cfg end
 R.time = 0
 R.shakeAmt = 0
 local parts, motes = {}, {}
@@ -106,6 +126,15 @@ local function put(ch, wx, wy, z, col, b, scale, alpha, glow)
   local n = bk.n
   bk[n + 1], bk[n + 2], bk[n + 3], bk[n + 4] = ch, sx, sy, s
   local r, g, bl = col[1], col[2], col[3]
+  if not glow or glow == 0 then
+    b = b * envMul
+    if envSat ~= 1 then
+      local gy = (r + g + bl) / 3
+      r = math.max(0, math.min(1, gy + (r - gy) * envSat))
+      g = math.max(0, math.min(1, gy + (g - gy) * envSat))
+      bl = math.max(0, math.min(1, gy + (bl - gy) * envSat))
+    end
+  end
   if fade > 0 then
     local gy = (r + g + bl) / 3
     r, g, bl = r + (gy - r) * fade, g + (gy - g) * fade, bl + (gy - bl) * fade
@@ -132,10 +161,26 @@ local floorCol = {
   cave = { { 0.47, 0.38, 0.30 }, C.dbrown, C.dstone }, forest = { C.dgreen, C.brown, C.dbrown, C.green, C.moss },
   vault = { { 0.50, 0.32, 0.28 }, C.dstone, { 0.42, 0.30, 0.30 } },
 }
-local wallCol = { ruins = C.stone, crypt = { 0.62, 0.62, 0.70 }, cave = { 0.58, 0.47, 0.38 }, forest = C.stone, vault = { 0.66, 0.42, 0.36 } }
+local wallCol = { ruins = C.stone, crypt = { 0.62, 0.62, 0.70 }, cave = { 0.70, 0.60, 0.50 }, forest = C.stone, vault = { 0.66, 0.42, 0.36 } }
+-- underground walls: a dim solid core so they read as mass, a biome texture on
+-- top of it, and a lighter cap so the top edge of every wall stands out
+local wallTex = {
+  cave = { GL.RUBBLE, GL.DOTS, GL.RUBBLE, "%" },
+  crypt = { GL.BRICK, "#", GL.BRICK, "#" },
+  ruins = { GL.BRICK, GL.SLAB, GL.BRICK, "#" },
+  vault = { GL.BRICK, "#", GL.BRICK, "#" },
+}
+local capCache = {}
+local function capCol(c)
+  local v = capCache[c]
+  if not v then v = { c[1] + (1 - c[1]) * 0.45, c[2] + (1 - c[2]) * 0.45, c[3] + (1 - c[3]) * 0.45 }; capCache[c] = v end
+  return v
+end
+local FLOOR_UNDER = 0.72    -- underground floors sit back so walls read first
 
 local function drawFloor(biome, x, y, h, b)
   local set, cols = floorSets[biome], floorCol[biome]
+  if not D.outdoor[biome] then b = b * FLOOR_UNDER end
   put(set[h % #set + 1], x, y, 0, cols[math.floor(h / 8) % #cols + 1], b)
 end
 
@@ -146,10 +191,21 @@ local function drawTile(G, t, x, y, b, mem, pdist)
   if t == "floor" or t == "grass" then drawFloor(biome, x, y, h, b)
   elseif t == "wall" or t == "torch" then
     local wc = wallCol[biome]
-    put(GL.BRICK, x, y, 0.3, wc, b * 0.45)
-    put(GL.BRICK, x, y, 0.85, wc, b * 0.62)
-    put(GL.BRICK, x, y, 1.4, wc, b * 0.80)
-    put((h % 5 == 0) and "#" or GL.BRICK, x, y, 1.95, wc, b)
+    local tex = wallTex[biome]
+    if tex then
+      for i, z in ipairs { 0.15, 0.6, 1.05, 1.5 } do put(GL.BLOCK, x, y, z, wc, b * (0.12 + 0.05 * i)) end
+      local o = h % 4
+      put(tex[o % 4 + 1], x, y, 0.4, wc, b * 0.55)
+      put(tex[(o + 1) % 4 + 1], x, y, 0.85, wc, b * 0.68)
+      put(tex[(o + 2) % 4 + 1], x, y, 1.3, wc, b * 0.82)
+      put(GL.BLOCK, x, y, 1.75, wc, b * 0.35)
+      put((h % 5 == 0) and tex[4] or tex[1], x, y, 1.95, capCol(wc), b)
+    else
+      put(GL.BRICK, x, y, 0.3, wc, b * 0.45)
+      put(GL.BRICK, x, y, 0.85, wc, b * 0.62)
+      put(GL.BRICK, x, y, 1.4, wc, b * 0.80)
+      put((h % 5 == 0) and "#" or GL.BRICK, x, y, 1.95, wc, b)
+    end
     if t == "torch" then
       local fl = 0.8 + 0.2 * math.sin(tm * 11 + h)
       put("i", x, y, 2.3, C.brown, mem and b or 1)
@@ -262,8 +318,9 @@ function R.update(dt, G)
   if G.snap then G.snap = nil; R.cam.x, R.cam.y = p.x, p.y; R.day = dl end
   R.day = R.day + (dl - R.day) * math.min(1, dt * 1.5)
   local ox, oy = Tilt.offset()
-  local tx = math.max(-LEAN, math.min(LEAN, ox * TILT_GAIN))
-  local ty = math.max(-LEAN, math.min(LEAN, oy * TILT_GAIN))
+  local lean, gain = LEAN * cfg.tilt, TILT_GAIN * cfg.tilt   -- cfg.tilt: 1 = build 20, 2 = default
+  local tx = math.max(-lean, math.min(lean, ox * gain))
+  local ty = math.max(-lean, math.min(lean, oy * gain))
   local lk = math.min(1, dt * 6)
   R.lean.x = R.lean.x + (tx - R.lean.x) * lk
   R.lean.y = R.lean.y + (ty - R.lean.y) * lk
@@ -311,14 +368,13 @@ local RING = { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 },
 
 -- Monster colours pushed to full brightness and a little more saturation, so a
 -- bone-white skeleton or brown rat never sinks into the stone around it.
-local vividCache = {}
 local function vivid(c)
   local v = vividCache[c]
   if v then return v end
   local m = math.max(c[1], c[2], c[3], 0.001)
   local r, g, b = c[1] / m, c[2] / m, c[3] / m
   local grey = (r + g + b) / 3
-  local function sat(x) return math.max(0, math.min(1, grey + (x - grey) * 1.3)) end
+  local function sat(x) return math.max(0, math.min(1, grey + (x - grey) * enemySat)) end
   v = { sat(r), sat(g), sat(b) }
   vividCache[c] = v
   return v
@@ -400,11 +456,11 @@ function R.drawWorld(G, dim)
   for _, m in ipairs(G.mons) do
     local i = (m.y - 1) * map.w + m.x
     if G.vis[i] then
-      local b = math.max(0.8, 0.2 + 0.8 * (G.light[i] or 0))
+      local b = math.max(enemyMinB, 0.2 + 0.8 * (G.light[i] or 0))
       local ox, oy = lungeOff(m)
       local col = m.flash > 0 and C.white or vivid(m.def.col)
       local bob = m.awake and math.abs(math.sin(R.time * 4 + m.x)) * 0.12 or 0
-      put(m.def.g, m.rx + ox, m.ry + oy, 0.5 + bob, col, (m.awake and b or b * 0.7) * dim, m.def.ai == "boss" and 1.6 or 1.15, 1, m.awake and 1 or 0.6)
+      put(m.def.g, m.rx + ox, m.ry + oy, 0.5 + bob, col, (m.awake and b or b * 0.7) * dim, m.def.ai == "boss" and 1.6 or 1.15, 1, (m.awake and 1 or 0.6) * enemyGlow)
       if m.plus > 0 then put("+", m.rx + 0.4, m.ry - 0.4, 1.0, C.yellow, b * dim, 0.5) end
       if not m.awake and math.floor(R.time * 1.2 + m.x) % 2 == 0 then put("z", m.rx + 0.4, m.ry - 0.4, 1.2, C.grey, 0.8 * dim, 0.5) end
       if m.stun > 0 then put("*", m.rx, m.ry - 0.5, 1.3, C.cyan, dim, 0.5) end
@@ -442,7 +498,7 @@ function R.drawWorld(G, dim)
       if gl > 0 then
         -- black knockout ring so the glyph separates from whatever sits behind it
         local o = math.max(1, s * 0.6)
-        batch:setColor(0, 0, 0, a * 0.95)
+        batch:setColor(0, 0, 0, a * 0.95 * math.min(1, gl * 2))
         for _, d in ipairs(RING) do batch:add(q, x + d[1] * o, y + d[2] * o, 0, s, s, 4, 4) end
         glowBatch:setColor(bk[n + 4] * gl, bk[n + 5] * gl, bk[n + 6] * gl, a)
         glowBatch:add(q, x * GS, y * GS, 0, s * GS * 1.15, s * GS * 1.15, 4, 4)

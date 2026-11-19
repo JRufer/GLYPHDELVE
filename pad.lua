@@ -47,7 +47,8 @@ local function readDir(mode)
     end
     if x ~= 0 or y ~= 0 then dx, dy = x, y break end
   end
-  if mode ~= "play" then dx = 0 end -- menus and title only scroll vertically
+  if mode ~= "play" and mode ~= "menu" then dx = 0 end -- title only scrolls vertically; menus use left/right for sliders
+  if mode == "menu" and dy ~= 0 then dx = 0 end
   if dx == 0 and dy == 0 then return nil end
   return DIR[dx .. "," .. dy]
 end
