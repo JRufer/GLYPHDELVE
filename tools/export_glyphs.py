@@ -37,7 +37,11 @@ w('-- Each design is a list of layers, bottom to top: g = "font:glyph", z = heig
 w('-- c = colour, dx/dy = offset in tiles, s = size in tiles, r = rotation (rad), sh = shadow,')
 w('-- glow, flip. Edit the Python designs and re-run the exporter rather than this file.')
 w('local GL = {}')
-w('GL.player = ' + stack(D.PLAYER) + '\n')
+w('GL.player = ' + stack(D.PLAYER_BODY) + '\n')
+w('GL.playerSplit = %d' % D.PLAYER_SPLIT)
+w('GL.gear = {')
+for k, lay in D.GEAR.items(): w('  %s = %s,' % (k, stack(lay, '    ')))
+w('}')
 w('GL.mon = {')
 for k, lay in D.MONSTERS.items(): w('  %s = %s,' % (k, stack(lay, '    ')))
 w('}')
@@ -64,8 +68,8 @@ w('}')
 used = {}
 def add(lay):
     for g, z, c, o in lay: used.setdefault(o.get('f', 'cjk'), set()).add(g)
-add(D.PLAYER); add(D.torch_layers())
-for d in (D.MONSTERS, D.ITEMS, D.TERRAIN):
+add(D.PLAYER_BODY); add(D.torch_layers())
+for d in (D.MONSTERS, D.ITEMS, D.TERRAIN, D.GEAR):
     for lay in d.values(): add(lay)
 for b in ['forest', 'ruins', 'crypt', 'cave', 'vault']:
     for s in range(N): add(D.wall(b, s)); add(D.floor(b, s))

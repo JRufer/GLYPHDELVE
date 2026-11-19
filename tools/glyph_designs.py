@@ -18,16 +18,59 @@ C = dict(stone='#8f8f91', dstone='#66666b', white='#ebebe6', brown='#9e5f2e', db
          moss='#738c4d', steel='#b8c2cc', iron='#6e737a', black='#141416')
 
 # ----------------------------------------------------------------- PLAYER
-PLAYER = [
+# The bare body; render.lua slots the equipped gear (GEAR below) in between:
+# legs, cloak, [bow on back], mail, arms, [weapon] [shield | bow in hand], head, helm.
+PLAYER_BODY = [
     L('人', 0.05, '#3e2616', s=0.7, dy=0.14),                     # legs
     L('凵', 0.28, '#9a2c20', s=1.05, dy=0.1),                      # cloak spread behind
     L('回', 0.48, '#a9b2bd', s=0.6),                               # mail
     L('大', 0.64, '#d9a066', s=1.0, dy=-0.02),                     # shoulders, arms
-    L('丨', 0.72, '#e8eef5', s=1.0, dx=0.46, dy=-0.12, glow=0.35), # blade
-    L('十', 0.80, '#e0b040', s=0.42, dx=0.46, dy=0.2),             # crossguard
     L('●', 0.96, '#f0c08a', s=0.46),                               # head
     L('◓', 1.12, '#ff9a2e', s=0.5, glow=0.6),                      # helm (the old @ orange)
 ]
+PLAYER_SPLIT = 4   # gear goes after this many body layers (before the head)
+
+# Gear as worn. Weapons sit in the right hand (dx +0.46), the shield or a held
+# bow in the left (dx -0.46); with a shield up the bow is slung across the back.
+R, LH = 0.46, -0.46
+GEAR = {
+  'sword': [
+    L('丨', 0.72, '#e8eef5', s=1.0, dx=R, dy=-0.12, glow=0.35),   # blade
+    L('十', 0.80, '#e0b040', s=0.42, dx=R, dy=0.2),               # crossguard
+  ],
+  'dagger': [
+    L('丨', 0.72, '#d8e0e8', s=0.52, dx=R, dy=0.0, glow=0.3),     # short blade
+    L('一', 0.80, '#e0b040', s=0.26, dx=R, dy=0.2),               # small guard
+  ],
+  'axe': [
+    L('丨', 0.72, '#8a5a2a', s=1.0, dx=R, dy=-0.12),               # haft
+    L('◗', 0.84, '#9aa4ae', s=0.46, dx=R + 0.16, dy=-0.44, f='sym'), # head
+    L('⌒', 0.88, '#e8eef5', s=0.34, dx=R + 0.26, dy=-0.44, r=90, glow=0.25), # edge
+  ],
+  'spear': [
+    L('丨', 0.72, '#8a5a2a', s=1.5, dx=R, dy=-0.3),                # long shaft
+    L('▲', 0.92, '#c8d0d8', s=0.3, dx=R, dy=-1.02, glow=0.35),     # point
+    L('〃', 0.86, '#c03020', s=0.22, dx=R + 0.06, dy=-0.78),        # red tassel
+  ],
+  'mace': [
+    L('丨', 0.72, '#6b4226', s=0.7, dx=R, dy=0.0),                 # handle
+    L('●', 0.84, '#6e737a', s=0.4, dx=R, dy=-0.34),                # head
+    L('米', 0.88, '#a8b0b8', s=0.5, dx=R, dy=-0.34),               # flanges
+  ],
+  'shield': [
+    L('●', 0.70, '#7a4a22', s=0.62, dx=LH, dy=0.06),               # wood
+    L('◯', 0.74, '#6e737a', s=0.66, dx=LH, dy=0.06),               # iron rim
+    L('十', 0.78, '#9aa4ae', s=0.5, dx=LH, dy=0.06),               # bands
+    L('・', 0.82, '#f0c040', s=0.28, dx=LH, dy=0.06, glow=0.3),    # boss
+  ],
+  'bow_hand': [
+    L('弓', 0.74, '#8a5a2a', s=0.9, dx=LH - 0.04, dy=-0.04),       # bow
+    L('丨', 0.76, '#f5ead0', s=0.74, dx=LH - 0.16, dy=-0.04),      # string
+  ],
+  'bow_back': [
+    L('弓', 0.40, '#7a4e24', s=0.85, r=-40, dx=-0.12, dy=-0.16),   # slung across the back
+  ],
+}
 
 # --------------------------------------------------------------- MONSTERS
 MONSTERS = {
