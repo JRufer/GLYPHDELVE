@@ -248,6 +248,28 @@ local function drawStack(lay, x, y, z0, b, o)
   end
 end
 
+-- The player's look follows the gear: body layers with the equipped weapon,
+-- shield and bow slotted in (see GEAR in tools/glyph_designs.py). Cached per loadout.
+local gearCache = {}
+local function playerStack(p)
+  local w, sh, bow = p.weapon and p.weapon.id, p.shield ~= nil, p.bow ~= nil
+  local key = (w or "-") .. (sh and "S" or "") .. (bow and "B" or "")
+  local lay = gearCache[key]
+  if lay then return lay end
+  local body, gear, split = STK.player, STK.gear, STK.playerSplit
+  lay = {}
+  local function add(t) if t then for _, L in ipairs(t) do lay[#lay + 1] = L end end end
+  for i = 1, split do
+    lay[#lay + 1] = body[i]
+    if i == 2 and bow and sh then add(gear.bow_back) end   -- behind the mail and arms
+  end
+  add(w and gear[w])
+  if sh then add(gear.shield) elseif bow then add(gear.bow_hand) end
+  for i = split + 1, #body do lay[#lay + 1] = body[i] end
+  gearCache[key] = lay
+  return lay
+end
+
 local floorSets = {
   ruins = { GL.SLAB, "=", GL.SLAB, "-", GL.SLAB, ".", "=", GL.SLAB },
   crypt = { "=", GL.SLAB, ":", "-", GL.SLAB, "=", ".", GL.BRICK },
@@ -664,7 +686,7 @@ function R.drawWorld(G, dim)
     local ox, oy = lungeOff(p)
     local hop = math.sin(math.pi * p.hop) * 0.5
     if R.detailed then
-      drawStack(STK.player, p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0 })
+      drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0 })
     else
       put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
     end

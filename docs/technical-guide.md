@@ -145,6 +145,7 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_DEPTH=<1..8>` | Used with `GD_TEST`: immediately jumps to the specified depth (`1`–`8`) on startup. | `GD_TEST=1 GD_DEPTH=8 love .` |
 | `GD_HOUR=<0..24>` | Used with `GD_TEST`: overrides `Game.START_HOUR` to test daytime (`8`), dusk (`18`), or night (`0`) lighting in outdoor biomes. | `GD_TEST=1 GD_HOUR=22 love .` |
 | `GD_TITLE=1` | Used with `GD_TEST`: stays on the Title screen instead of auto-starting a run. | `GD_TEST=1 GD_TITLE=1 love .` |
+| `GD_GEAR=<ids>` | Used with `GD_TEST`: equips the listed items at the start of the run (comma-separated, e.g. `axe,shield,bow`; `none` leaves the hands empty) so each loadout's look can be screenshotted. | `GD_TEST=1 GD_GEAR=spear,bow love .` |
 | `GD_TILT="<x>,<y>"` | Forces a fixed sensor tilt offset (`ox, oy`) on desktop to test or screenshot 3D tilt parallax without a physical accelerometer. | `GD_TILT="0.5,-0.3" love .` |
 
 ---

@@ -248,6 +248,19 @@ function love.load()
     startRun()
     local dd = tonumber(os.getenv("GD_DEPTH") or "")
     if dd then Game.enter(dd); R.snapCam(G) end
+    -- GD_GEAR="axe,shield,bow": equip these (weapon id, shield, bow; "none" = empty hands)
+    local gear = os.getenv("GD_GEAR")
+    if gear then
+      local p = G.p
+      if p.weapon then p.weapon.eq = nil; p.weapon = nil end
+      for id in gear:gmatch("[^,]+") do
+        if id ~= "none" then
+          local it = Game.newItem(id)
+          local slot = D.items[id].kind
+          it.eq = true; p.bag[#p.bag + 1] = it; p[slot] = it
+        end
+      end
+    end
   end
 end
 
