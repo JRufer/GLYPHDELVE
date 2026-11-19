@@ -82,6 +82,7 @@ local function addItem(it)
   if #p.bag >= Game.bagCap() then return false end
   p.bag[#p.bag + 1] = it
   G.save.codex[it.id] = true
+  if it.id == "dagger" and not p.weapon then it.eq = true; p.weapon = it end -- thrown daggers come back to hand
   return true
 end
 Game.addItem = addItem
@@ -272,6 +273,7 @@ end
 local function killMon(m)
   for i, o in ipairs(G.mons) do if o == m then table.remove(G.mons, i) break end end
   G.monAt[idx(m.x, m.y)] = nil
+  if m.stuck then for _, it in ipairs(m.stuck) do dropNear(m.x, m.y, it) end; m.stuck = nil end
   G.kills = G.kills + 1
   Game.fx.burst(m.x, m.y, m.def.g, m.def.col)
   msg(Game.monName(m) .. " died")
@@ -710,7 +712,10 @@ end
 function Game.fire()
   if G.dead or G.won then return end
   local p = G.p
-  if not p.bow then msg("No bow equipped") return end
+  if not p.bow then
+    if p.weapon and p.weapon.id == "dagger" then return Game.throw() end
+    msg("No bow equipped") return
+  end
   local a = has("arrows")
   if not a then msg("Out of arrows") return end
   local m = nearestFoe(9)
@@ -727,6 +732,44 @@ function Game.fire()
   else msg("The arrow goes wide"); m.awake = true end
   wearWeapon(p.bow, "bow")
   p.attacked = true
+  endTurn()
+end
+
+-- THROWN DAGGERS ------------------------------------------------------------
+-- Throw the equipped dagger at the nearest visible foe for 1.5x a dagger roll
+-- (x2 again on a sleeper). The next dagger in the bag is readied. Each thrown
+-- dagger sticks in its target and drops when that monster dies.
+Game.THROW_RANGE = 7
+Game.THROW_MULT = 1.5
+function Game.throw()
+  if G.dead or G.won then return end
+  local p = G.p
+  local w = p.weapon
+  if not (w and w.id == "dagger") then msg("Ready a dagger to throw it") return end
+  local d = D.items.dagger
+  if p.en < d.en then msg("Too tired to throw. Wait to catch your breath") return end
+  local m = nearestFoe(Game.THROW_RANGE)
+  if not m then msg("No target in sight") return end
+  p.en = p.en - d.en
+  for i, it in ipairs(p.bag) do if it == w then table.remove(p.bag, i) break end end
+  w.eq = nil; p.weapon = nil
+  for _, it in ipairs(p.bag) do if it.id == "dagger" then it.eq = true; p.weapon = it; break end end
+  Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
+  Game.fx.sfx("swing")
+  local dmg = rnd(d.dmg[1], d.dmg[2]) + (w.plus or 0) + math.floor((p.lv - 1) / 2)
+  dmg = math.max(1, math.floor(dmg * Game.THROW_MULT + 0.5))
+  if not m.awake then dmg = dmg * 2; Game.fx.float(m.x, m.y - 0.6, "FIRST STRIKE", C.yellow) end
+  if w.dur then w.dur = w.dur - 1 end
+  if w.dur and w.dur <= 0 then
+    msg(Game.itemName(w) .. " shatters")
+  else
+    m.stuck = m.stuck or {}
+    m.stuck[#m.stuck + 1] = w
+  end
+  p.attacked = true
+  p.sneak = false
+  hurtMon(m, dmg)
+  if not p.weapon then msg("Out of daggers") end
   endTurn()
 end
 
