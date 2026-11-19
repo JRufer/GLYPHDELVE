@@ -24,7 +24,12 @@ local TILT_GAIN = 2.4       -- tiles per unit of tilt (0.5 is about 30 degrees)
 R.lean = { x = 0, y = 0 }
 R.day = 1                   -- smoothed daylight, 0 night .. 1 day (see Game.daylight)
 local DAY_BG = { 0.165, 0.165, 0.17 }  -- the original charcoal: daytime haze colour
-local fade = 0              -- 0..1: how far put() washes a glyph out to grey (daytime distance)
+local fade = 0              -- how far put() washes a glyph toward grey (daytime distance); negative = more saturated
+local bgk = 1               -- how much of the background colour put() blends from (0 = from black)
+-- Daytime focus: within NEAR_R tiles of the player the background drops toward
+-- black and the world gets brighter and more saturated, fading out with distance.
+local NEAR_R = 9
+local pool                  -- radial gradient image for the dark pool under the player
 
 -- player settings (main.lua Settings menu); 0.5 on the two enemy sliders = the default look
 local cfg = { tilt = 2.0, contrast = 0.5, saturation = 0.5 }
@@ -101,6 +106,14 @@ function R.load()
   glowBatch = love.graphics.newSpriteBatch(atlas, 2000, "stream")
   blur = love.graphics.newShader(BLUR_SRC)
   hudBatch = love.graphics.newSpriteBatch(atlas, 3000, "stream")
+  local pd = love.image.newImageData(128, 128)
+  pd:mapPixel(function(x, y)
+    local r = math.sqrt((x - 63.5) ^ 2 + (y - 63.5) ^ 2) / 63.5
+    local t = math.max(0, math.min(1, r))
+    return 0, 0, 0, (1 - t) ^ 1.6  -- long soft falloff, no visible edge
+  end)
+  pool = love.graphics.newImage(pd)
+  pool:setFilter("linear", "linear")
   for i = 1, NB do buckets[i] = { n = 0 } end
   for i = 1, 70 do
     motes[i] = { x = love.math.random() * 40 - 20, y = love.math.random() * 26 - 13, z = love.math.random() * 6 + 0.3,
@@ -135,13 +148,17 @@ local function put(ch, wx, wy, z, col, b, scale, alpha, glow)
       bl = math.max(0, math.min(1, gy + (bl - gy) * envSat))
     end
   end
-  if fade > 0 then
+  if fade ~= 0 then
     local gy = (r + g + bl) / 3
     r, g, bl = r + (gy - r) * fade, g + (gy - g) * fade, bl + (gy - bl) * fade
+    if fade < 0 then
+      r, g, bl = math.max(0, math.min(1, r)), math.max(0, math.min(1, g)), math.max(0, math.min(1, bl))
+    end
   end
-  bk[n + 5] = BG[1] + (r - BG[1]) * b
-  bk[n + 6] = BG[2] + (g - BG[2]) * b
-  bk[n + 7] = BG[3] + (bl - BG[3]) * b
+  local b1, b2, b3 = BG[1] * bgk, BG[2] * bgk, BG[3] * bgk
+  bk[n + 5] = b1 + (r - b1) * b
+  bk[n + 6] = b2 + (g - b2) * b
+  bk[n + 7] = b3 + (bl - b3) * b
   bk[n + 8] = a
   bk[n + 9] = glow or 0
   bk.n = n + STRIDE
@@ -438,13 +455,18 @@ function R.drawWorld(G, dim)
           b = b + (1 - b) * 0.85 * day                       -- sunlight fills what you can see
           local haze = math.max(0, math.min(1, (pd - 6) / 9)) * day  -- far but visible: drift to grey
           b = b * (1 - 0.45 * haze)
-          fade = 0.8 * haze
+          -- close to the player: blacker blacks, brighter and richer colour, fading with distance
+          local nt = math.max(0, 1 - pd / NEAR_R)
+          local near = nt * nt * (3 - 2 * nt) * day
+          b = b * (1 + 0.2 * near)
+          fade = 0.8 * haze - 0.35 * near
+          bgk = 1 - near
         else
           b, mem = 0.24 + 0.04 * day, true                     -- out of sight: the old faded-grey look by day
           fade = 0.85 * day
         end
         drawTile(G, t, x, y, b * dim, mem, pd)
-        fade = 0
+        fade, bgk = 0, 1
         local it = G.items[i]
         if it and (vis or t ~= "void") then
           local g, col = Game.itemGlyph(it)
@@ -507,6 +529,15 @@ function R.drawWorld(G, dim)
       batch:setColor(bk[n + 4], bk[n + 5], bk[n + 6], a)
       batch:add(q, x, y, 0, s, s, 4, 4)
     end
+  end
+  -- daytime: dark pool under the player so colour near you stands against black
+  if R.day > 0.01 then
+    local k = CAMH / (CAMH - 0.5)   -- centre on the @ as drawn (it floats at z 0.5)
+    local sx = R.W / 2 + ((p.rx - R.cam.x) * k - R.lean.x * (k - 1)) * TS
+    local sy = R.H / 2 + ((p.ry - R.cam.y) * k - R.lean.y * (k - 1)) * TS
+    local rad = NEAR_R * TS * 1.7
+    love.graphics.setColor(1, 1, 1, R.day * 0.85 * math.min(1, dim * 1.5))
+    love.graphics.draw(pool, sx, sy, 0, rad * 2 / 128, rad * 2 / 128, 64, 64)
   end
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(batch)
