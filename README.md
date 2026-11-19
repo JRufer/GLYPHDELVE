@@ -27,8 +27,8 @@ and the unfolded Galaxy Fold. Folding or unfolding mid-run resizes in place with
 Install it by opening the `.apk` on the phone and allowing installs from that source.
 
 On touchscreens the game shows its own controls: a d-pad on the left (centre = wait; tap to step, hold to keep walking slowly,
-slide between arrows), and ACT / FIRE / BAG / MENU on the right. You can also hold a finger on the map to
-walk toward it, and tap menu rows directly (tap again to use). The phone's Back button pauses or closes menus. The small pill at the bottom centre sets how see-through the controls are (30%, 20% or 10%); the choice is remembered.
+slide between arrows), and ACT / FIRE / BAG / MENU on the right. Only the controls respond to touch during play;
+in menus you can tap rows directly (tap again to use). The phone's Back button pauses or closes menus. The small pill at the bottom centre sets how see-through the controls are (30%, 20% or 10%); the choice is remembered.
 
 Controllers work on every platform. Connecting or using one hides the on-screen controls (touching the
 screen brings them back). Left stick or D-pad moves in 8 directions (tap for one step, hold to keep
@@ -81,7 +81,7 @@ Things worth knowing:
 | `fonts/` | Subsets of Noto Sans CJK and DejaVu Sans used by the stacked glyphs, with their licences |
 | `sfx.lua` | Synthesised sound effects and ambience |
 | `main.lua` | States, menus, input, save file |
-| `touch.lua` | On-screen touch controls (d-pad, buttons, tap-to-walk) |
+| `touch.lua` | On-screen touch controls (d-pad, buttons) |
 | `pad.lua` | Game controller input (stick/D-pad, buttons, hold-to-repeat) |
 | `android/` | APK build script and launcher icons |
 | `selftest.lua` | `GD_LOGIC=1 love .` runs a headless rules smoke test |

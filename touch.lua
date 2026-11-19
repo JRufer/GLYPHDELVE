@@ -105,16 +105,6 @@ local function hit(x, y)
   return best
 end
 
--- Tap-and-hold on the world walks toward the finger (the player sits at the canvas centre).
-local function worldKey(x, y)
-  local cx, cy = R.toCanvas(x, y)
-  local dx, dy = cx - R.W / 2, cy - R.H / 2
-  if dx * dx + dy * dy < 14 * 14 then return "space" end
-  local a = math.atan2(dy, dx)
-  local o = math.floor((a / (math.pi / 4)) + 0.5) % 8   -- 0 = east, clockwise
-  return ({ "right", "n", "down", "b", "left", "y", "up", "u" })[o + 1]
-end
-
 local function buzz() if T.mobile then pcall(love.system.vibrate, 0.012) end end
 
 function T.update(dt, ctx)
@@ -149,21 +139,17 @@ function T.pressed(id, x, y, ctx)
     held[id] = { b = b, key = b.key, rep = b.rep, t = 0 }
     buzz()
     T.press(b.key, false)
-  elseif ctx.mode == "play" then
-    local k = worldKey(x, y)
-    held[id] = { world = true, key = k, rep = true, t = 0 }
-    T.press(k, false)
-  else
+  elseif ctx.mode ~= "play" then
+    -- menus/title: taps on their rows are UI too
     T.tap(R.toCanvas(x, y))
   end
+  -- during play, touches that miss the on-screen controls do nothing
 end
 
 function T.moved(id, x, y)
   local h = held[id]
   if not h then return end
-  if h.world then
-    h.key = worldKey(x, y)
-  elseif h.b and h.b.kind == "pad" then
+  if h.b and h.b.kind == "pad" then
     -- slide across the d-pad to change direction
     local b = hit(x, y)
     if b and b.kind == "pad" and bid(b) ~= bid(h.b) then
