@@ -1,7 +1,7 @@
 -- 3D glyph renderer: every tile, creature and particle is a stack of text
 -- glyphs placed in 3D space and projected through a top-down perspective camera.
 local D = require "data"
-local Compass = require "compass"
+local Tilt = require "tilt"
 local Gen = require "gen"
 local Game = require "game"
 local C, GL, BG = D.C, D.G, D.BG
@@ -16,10 +16,11 @@ local CAMH = 9              -- camera height in tiles
 local CELL, PITCH = 8, 10
 
 R.cam = { x = 0, y = 0 }
--- Compass parallax: the eye slides LEAN tiles toward magnetic north, so tall
--- glyph stacks lean away from it and the 3D angle swings as you turn the device.
+-- Tilt parallax: tipping the phone slides the eye up to LEAN tiles, so tall
+-- glyph stacks lean the other way, like looking into the screen from an angle.
 -- Ground level (z = 0) never moves, so tap-to-move picking is unaffected.
-local LEAN = 1.6
+local LEAN = 1.2            -- most the eye can slide, in tiles
+local TILT_GAIN = 2.4       -- tiles per unit of tilt (0.5 is about 30 degrees)
 R.lean = { x = 0, y = 0 }
 R.day = 1                   -- smoothed daylight, 0 night .. 1 day (see Game.daylight)
 local DAY_BG = { 0.165, 0.165, 0.17 }  -- the original charcoal: daytime haze colour
@@ -260,11 +261,10 @@ function R.update(dt, G)
   local dl = Game.skyLight()
   if G.snap then G.snap = nil; R.cam.x, R.cam.y = p.x, p.y; R.day = dl end
   R.day = R.day + (dl - R.day) * math.min(1, dt * 1.5)
-  -- ease toward the compass direction (unit-vector filter, so 359 deg -> 1 deg doesn't spin)
-  local hd = Compass.heading()
-  local tx, ty = 0, 0
-  if hd then tx, ty = -math.sin(hd) * LEAN, -math.cos(hd) * LEAN end
-  local lk = math.min(1, dt * 3)
+  local ox, oy = Tilt.offset()
+  local tx = math.max(-LEAN, math.min(LEAN, ox * TILT_GAIN))
+  local ty = math.max(-LEAN, math.min(LEAN, oy * TILT_GAIN))
+  local lk = math.min(1, dt * 6)
   R.lean.x = R.lean.x + (tx - R.lean.x) * lk
   R.lean.y = R.lean.y + (ty - R.lean.y) * lk
   -- background follows the sun: jet black at night, the old charcoal by day

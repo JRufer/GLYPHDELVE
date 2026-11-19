@@ -5,7 +5,7 @@ local R = require "render"
 local S = require "sfx"
 local T = require "touch"
 local P = require "pad"
-local Compass = require "compass"
+local Tilt = require "tilt"
 local C, GL = D.C, D.G
 
 local VERSION = "v0.1"
@@ -162,7 +162,7 @@ R.smooth = T.mobile -- fill phone screens exactly; desktop keeps whole-pixel sca
 function love.load()
   love.keyboard.setKeyRepeat(true)
   loadSave()
-  Compass.init()
+  Tilt.init()
   if save.fullscreen and not test then love.window.setFullscreen(true) end
   R.load()
   S.load()
@@ -226,7 +226,7 @@ end
 
 function love.update(dt)
   dt = math.min(dt, 0.05)
-  Compass.update()
+  Tilt.update(dt)
   if test then testDrive(dt) end
   T.update(dt, touchCtx())
   P.update(dt, touchCtx())
