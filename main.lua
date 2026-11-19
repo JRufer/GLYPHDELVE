@@ -109,15 +109,36 @@ local function openCodex()
 end
 
 local toTitle
+local SENSOR_NAMES = { [1] = "accelerometer", [2] = "magnetometer", [4] = "gyroscope", [9] = "gravity",
+  [10] = "linear accel", [11] = "rotation vector", [14] = "magnetometer (raw)", [15] = "game rotation",
+  [16] = "gyroscope (raw)", [20] = "geomag rotation" }
+local function openSensors()
+  local dg = Compass.diag
+  local live = function()
+    local h = Compass.heading()
+    return (h and string.format("heading %d deg", math.floor(math.deg(h) % 360 + 0.5)) or "no heading")
+      .. "  reads " .. dg.reads .. "  " .. dg.raw
+  end
+  local items = {
+    { label = dg.stage, dim = not Compass.available(), desc = live, act = function() end },
+    { label = "lib " .. dg.lib .. "  sensors " .. #dg.sensors, dim = true, desc = live, act = function() end },
+  }
+  for _, sn in ipairs(dg.sensors) do
+    items[#items + 1] = { label = (SENSOR_NAMES[sn.type] or ("type " .. sn.type)), right = tostring(sn.type),
+      dim = not (sn.type == 1 or sn.type == 2 or sn.type == 11), desc = function() return sn.name end, act = function() end }
+  end
+  openMenu { title = "Sensors", hint = "", items = items, foot = "Turn around with the phone: heading should change" }
+end
 local function openPause()
   local items = {
     { label = "Resume", act = closeMenu },
     { label = "Codex", act = openCodex },
+    { label = "Sensors", act = openSensors },
     { label = "Fullscreen", act = function() save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame() end },
     { label = "Sound", act = function() save.sound = not save.sound; S.set(save.sound); saveGame() end },
     { label = "Abandon run", act = function() closeMenu(); toTitle() end },
   }
-  if T.mobile then table.remove(items, 3) end -- phones are always fullscreen
+  if T.mobile then table.remove(items, 4) end -- phones are always fullscreen (drops "Fullscreen")
   openMenu { title = "Paused", hint = "", items = items,
     foot = P.active and "Stick move  A act/wait  X bag  Y fire  Back codex"
       or T.enabled and "Pad move  ACT interact  hold WAIT rest  tap map to walk"
@@ -279,7 +300,7 @@ local function drawMenu()
   end
   if top + rows - 1 < #menu.items then R.text("...", x0 + 30, y, C.dgrey) end
   local it = menu.items[menu.sel]
-  if it and it.desc then R.textC(it.desc, R.W / 2, y0 + 224, C.grey) end
+  if it and it.desc then R.textC(type(it.desc) == "function" and it.desc() or it.desc, R.W / 2, y0 + 224, C.grey) end
   if menu.foot then R.textC(menu.foot, R.W / 2, y0 + 250, C.dgrey) end
 end
 

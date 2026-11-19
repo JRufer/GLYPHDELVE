@@ -11,6 +11,9 @@ local SDL, rot, mag, acc
 local buf
 local heading -- radians, 0 = magnetic north, clockwise; nil when unknown
 local fake = os.getenv("GD_HEADING") -- test hook: fixed heading in degrees
+-- diagnostics for the pause-menu Sensors screen
+local diag = { stage = "not started", lib = "-", sensors = {}, reads = 0, fails = 0, raw = "" }
+Compass.diag = diag
 
 -- Android sensor type ids (android.hardware.Sensor)
 local A_ACCEL, A_MAG, A_ROT = 1, 2, 11
@@ -22,6 +25,8 @@ local function loadSDL()
     int SDL_InitSubSystem(uint32_t flags);
     int SDL_NumSensors(void);
     int SDL_SensorGetDeviceNonPortableType(int device_index);
+    const char *SDL_SensorGetDeviceName(int device_index);
+    const char *SDL_GetError(void);
     SDL_Sensor *SDL_SensorOpen(int device_index);
     int SDL_SensorGetData(SDL_Sensor *sensor, float *data, int num_values);
     void SDL_SensorUpdate(void);
@@ -33,19 +38,23 @@ local function loadSDL()
       local _ = l.SDL_NumSensors -- force symbol lookup
       return l
     end)
-    if okL and lib then return lib end
+    if okL and lib then diag.lib = name or "ffi.C"; return lib end
   end
 end
 
 function Compass.init()
-  if fake then heading = math.rad(tonumber(fake) or 0); return end
-  if not ok_ffi then return end
+  if fake then heading = math.rad(tonumber(fake) or 0); diag.stage = "faked by GD_HEADING"; return end
+  if not ok_ffi then diag.stage = "no LuaJIT FFI"; return end
   local ok, err = pcall(function()
     SDL = loadSDL()
-    if not SDL then return end
-    if SDL.SDL_InitSubSystem(SDL_INIT_SENSOR) ~= 0 then SDL = nil; return end
+    if not SDL then diag.stage = "SDL2 library not found"; return end
+    if SDL.SDL_InitSubSystem(SDL_INIT_SENSOR) ~= 0 then
+      diag.stage = "sensor init failed: " .. ffi.string(SDL.SDL_GetError()); SDL = nil; return
+    end
     for i = 0, SDL.SDL_NumSensors() - 1 do
       local t = SDL.SDL_SensorGetDeviceNonPortableType(i)
+      local nm = SDL.SDL_SensorGetDeviceName(i)
+      diag.sensors[#diag.sensors + 1] = { type = t, name = nm ~= nil and ffi.string(nm) or "?" }
       if t == A_ROT and not rot then rot = SDL.SDL_SensorOpen(i)
       elseif t == A_MAG and not mag then mag = SDL.SDL_SensorOpen(i)
       elseif t == A_ACCEL and not acc then acc = SDL.SDL_SensorOpen(i) end
@@ -53,10 +62,12 @@ function Compass.init()
     if rot == nil then rot = nil end -- NULL cdata -> nil
     if mag == nil then mag = nil end
     if acc == nil then acc = nil end
-    if not rot and not (mag and acc) then SDL = nil end
+    if rot then diag.stage = "using rotation vector"
+    elseif mag and acc then diag.stage = "using magnetometer + accelerometer"
+    else diag.stage = "no compass among " .. #diag.sensors .. " sensors"; SDL = nil end
     buf = ffi.new("float[6]")
   end)
-  if not ok then SDL = nil; print("compass unavailable: " .. tostring(err)) end
+  if not ok then SDL = nil; diag.stage = "error: " .. tostring(err); print("compass unavailable: " .. tostring(err)) end
 end
 
 -- azimuth from a rotation-vector quaternion (same maths as Android's getOrientation)
@@ -86,6 +97,8 @@ function Compass.update()
     if rot then
       buf[3] = 0 -- some devices omit the quaternion's w; fromRotation rebuilds it
       if SDL.SDL_SensorGetData(rot, buf, 5) == 0 then
+        diag.reads = diag.reads + 1
+        diag.raw = string.format("%.2f %.2f %.2f %.2f", buf[0], buf[1], buf[2], buf[3])
         local h = fromRotation(buf[0], buf[1], buf[2], buf[3])
         if h == h then heading = h end
       end
@@ -93,13 +106,15 @@ function Compass.update()
       if SDL.SDL_SensorGetData(acc, buf, 3) == 0 then
         local ax, ay, az = buf[0], buf[1], buf[2]
         if SDL.SDL_SensorGetData(mag, buf, 3) == 0 then
+          diag.reads = diag.reads + 1
+          diag.raw = string.format("a %.1f %.1f %.1f  m %.0f %.0f %.0f", ax, ay, az, buf[0], buf[1], buf[2])
           local h = fromMagAccel(ax, ay, az, buf[0], buf[1], buf[2])
           if h then heading = h end
         end
       end
     end
   end)
-  if not ok then SDL = nil; heading = nil end
+  if not ok then SDL = nil; heading = nil; diag.stage = "read error" end
 end
 
 function Compass.heading() return heading end
