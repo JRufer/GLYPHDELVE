@@ -18,8 +18,19 @@ APP_NAME=${APP_NAME:-GLYPHDELVE}
 VERSION_NAME=${VERSION_NAME:-$(sed -n 's/^local VERSION = "v\{0,1\}\([^"]*\)".*/\1/p' main.lua)}
 VERSION_CODE=${VERSION_CODE:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
+if [ -z "$SDK" ] && [ -d "$HOME/Android/Sdk" ]; then SDK="$HOME/Android/Sdk"; fi
 [ -n "$SDK" ] || { echo "ANDROID_SDK_ROOT/ANDROID_HOME is not set" >&2; exit 1; }
-[ -f dist/glyphdelve.love ] || { echo "dist/glyphdelve.love missing; run ./build.sh" >&2; exit 1; }
+if [ -z "${JAVA_HOME:-}" ]; then
+  for j in /usr/lib/jvm/java-17-openjdk "$HOME/.local/jdk17"; do
+    if [ -x "$j/bin/java" ]; then export JAVA_HOME="$j"; break; fi
+  done
+fi
+if [ -n "${JAVA_HOME:-}" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
+export PATH="$HOME/.local/bin:$PATH"
+if [ ! -f dist/glyphdelve.love ]; then
+  mkdir -p dist .cache
+  zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt
+fi
 export ANDROID_SDK_ROOT=$SDK
 
 LA=.cache/love-android-$LOVE_ANDROID_TAG
@@ -83,6 +94,6 @@ fi
 rm -f dist/glyphdelve-android-aligned.apk dist/glyphdelve-android.apk.idsig
 "$BT/apksigner" verify dist/glyphdelve-android.apk
 # guard against shipping an APK that boots to "No Game"
-unzip -l dist/glyphdelve-android.apk | grep -q ' assets/main.lua$' \
+unzip -l dist/glyphdelve-android.apk | grep ' assets/main.lua$' >/dev/null \
   || { echo "APK has no assets/main.lua" >&2; exit 1; }
 echo "Built dist/glyphdelve-android.apk ($APP_ID $VERSION_NAME, code $VERSION_CODE)"
