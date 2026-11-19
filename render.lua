@@ -2,6 +2,7 @@
 -- glyphs placed in 3D space and projected through a top-down perspective camera.
 local D = require "data"
 local Tilt = require "tilt"
+local STK = require "glyphs"  -- stacked-glyph designs (tools/glyph_designs.py)
 local Gen = require "gen"
 local Game = require "game"
 local C, GL, BG = D.C, D.G, D.BG
@@ -63,7 +64,10 @@ local parts, motes = {}, {}
 local quads = {}
 local atlas, batch, hudBatch, canvas
 local buckets, NB = {}, 80
-local STRIDE = 9            -- glyph, x, y, scale, r, g, b, alpha, glow
+local STRIDE = 13           -- glyph, x, y, scale, r, g, b, alpha, glow, rot, flip, shadow alpha, shadow offset
+local QI = {}               -- glyph key -> { q = quad, ox, oy = origin, unit = px per scale unit at k 1 }
+local SZ, CB = 32, 40       -- stacked glyphs: em size and atlas cell in px
+R.detailed = true           -- stacked-glyph art (Settings > Glyph style)
 -- Glow: "pop" glyphs (creatures, items, the player, flames) are also drawn into a
 -- half-resolution canvas, blurred, and added back on top so they stand off the black.
 local GS = 0.5
@@ -84,7 +88,14 @@ function R.load()
   local font = love.graphics.newFont("font.ttf", 8, "mono")
   font:setFilter("nearest", "nearest")
   local cols = 16
-  local aw, ah = cols * PITCH, 16 * PITCH
+  -- one atlas: the 8px pixel-font glyphs at the top-left, stacked-glyph art to the right
+  local big = {}
+  for _, f in ipairs { "cjk", "sym" } do
+    for _, g in ipairs(STK.glyphs[f] or {}) do big[#big + 1] = { f = f, g = g } end
+  end
+  local bcols = math.ceil(math.sqrt(#big))
+  local bx0 = cols * PITCH
+  local aw, ah = bx0 + bcols * CB, math.max(16 * PITCH, math.ceil(#big / bcols) * CB)
   local cv = love.graphics.newCanvas(aw, ah)
   love.graphics.setCanvas(cv)
   love.graphics.clear(0, 0, 0, 0)
@@ -94,6 +105,15 @@ function R.load()
     local cx, cy = (code % cols) * PITCH + 1, math.floor(code / cols) * PITCH + 1
     love.graphics.print(string.char(code), cx, cy)
   end
+  local fonts = { cjk = love.graphics.newFont("fonts/glyphs-cjk.otf", SZ), sym = love.graphics.newFont("fonts/glyphs-sym.ttf", SZ) }
+  for i, e in ipairs(big) do
+    local fo = fonts[e.f]
+    love.graphics.setFont(fo)
+    local cx, cy = bx0 + ((i - 1) % bcols) * CB, math.floor((i - 1) / bcols) * CB
+    love.graphics.print(e.g, cx + math.floor((CB - fo:getWidth(e.g)) / 2), cy + math.floor((CB - fo:getHeight()) / 2))
+    e.cx, e.cy = cx, cy
+  end
+  love.graphics.setFont(font)
   love.graphics.setCanvas()
   local img = cv:newImageData()
   for code, rows in pairs(D.custom) do
@@ -104,12 +124,29 @@ function R.load()
   end
   -- binarise so glyphs stay crisp
   img:mapPixel(function(_, _, r, g, b, a) if a > 0.5 then return 1, 1, 1, 1 end return 0, 0, 0, 0 end)
+  -- centre each stacked glyph on its inked pixels, like the prototype did
+  for _, e in ipairs(big) do
+    local x0, y0, x1, y1 = CB, CB, -1, -1
+    for y = 0, CB - 1 do for x = 0, CB - 1 do
+      local _, _, _, a = img:getPixel(e.cx + x, e.cy + y)
+      if a > 0.5 then
+        if x < x0 then x0 = x end; if x > x1 then x1 = x end
+        if y < y0 then y0 = y end; if y > y1 then y1 = y end
+      end
+    end end
+    if x1 < 0 then x0, y0, x1, y1 = 0, 0, CB - 1, CB - 1 end
+    e.ox, e.oy = (x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2
+  end
   atlas = love.graphics.newImage(img)
   atlas:setFilter("nearest", "nearest")
   for code = 32, 143 do
     quads[code] = love.graphics.newQuad((code % cols) * PITCH + 1, math.floor(code / cols) * PITCH + 1, CELL, CELL, aw, ah)
+    QI[string.char(code)] = { q = quads[code], ox = 4, oy = 4, unit = 2 }
   end
-  batch = love.graphics.newSpriteBatch(atlas, 14000, "stream")
+  for _, e in ipairs(big) do
+    QI[e.f .. ":" .. e.g] = { q = love.graphics.newQuad(e.cx, e.cy, CB, CB, aw, ah), ox = e.ox, oy = e.oy, unit = TS / SZ, big = true }
+  end
+  batch = love.graphics.newSpriteBatch(atlas, 40000, "stream")
   glowBatch = love.graphics.newSpriteBatch(atlas, 2000, "stream")
   blur = love.graphics.newShader(BLUR_SRC)
   hudBatch = love.graphics.newSpriteBatch(atlas, 3000, "stream")
@@ -129,13 +166,15 @@ function R.load()
 end
 
 -- WORLD GLYPH QUEUE ----------------------------------------------------
-local function put(ch, wx, wy, z, col, b, scale, alpha, glow)
+local function put(ch, wx, wy, z, col, b, scale, alpha, glow, rot, flip, sh, actor)
   local d = CAMH - z
   if d < 1.2 then return end
+  local qi = QI[ch]
+  if not qi then return end
   local k = CAMH / d
   local sx = R.W / 2 + ((wx - R.cam.x) * k - R.lean.x * (k - 1)) * TS
   local sy = R.H / 2 + ((wy - R.cam.y) * k - R.lean.y * (k - 1)) * TS
-  local s = 2 * k * (scale or 1)
+  local s = qi.unit * k * (scale or 1)
   if sx < -40 or sy < -40 or sx > R.W + 40 or sy > R.H + 40 then return end
   local a = alpha or 1
   if d < 5 then a = a * math.max(0, (d - 1.5) / 3.5) end
@@ -146,7 +185,7 @@ local function put(ch, wx, wy, z, col, b, scale, alpha, glow)
   local n = bk.n
   bk[n + 1], bk[n + 2], bk[n + 3], bk[n + 4] = ch, sx, sy, s
   local r, g, bl = col[1], col[2], col[3]
-  if not glow or glow == 0 then
+  if not actor and (not glow or glow == 0) then
     b = b * envMul
     if envSat ~= 1 then
       local gy = (r + g + bl) / 3
@@ -168,10 +207,46 @@ local function put(ch, wx, wy, z, col, b, scale, alpha, glow)
   bk[n + 7] = b3 + (bl - b3) * b
   bk[n + 8] = a
   bk[n + 9] = glow or 0
+  bk[n + 10] = rot or 0
+  bk[n + 11] = flip and -1 or 1
+  bk[n + 12] = sh or 0
+  bk[n + 13] = math.max(1, (2.5 * k + z * 3) * TS / 52)  -- drop shadow grows with height
   bk.n = n + STRIDE
 end
 
 local function hash(x, y) return bxor(x * 73856093, y * 19349663) % 1000 end
+
+-- STACKED GLYPHS ---------------------------------------------------------
+-- Draw a design from glyphs.lua: each layer is put() at its own height with its
+-- own colour, offset, size, rotation and drop shadow. o (all optional):
+-- zoom, alpha, glowMul, actor (skip world dimming), sat (saturation scale),
+-- white (hit flash), shMul (shadow strength), hiAlpha (alpha for layers z >= 1.4)
+local satCache = {}
+local function satCol(c, f)
+  local t = satCache[c]; if not t then t = {}; satCache[c] = t end
+  local v = t[f]
+  if not v then
+    local gy = (c[1] + c[2] + c[3]) / 3
+    local function cl(x) return math.max(0, math.min(1, gy + (x - gy) * f)) end
+    v = { cl(c[1]), cl(c[2]), cl(c[3]) }; t[f] = v
+  end
+  return v
+end
+local WHITE = { 1, 1, 1 }
+local NO = {}
+local function drawStack(lay, x, y, z0, b, o)
+  o = o or NO
+  local zoom, alpha, gm, sm = o.zoom or 1, o.alpha or 1, o.glowMul or 1, o.shMul or 1
+  local sat, white, hi = o.sat, o.white, o.hiAlpha
+  for i = 1, #lay do
+    local L = lay[i]
+    local a = alpha
+    if hi and L.z >= 1.4 then a = a * hi end
+    local col = white and WHITE or ((sat and sat ~= 1) and satCol(L.c, sat) or L.c)
+    put(L.g, x + (L.dx or 0) * zoom, y + (L.dy or 0) * zoom, z0 + L.z, col, b, (L.s or 1) * zoom, a,
+      (L.glow or 0) * gm, L.r, L.flip, (L.sh or 0.55) * sm, o.actor)
+  end
+end
 
 local floorSets = {
   ruins = { GL.SLAB, "=", GL.SLAB, "-", GL.SLAB, ".", "=", GL.SLAB },
@@ -215,9 +290,62 @@ local function drawFloor(biome, x, y, h, b)
   put(set[h % #set + 1], x, y, 0, cols[math.floor(h / 8) % #cols + 1], b)
 end
 
+local FLOORED = { bush = true, rock = true, rubble = true, web = true, chest = true, gchest = true, shrine = true,
+  merchant = true, tablet = true, coffin = true, mushroom = true, dooropen = true }
+local function stackFloor(biome, x, y, h, b)
+  local v = STK.floor[biome]
+  if not D.outdoor[biome] then b = b * FLOOR_UNDER end
+  local lay = v[h % #v + 1]
+  if rip > 0.01 then
+    local f0 = fade
+    fade = fade - 0.8 * rip
+    drawStack(lay, x, y, 0, b + 0.5 * rip)
+    fade = f0
+  else drawStack(lay, x, y, 0, b) end
+end
+-- returns true when the tile was drawn in the stacked style
+local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
+  if not STK.floor[biome] then return false end
+  local tm = R.time
+  local gm = mem and 0 or 1
+  if t == "floor" or t == "grass" then stackFloor(biome, x, y, h, b)
+  elseif t == "wall" or t == "torch" then
+    local v = STK.wall[biome]
+    drawStack(v[h % #v + 1], x, y, 0, b, { glowMul = gm })
+    if t == "torch" then
+      local fl = 0.8 + 0.2 * math.sin(tm * 11 + h)
+      drawStack(STK.torch, x, y, 0, mem and b or fl, { glowMul = gm })
+    end
+  elseif t == "tree" then
+    stackFloor(biome, x, y, h, b)
+    local hi = 1
+    if pdist < 3.2 then hi = 0.25 + 0.75 * math.max(0, (pdist - 1.2) / 2) end
+    drawStack(STK.tree[h % #STK.tree + 1], x + math.sin(tm * 0.8 + h) * 0.04, y, 0, b, { hiAlpha = hi })
+  elseif t == "stairs" then
+    local pulse = mem and 1 or (0.85 + 0.15 * math.sin(tm * 3))
+    drawStack(D.outdoor[biome] and STK.terrain.cavemouth or STK.terrain.stairs, x, y, 0, math.max(b, 0.5) * pulse, { glowMul = gm })
+  elseif t == "water" or t == "lava" then
+    local w = math.sin(tm * (t == "lava" and 1.1 or 1.5) + x * 0.9 + y * 0.6) * 0.08
+    drawStack(STK.terrain[t], x + w, y, 0, b, { glowMul = gm })
+  elseif t == "trap" then
+    stackFloor(biome, x, y, h, b)
+    if G.trapSeen[Gen.idx(G.map, x, y)] then drawStack(STK.terrain.trap, x, y, 0, b) end
+  elseif t == "mushroom" then
+    stackFloor(biome, x, y, h, b)
+    drawStack(STK.terrain.mushroom, x, y, 0, mem and b or (0.75 + 0.25 * math.sin(tm * 1.7 + h)), { glowMul = gm })
+  elseif STK.terrain[t] then
+    if FLOORED[t] then stackFloor(biome, x, y, h, b) end
+    drawStack(STK.terrain[t], x, y, 0, b, { glowMul = gm })
+  else
+    return false
+  end
+  return true
+end
+
 local function drawTile(G, t, x, y, b, mem, pdist)
   local biome = G.map.biome
   local h = hash(x, y)
+  if R.detailed and drawTileStacked(G, t, x, y, b, mem, pdist, biome, h) then return end
   local tm = R.time
   if t == "floor" or t == "grass" then drawFloor(biome, x, y, h, b)
   elseif t == "wall" or t == "torch" then
@@ -496,8 +624,14 @@ function R.drawWorld(G, dim)
         fade, bgk, rip = 0, 1, 0
         local it = G.items[i]
         if it and (vis or t ~= "void") then
-          local g, col = Game.itemGlyph(it)
-          put(g, x, y, 0.35 + (vis and 0.08 * math.sin(R.time * 3 + x + y) or 0), col, (vis and math.max(b, 0.75) or 0.3) * dim, 0.9, 1, vis and 0.55 or 0)
+          local lay = R.detailed and STK.item[it.id]
+          if lay then
+            drawStack(lay, x, y, vis and 0.06 + 0.06 * math.sin(R.time * 3 + x + y) or 0, (vis and math.max(b, 0.75) or 0.3) * dim,
+              { zoom = 1.15, glowMul = vis and 1 or 0, actor = true })
+          else
+            local g, col = Game.itemGlyph(it)
+            put(g, x, y, 0.35 + (vis and 0.08 * math.sin(R.time * 3 + x + y) or 0), col, (vis and math.max(b, 0.75) or 0.3) * dim, 0.9, 1, vis and 0.55 or 0)
+          end
         end
       end
     end
@@ -509,7 +643,14 @@ function R.drawWorld(G, dim)
       local ox, oy = lungeOff(m)
       local col = m.flash > 0 and C.white or vivid(m.def.col)
       local bob = m.awake and math.abs(math.sin(R.time * 4 + m.x)) * 0.12 or 0
-      put(m.def.g, m.rx + ox, m.ry + oy, 0.5 + bob, col, (m.awake and b or b * 0.7) * dim, m.def.ai == "boss" and 1.6 or 1.15, 1, (m.awake and 1 or 0.6) * enemyGlow)
+      local lay = R.detailed and STK.mon[m.def.id]
+      if lay then
+        drawStack(lay, m.rx + ox, m.ry + oy, bob, (m.awake and b or b * 0.7) * dim, {
+          zoom = 1.4 * (STK.monZoom[m.def.id] or 1), actor = true, white = m.flash > 0, sat = enemySat / 1.3,
+          glowMul = (m.awake and 1 or 0.6) * (0.4 + enemyGlow), shMul = 0.5 + cfg.contrast })
+      else
+        put(m.def.g, m.rx + ox, m.ry + oy, 0.5 + bob, col, (m.awake and b or b * 0.7) * dim, m.def.ai == "boss" and 1.6 or 1.15, 1, (m.awake and 1 or 0.6) * enemyGlow)
+      end
       if m.plus > 0 then put("+", m.rx + 0.4, m.ry - 0.4, 1.0, C.yellow, b * dim, 0.5) end
       if not m.awake and math.floor(R.time * 1.2 + m.x) % 2 == 0 then put("z", m.rx + 0.4, m.ry - 0.4, 1.2, C.grey, 0.8 * dim, 0.5) end
       if m.stun > 0 then put("*", m.rx, m.ry - 0.5, 1.3, C.cyan, dim, 0.5) end
@@ -522,7 +663,11 @@ function R.drawWorld(G, dim)
   if not G.dead then
     local ox, oy = lungeOff(p)
     local hop = math.sin(math.pi * p.hop) * 0.5
-    put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
+    if R.detailed then
+      drawStack(STK.player, p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0 })
+    else
+      put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
+    end
     if p.brace and p.shield then put("]", p.rx + 0.45, p.ry, 0.7, C.brown, dim, 0.7) end
   end
   for _, q in ipairs(parts) do
@@ -543,18 +688,28 @@ function R.drawWorld(G, dim)
   for bi = 1, NB do
     local bk = buckets[bi]
     for n = 1, bk.n, STRIDE do
-      local s, q, x, y, a, gl = bk[n + 3], quads[bk[n]:byte()], bk[n + 1], bk[n + 2], bk[n + 7], bk[n + 8]
+      local qi = QI[bk[n]]
+      local s, q, x, y, a, gl = bk[n + 3], qi.q, bk[n + 1], bk[n + 2], bk[n + 7], bk[n + 8]
+      local rot, fs, sh = bk[n + 9], s * bk[n + 10], bk[n + 11]
+      local ox, oy = qi.ox, qi.oy
+      if sh > 0 then
+        local so = bk[n + 12]
+        batch:setColor(0, 0, 0, a * sh)
+        batch:add(q, x + so, y + so, rot, fs, s, ox, oy)
+      end
       if gl > 0 then
-        -- black knockout ring so the glyph separates from whatever sits behind it
-        local o = math.max(1, s * 0.6)
-        batch:setColor(0, 0, 0, a * 0.95 * math.min(1, gl * 2))
-        for _, d in ipairs(RING) do batch:add(q, x + d[1] * o, y + d[2] * o, 0, s, s, 4, 4) end
+        if not qi.big then
+          -- black knockout ring so the glyph separates from whatever sits behind it
+          local o = math.max(1, s * 0.6)
+          batch:setColor(0, 0, 0, a * 0.95 * math.min(1, gl * 2))
+          for _, d in ipairs(RING) do batch:add(q, x + d[1] * o, y + d[2] * o, 0, s, s, ox, oy) end
+        end
         glowBatch:setColor(bk[n + 4] * gl, bk[n + 5] * gl, bk[n + 6] * gl, a)
-        glowBatch:add(q, x * GS, y * GS, 0, s * GS * 1.15, s * GS * 1.15, 4, 4)
+        glowBatch:add(q, x * GS, y * GS, rot, fs * GS * 1.15, s * GS * 1.15, ox, oy)
         anyGlow = true
       end
       batch:setColor(bk[n + 4], bk[n + 5], bk[n + 6], a)
-      batch:add(q, x, y, 0, s, s, 4, 4)
+      batch:add(q, x, y, rot, fs, s, ox, oy)
     end
   end
   -- daytime: dark pool under the player so colour near you stands against black

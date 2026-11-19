@@ -29,7 +29,7 @@ if [ -n "${JAVA_HOME:-}" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
 export PATH="$HOME/.local/bin:$PATH"
 if [ ! -f dist/glyphdelve.love ]; then
   mkdir -p dist .cache
-  zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt
+  zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt fonts/*
 fi
 export ANDROID_SDK_ROOT=$SDK
 
