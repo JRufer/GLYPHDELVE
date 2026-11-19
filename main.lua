@@ -50,6 +50,11 @@ local function closeMenu() menu = nil end
 Game.ui.menu, Game.ui.close = openMenu, closeMenu
 Game.fx.float, Game.fx.burst, Game.fx.shake, Game.fx.shot = R.float, R.burst, R.shake, R.shot
 Game.fx.sfx = S.play
+-- footsteps: a tiny sound and a ripple across the ground; sneaking steps are softer
+Game.fx.step = function(x, y, sneak)
+  S.play("step", sneak and 0.25 or 0.6)
+  R.ripple(x, y, sneak and 0.45 or 1)
+end
 
 local openInventory
 openInventory = function(sel)

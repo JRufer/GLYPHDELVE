@@ -288,6 +288,14 @@ local function killMon(m)
   end
 end
 
+-- SNEAKING -------------------------------------------------------------
+-- A step taken at least SNEAK_GAP real seconds after the previous one is a
+-- sneaking step; waiting is silent too, attacking never is. While sneaking,
+-- sleeping monsters stay asleep, and the first hit on a sleeper does double damage.
+Game.SNEAK_GAP = 1.0
+local function now() return love and love.timer and love.timer.getTime() or 0 end
+function Game.sneaking() return G and G.p and G.p.sneak or false end
+
 local function hurtMon(m, dmg, quiet)
   m.hp = m.hp - dmg
   m.flash = 0.18
@@ -317,11 +325,15 @@ local function attack(m, dx, dy)
   local tired = p.en < cost
   if tired then msg("Too tired to strike well. Wait to catch your breath") else p.en = p.en - cost end
   p.attacked = true
+  p.sneak = false -- steel on bone is not quiet
   local function roll(target)
     local dmg = wd and rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) or rnd(1, 2)
     dmg = dmg + math.floor((p.lv - 1) / 2)
     if tired then dmg = math.max(1, math.floor(dmg / 2)) end
-    if wd and w.id == "dagger" and not target.awake then dmg = dmg * 3; Game.fx.float(target.x, target.y - 0.6, "SNEAK", C.yellow) end
+    if not target.awake then
+      if wd and w.id == "dagger" then dmg = dmg * 3; Game.fx.float(target.x, target.y - 0.6, "SNEAK", C.yellow)
+      else dmg = dmg * 2; Game.fx.float(target.x, target.y - 0.6, "FIRST STRIKE", C.yellow) end
+    end
     return dmg
   end
   Game.fx.sfx("swing")
@@ -477,7 +489,8 @@ local function monstersTurn()
       elseif not m.awake then
         local d = cheb(m.x, m.y, p.x, p.y)
         local sneak = (p.weapon and p.weapon.id == "dagger") and 0.2 or 0.4
-        if d <= 1 or (G.vis[idx(m.x, m.y)] and d <= 7 and rnd() < sneak) or G.alarm then
+        local heard = not p.sneak and (d <= 1 or (G.vis[idx(m.x, m.y)] and d <= 7 and rnd() < sneak))
+        if heard or G.alarm then
           m.awake = true
           if G.vis[idx(m.x, m.y)] then Game.fx.float(m.x, m.y - 0.5, "!", C.yellow) end
         elseif rnd() < 0.15 then monWander(m) end
@@ -645,7 +658,10 @@ function Game.act(dx, dy)
   end
   p.x, p.y = nx, ny
   p.hop = 1
-  Game.fx.sfx("step")
+  local t0 = now()
+  p.sneak = t0 - (p.lastStep or -100) >= Game.SNEAK_GAP
+  p.lastStep = t0
+  if Game.fx.step then Game.fx.step(p.x, p.y, p.sneak) else Game.fx.sfx("step") end
   if t == "web" then
     setTile(nx, ny, "floor"); p.slow = p.slow + 3; msg("Caught in a web")
   elseif t == "trap" then
@@ -674,6 +690,7 @@ function Game.wait()
   end
   if G.items[idx(p.x, p.y)] then pickup() end
   if p.shield then p.brace = true; msg("Holding " .. Game.itemName(p.shield)) end
+  p.sneak = true -- standing still is silent
   p.en = math.min(p.maxen, p.en + 1)
   endTurn()
   if p.shield then p.brace = true end
