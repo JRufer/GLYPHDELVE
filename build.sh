@@ -8,7 +8,8 @@ cd "$(dirname "$0")"
 V=11.5
 mkdir -p dist .cache
 rm -rf dist/*
-zip -q -9 dist/glyphdelve.love conf.lua main.lua data.lua gen.lua game.lua render.lua sfx.lua touch.lua pad.lua selftest.lua font.ttf FONT-LICENSE.txt
+# every Lua module in the repo root, so a new file can never be left out of a build
+zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt
 
 fetch() { [ -f ".cache/$1" ] || curl -sSL -o ".cache/$1" "https://github.com/love2d/love/releases/download/$V/$1"; }
 
