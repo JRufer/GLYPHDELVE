@@ -33,7 +33,8 @@ local function ser(v, ind)
 end
 local function saveGame() love.filesystem.write("save.lua", "return " .. ser(save)) end
 local function loadSave()
-  save = { legacy = {}, embers = 0, scores = {}, codex = {}, fullscreen = false, sound = true }
+  save = { legacy = {}, embers = 0, scores = {}, codex = {}, fullscreen = false, sound = true,
+    tiltStrength = 2.0, enemyContrast = 0.5, enemySaturation = 0.5 }
   if love.filesystem.getInfo("save.lua") then
     local ok, chunk = pcall(love.filesystem.load, "save.lua")
     if ok and chunk then
@@ -109,15 +110,65 @@ local function openCodex()
 end
 
 local toTitle
+-- SETTINGS -------------------------------------------------------------
+local function applySettings()
+  R.setConfig { tilt = save.tiltStrength or 2.0, contrast = save.enemyContrast or 0.5, saturation = save.enemySaturation or 0.5 }
+end
+local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
+local function openSettings()
+  local items = {
+    { label = "Tilt", desc = "How far the view leans when you tip the phone. 0 = off",
+      slider = { key = "tiltStrength", min = 0, max = 4, step = 0.25, def = 2.0,
+        fmt = function(v) return v == 0 and "off" or string.format("x%.2g", v) end } },
+    { label = "Enemy contrast", desc = "Enemies against the background: outline, glow and brightness",
+      slider = { key = "enemyContrast", min = 0, max = 1, step = 0.05, def = 0.5, fmt = pct } },
+    { label = "Enemy colour", desc = "Enemy saturation against the surroundings (right: vivid enemies, muted world)",
+      slider = { key = "enemySaturation", min = 0, max = 1, step = 0.05, def = 0.5, fmt = pct } },
+    { label = "Sound", right = save.sound and "on" or "off",
+      act = function(it) save.sound = not save.sound; S.set(save.sound); it.right = save.sound and "on" or "off"; saveGame() end },
+  }
+  if T.mobile or T.enabled then
+    table.insert(items, 4, { label = "Touch controls", desc = "Opacity of the on-screen controls",
+      slider = { min = 0.1, max = 1, step = 0.05, def = 0.35, fmt = pct,
+        get = function() return T.opacity end, set = function(v) T.opacity = v; save.touchOpacity = v end } })
+  end
+  items[#items + 1] = { label = "Reset to defaults", act = function()
+    for _, it in ipairs(items) do
+      local sl = it.slider
+      if sl then if sl.set then sl.set(sl.def) else save[sl.key] = sl.def end end
+    end
+    applySettings(); saveGame(); S.play("select")
+  end }
+  for _, it in ipairs(items) do
+    local sl = it.slider
+    if sl then
+      sl.get = sl.get or function() return save[sl.key] or sl.def end
+      sl.set = sl.set or function(v) save[sl.key] = v end
+      it.act = it.act or function() end
+    end
+  end
+  openMenu { title = "Settings", hint = "", items = items, sliders = true,
+    foot = "Left/right or tap the bar to adjust" }
+end
+-- move a slider by n steps, or to a fraction 0..1 of its range
+local function nudgeSlider(it, n, frac)
+  local sl = it.slider
+  local v = frac and (sl.min + frac * (sl.max - sl.min)) or (sl.get() + n * sl.step)
+  v = math.floor(v / sl.step + 0.5) * sl.step
+  v = math.max(sl.min, math.min(sl.max, v))
+  if v ~= sl.get() then sl.set(v); applySettings(); saveGame(); S.play("select") end
+end
 local function openPause()
   local items = {
     { label = "Resume", act = closeMenu },
     { label = "Codex", act = openCodex },
+    { label = "Settings", act = openSettings },
     { label = "Fullscreen", act = function() save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame() end },
-    { label = "Sound", act = function() save.sound = not save.sound; S.set(save.sound); saveGame() end },
     { label = "Abandon run", act = function() closeMenu(); toTitle() end },
   }
-  if T.mobile then table.remove(items, 3) end -- phones are always fullscreen
+  if T.mobile then -- phones are always fullscreen
+    for i = #items, 1, -1 do if items[i].label == "Fullscreen" then table.remove(items, i) end end
+  end
   openMenu { title = "Paused", hint = "", items = items,
     foot = P.active and "Stick move  A act/wait  X bag  Y fire  Back codex"
       or T.enabled and "Pad move  ACT interact  hold WAIT rest  tap map to walk"
@@ -125,8 +176,8 @@ local function openPause()
 end
 
 local titleSel = 1
-local titleItems = T.mobile and { "Start", "Legacy", "Codex", "Sound", "Quit" }
-  or { "Start", "Legacy", "Codex", "Fullscreen", "Sound", "Quit" }
+local titleItems = T.mobile and { "Start", "Legacy", "Codex", "Settings", "Quit" }
+  or { "Start", "Legacy", "Codex", "Settings", "Fullscreen", "Quit" }
 
 local function startRun()
   R.clearFx()
@@ -168,6 +219,7 @@ function love.load()
   S.load()
   S.set(save.sound)
   T.opacity = save.touchOpacity or T.opacity
+  applySettings()
   T.onOpacity = function(v) save.touchOpacity = v; saveGame() end
   if P.connected() then T.enabled = false end
   toTitle()
@@ -259,6 +311,8 @@ local function menuRows()
   return rows, math.max(1, math.min(menu.sel - 7, #menu.items - rows + 1))
 end
 
+local SLIDER_X, SLIDER_CELLS = 150, 10 -- slider bar: x offset in the menu, number of pips
+
 local function drawMenu()
   R.veil(0.86)
   local x0, y0 = menuOrigin()
@@ -275,6 +329,17 @@ local function drawMenu()
     if it.glyph then R.text(it.glyph, x0 + 16, y, it.dim and C.dgrey or it.col) end
     R.text(it.label, x0 + 30, y, col)
     if it.right then R.textR(it.right, x0 + 250, y, it.dim and C.dgrey or C.white) end
+    if it.slider then
+      local sl = it.slider
+      local v = sl.get()
+      local f = (v - sl.min) / (sl.max - sl.min)
+      local n = SLIDER_CELLS
+      local lit = math.floor(f * n + 0.5)
+      for c = 1, n do
+        R.text(GL.PIP, x0 + SLIDER_X + (c - 1) * 6, y, c <= lit and (sel and C.yellow or C.white) or C.dgrey)
+      end
+      R.textR(sl.fmt(v), x0 + 250, y, sel and C.yellow or C.white)
+    end
     y = y + 12
   end
   if top + rows - 1 < #menu.items then R.text("...", x0 + 30, y, C.dgrey) end
@@ -341,7 +406,9 @@ local moves = {
 local function menuKey(key)
   if key == "up" or key == "w" or key == "k" or key == "kp8" then menu.sel = (menu.sel - 2) % #menu.items + 1; S.play("select")
   elseif key == "down" or key == "s" or key == "j" or key == "kp2" then menu.sel = menu.sel % #menu.items + 1; S.play("select")
-  elseif key == "return" or key == "kpenter" or key == "space" or key == "e" then menu.items[menu.sel].act()
+  elseif key == "return" or key == "kpenter" or key == "space" or key == "e" then menu.items[menu.sel].act(menu.items[menu.sel])
+  elseif (key == "left" or key == "a" or key == "h" or key == "kp4") and menu.items[menu.sel].slider then nudgeSlider(menu.items[menu.sel], -1)
+  elseif (key == "right" or key == "d" or key == "l" or key == "kp6") and menu.items[menu.sel].slider then nudgeSlider(menu.items[menu.sel], 1)
   elseif key == "x" and menu.inv then
     local it = menu.items[menu.sel].it
     if it then local s = menu.sel; Game.dropItem(it); openInventory(s) end
@@ -361,7 +428,7 @@ local function handleKey(key, isrepeat)
       elseif n == "Legacy" then openLegacy()
       elseif n == "Codex" then openCodex()
       elseif n == "Fullscreen" then save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame()
-      elseif n == "Sound" then save.sound = not save.sound; S.set(save.sound); saveGame()
+      elseif n == "Settings" then openSettings()
       elseif n == "Quit" then love.event.quit() end
     elseif key == "escape" then love.event.quit() end
   elseif state == "play" then
@@ -396,7 +463,12 @@ local function tapAt(cx, cy)
     local x0, y0 = menuOrigin()
     local i = top + math.floor((cy - y0 - 28) / 12)
     if cx >= x0 - 28 and cx <= x0 + 262 and i >= top and i < top + rows and menu.items[i] then
-      if i == menu.sel then menu.items[i].act() else menu.sel = i; S.play("select") end
+      local it = menu.items[i]
+      local bx0, bx1 = x0 + SLIDER_X - 3, x0 + SLIDER_X + SLIDER_CELLS * 6 + 3
+      if it.slider and cx >= bx0 - 10 and cx <= bx1 + 10 then
+        menu.sel = i
+        nudgeSlider(it, 0, math.max(0, math.min(1, (cx - bx0) / (bx1 - bx0))))
+      elseif i == menu.sel then it.act(it) else menu.sel = i; S.play("select") end
     end
   elseif state == "title" then
     local ox, oy = origin()
@@ -408,7 +480,7 @@ local function tapAt(cx, cy)
 end
 
 touchCtx = function()
-  if menu then return { mode = "menu", inv = menu.inv } end
+  if menu then return { mode = "menu", inv = menu.inv, sliders = menu.sliders } end
   return { mode = state }
 end
 T.press = handleKey

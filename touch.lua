@@ -50,7 +50,7 @@ local function build(ctx)
     local key = d[3]
     local show = true
     if ctx.mode ~= "play" then
-      show = d[1] == 0 and d[2] ~= 0
+      show = (d[1] == 0 and d[2] ~= 0) or (ctx.sliders and d[2] == 0 and d[1] ~= 0)
     end
     if show then
       btns[#btns + 1] = { kind = "pad", dx = d[1], dy = d[2], key = key, x = cx + d[1] * u, y = cy + d[2] * u, r = u * 0.5,
