@@ -78,18 +78,19 @@ UNSIGNED=$(find "$LA/app/build/outputs/apk/embedNoRecord/release" -name '*.apk' 
 BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
 if [ -z "${ANDROID_KEYSTORE:-}" ]; then
   ANDROID_KEYSTORE=.cache/glyphdelve-local.keystore
-  ANDROID_KEYSTORE_PASSWORD=glyphdelve
-  ANDROID_KEY_ALIAS=glyphdelve
   if [ ! -f "$ANDROID_KEYSTORE" ]; then
     echo "No ANDROID_KEYSTORE given; creating a local signing key at $ANDROID_KEYSTORE"
-    keytool -genkeypair -keystore "$ANDROID_KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" \
-      -alias "$ANDROID_KEY_ALIAS" -keypass "$ANDROID_KEYSTORE_PASSWORD" -keyalg RSA -keysize 2048 \
+    keytool -genkeypair -keystore "$ANDROID_KEYSTORE" -storepass "${ANDROID_KEYSTORE_PASSWORD:-glyphdelve}" \
+      -alias "${ANDROID_KEY_ALIAS:-glyphdelve}" -keypass "${ANDROID_KEY_PASSWORD:-glyphdelve}" -keyalg RSA -keysize 2048 \
       -validity 10000 -dname "CN=GLYPHDELVE" >/dev/null 2>&1
   fi
 fi
+ANDROID_KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD:-glyphdelve}
+ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS:-glyphdelve}
+ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}
 "$BT/zipalign" -f -p 4 "$UNSIGNED" dist/glyphdelve-android-aligned.apk
 "$BT/apksigner" sign --ks "$ANDROID_KEYSTORE" --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
-  --ks-key-alias "$ANDROID_KEY_ALIAS" --key-pass "pass:${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" \
+  --ks-key-alias "$ANDROID_KEY_ALIAS" --key-pass "pass:$ANDROID_KEY_PASSWORD" \
   --out dist/glyphdelve-android.apk dist/glyphdelve-android-aligned.apk
 rm -f dist/glyphdelve-android-aligned.apk dist/glyphdelve-android.apk.idsig
 "$BT/apksigner" verify dist/glyphdelve-android.apk
