@@ -838,5 +838,10 @@ function Game.daylight()
   if h < 12 then return ss((h - 5) / 2) end
   return 1 - ss((h - 17) / 2)
 end
+-- daylight that actually reaches the player: none indoors
+function Game.skyLight()
+  if not (G and G.map and D.outdoor[G.map.biome]) then return 0 end
+  return Game.daylight()
+end
 
 return Game

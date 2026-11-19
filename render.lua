@@ -251,7 +251,7 @@ function R.update(dt, G)
   R.shakeAmt = math.max(0, R.shakeAmt - dt * 30)
   if not G then return end
   local p = G.p
-  local dl = Game.daylight()
+  local dl = Game.skyLight()
   if G.snap then G.snap = nil; R.cam.x, R.cam.y = p.x, p.y; R.day = dl end
   R.day = R.day + (dl - R.day) * math.min(1, dt * 1.5)
   -- background follows the sun: jet black at night, the old charcoal by day
