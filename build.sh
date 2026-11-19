@@ -5,6 +5,10 @@
 # BUILD_ANDROID=1 forces the APK step, BUILD_ANDROID=0 skips it.
 set -euo pipefail
 cd "$(dirname "$0")"
+export PATH="$HOME/.local/bin:$PATH"
+if [ -z "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}" ] && [ -d "$HOME/Android/Sdk" ]; then
+  export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
+fi
 V=11.5
 mkdir -p dist .cache
 rm -rf dist/*
