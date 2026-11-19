@@ -1,0 +1,284 @@
+# Gameplay Systems
+
+This document details every gameplay system currently implemented in **GLYPHDELVE** (primarily across [`data.lua`](../data.lua), [`gen.lua`](../gen.lua), [`game.lua`](../game.lua), and [`main.lua`](../main.lua)).
+
+---
+
+## 1. Core Run Structure & Victory Condition
+
+- **Goal**: Descend through **8 depths** (`D.MAXDEPTH = 8`), defeat the **Vault Warden** in **The Ember Vault** (Depth 8), and walk over the dropped **Sunstone** (`sunstone`) to carry stolen daylight back to the surface.
+- **Permadeath & Meta-Progression**: Death ends the current run (`G.dead = true`). Both victories and deaths award **Embers**, which are spent on permanent **Legacy** upgrades from the Title screen.
+- **Scoring & Ember Formulas** (`finishRun` in [`main.lua`](../main.lua)):
+  - **Embers Earned**: `floor(gold / 10) + (depth - 1) * 4 + (won and 60 or 0)`
+  - **Run Score**: `gold + (depth - 1) * 100 + kills * 5 + (won and 1000 or 0)`
+  - Top 5 high scores are persisted in `save.scores`.
+
+---
+
+## 2. Player Stats & Progression
+
+At the start of a run (`Game.newRun` in [`game.lua`](../game.lua)):
+
+| Stat | Base Value | Legacy / Level Modifier | Notes |
+| :--- | :--- | :--- | :--- |
+| **Health (`hp` / `maxhp`)** | `20` | `+4` per rank of **Vigor**; `+4` per character level | Reaching `0` ends the run. |
+| **Energy (`en` / `maxen`)** | `3` | `+1` per rank of **Stamina**; `+1` from Shrine *Breath* | Spent on melee attacks; recovers when not attacking or when waiting. |
+| **Level (`lv`) & XP (`xp`)** | Level `1`, `0` XP | Threshold: `40 * lv` XP to level up | Leveling up grants `+4 maxhp`, heals `floor(maxhp / 2)`, and increases weapon/bow damage by `+floor((lv - 1) / 2)`. |
+| **Armor (`Game.armor()`)** | `0` | Equipped armor (`+1` Cloak, `+2` Mail) + `Scale` charm (`+1`) | Subtracted from incoming physical attacks (minimum 1 damage taken unless blocked). |
+| **Bag Capacity (`Game.bagCap()`)** | `10` slots | `+2` slots per rank of **Packrat** (up to 16) | Stackable items (`stack = true`) share a single slot per item ID; coins (`gold`) do not use a slot. |
+| **Light Radius (`Game.lightRadius()`)** | `6` tiles | `+1` per rank of **Lantern**; `+2` if carrying **Cinder** charm | Controls personal illumination falloff inside the 11-tile FOV radius. |
+| **Starting Gear** | Dagger (or Sword / Sword +1 with **Armory**), 2 Food, 1 Medicine | **Larder** adds `+1` Food & `+1` Medicine per rank | Starting weapon is automatically equipped in slot 1. |
+
+---
+
+## 3. Turn Loop, Energy, Hunger & Status Effects
+
+Every player action that consumes time calls `endTurn()` in [`game.lua`](../game.lua):
+
+1. **Turn Counter**: Increments `G.turn` by 1.
+2. **Hunger Accumulation**:
+   - Increases by `+1.0` per turn (`+0.6` if carrying the **Leaf** charm).
+   - Threshold states:
+     - `<= 600`: Normal (no HUD label)
+     - `> 600`: **Peckish** (white)
+     - `> 900`: **Hungry** (gold) — natural passive health regeneration stops above 900.
+     - `> 1150`: **Starving** (red) — deals `1` piercing damage every 3 turns (`G.turn % 3 == 0`).
+3. **Status Effects & Regeneration**:
+   - **Poison (`p.poison > 0`)**: Decrements by 1 each turn; deals `1` piercing damage on even turns (`G.turn % 2 == 0`).
+   - **Regen (`p.regen > 0`, from Dew)**: Decrements by 1 each turn; heals `+1 HP` every turn.
+   - **Moss Charm**: If carried, heals `+1 HP` every 6 turns (`G.turn % 6 == 0`).
+   - **Natural Regeneration**: If `hunger <= 900`, heals `+1 HP` every 14 turns (`G.turn % 14 == 0`).
+   - **Lava Tile Hazard**: Standing on `lava` deals `4` piercing damage per turn.
+4. **Energy Recovery**:
+   - If the player did **not** attack this turn (`not p.attacked`), `p.enTick` increments; every 2 non-attack turns, `+1` Energy is restored.
+   - Explicitly **Waiting** (`Game.wait()`) immediately restores `+1` Energy *before* `endTurn()`, meaning waiting recovers energy rapidly.
+5. **Monster Phase**:
+   - Runs `monstersTurn()`.
+   - **Slowed (`p.slow > 0`)**: Decrements by 1 each turn; on even turns (`G.turn % 2 == 0`), `monstersTurn()` runs a **second** time, effectively giving monsters double turns while the player is slowed by webs or Myconid spores.
+6. **Shield Brace Reset & FOV**:
+   - Clears `p.brace` (unless `Game.wait()` re-applies it for the upcoming monster phase) and recomputes Field of View (`Game.computeFOV()`).
+
+---
+
+## 4. Combat System
+
+### Melee Combat (`attack` in [`game.lua`](../game.lua))
+- Triggered by moving into a tile occupied by a monster (or 2 tiles away in a cardinal/diagonal line when wielding a **Spear** against an awake monster across a walkable non-door tile).
+- **Energy Cost**: Each weapon requires `en` energy (`1` for Dagger/Sword/Spear, `2` for Axe/Mace).
+  - If `p.en >= cost`, energy is deducted.
+  - If `p.en < cost` (**Tired**): the attack still executes, but total damage is halved (`max(1, floor(dmg / 2))`) and a warning message is shown.
+- **Damage Calculation**:
+  $$\text{Base} = \text{random}(\text{dmg}_{\min}, \text{dmg}_{\max}) + \text{weapon.plus} + \lfloor (\text{lv} - 1) / 2 \rfloor$$
+  - Unarmed (if weapon broke): `random(1, 2) + floor((lv - 1) / 2)`.
+  - Tired penalty: `max(1, floor(dmg / 2))`.
+  - **Dagger Sneak Attack**: If wielding a **Dagger** and the target monster is asleep (`not target.awake`), damage is multiplied by **3x** and displays a yellow `SNEAK` popup.
+- **Weapon Special Properties**:
+  - **Cleave (Axe)**: Strikes *every* monster in the 8 tiles surrounding the player in a single swing.
+  - **Reach (Spear)**: Can initiate an attack from 2 tiles away, and when striking an adjacent monster, also damages any monster directly behind it (`m.x + dx, m.y + dy`).
+  - **Stun (Mace)**: 35% chance on hit (if target survives) to stun the monster for `2` turns (`m.stun = 2`).
+- **Durability**:
+  - Every melee swing (or bow shot, or shield block) reduces the item's `dur` by `1`.
+  - At `dur == 8`, a warning (`"<Item> is about to break"`) is logged.
+  - At `dur <= 0`, the item breaks and is removed from the bag/equipment slot.
+
+### Ranged Combat (`Game.fire` in [`game.lua`](../game.lua))
+- Requires an equipped **Bow** and at least 1 **Arrow** in the bag.
+- Automatically targets the nearest visible monster within a Euclidean radius of **9 tiles**.
+- Consumes `1` arrow and `1` bow durability, marks `p.attacked = true`, and has an **85% hit chance**:
+  - Damage: `random(3, 6) + bow.plus + floor((lv - 1) / 2)`.
+  - **Unaware Bonus**: Deals **2x damage** if the target monster is asleep (`not m.awake`).
+  - Misses still wake the target monster.
+
+### Defense, Blocking & Damage Reduction (`hurtPlayer` in [`game.lua`](../game.lua))
+- **Piercing Damage** (`pierce = true`, used by starvation, poison, lava, and traps): Bypasses shield blocking and armor completely.
+- **Shield Block**:
+  - If a **Shield** is equipped, incoming non-piercing hits have a **25% chance** to be completely blocked.
+  - **Bracing**: Using the **Wait** action (`Space` / `E` / `ACT` / D-pad center) while a shield is equipped braces the shield (`p.brace = true`), raising block chance to **80%** until the next turn and displaying a `]` glyph beside the player.
+  - Blocking consumes `1` shield durability.
+- **Armor**: Reduces unblocked physical damage by `Game.armor()`, to a minimum of `1`.
+
+---
+
+## 5. Items, Equipment, Charms & Consumables
+
+Defined in [`data.lua`](../data.lua) (`D.items` and `D.loot`):
+
+### Weapons, Bow, Shield & Armor
+Equipping or unequipping gear from the Bag takes **1 turn**. Weapons and bows found as loot have a `20%` chance (`50%` from gilded chests/good loot rolls) to spawn as `+1`, and on depths `> 4` a `15%` chance to spawn as `+2`.
+
+| ID | Name | Glyph | Slot / Kind | Damage | Energy | Durability | Special / Notes |
+| :--- | :--- | :---: | :--- | :---: | :---: | :---: | :--- |
+| `dagger` | Dagger | `!` | `weapon` | 2–4 | 1 | 70 | **3x damage** against sleeping/unaware foes; halves monster wake-up chance while held. |
+| `sword` | Sword | `/` | `weapon` | 3–6 | 1 | 60 | Balanced blade. |
+| `axe` | Axe | `P` | `weapon` | 4–7 | 2 | 50 | **Cleave**: hits all adjacent foes around the player. |
+| `spear` | Spear | `\|` | `weapon` | 3–5 | 1 | 55 | **Reach**: attacks 2 tiles in a line and pierces through to the tile behind an adjacent target. |
+| `mace` | Mace | `T` | `weapon` | 5–9 | 2 | 65 | **Stun**: 35% chance to stun target for 2 turns. |
+| `bow` | Bow | `)` | `bow` | 3–6 | 0 | 45 | Fires arrows at nearest visible foe within 9 tiles (85% accuracy, 2x on unaware). |
+| `arrows` | Arrows | `-` | `ammo` | — | — | Stack (5–10) | Ammunition consumed by Bow. |
+| `shield` | Shield | `]` | `shield` | — | — | 40 | 25% block chance (80% when braced by waiting). |
+| `cloak` | Cloak | `n` | `armor` | — | — | Permanent | Armor +1. |
+| `mail` | Mail | `H` | `armor` | — | — | Permanent | Armor +2. |
+
+### Charms (Passive While Carried in Bag)
+Charms do not need to be equipped; carrying them in the bag grants their effect automatically.
+
+| ID | Name | Glyph | Effect |
+| :--- | :--- | :---: | :--- |
+| `feather` | Feather | `~` | Floor traps do not trigger when stepped on (`"You drift over a trap"`). |
+| `scale` | Scale | `^` | Grants `+1` Armor passively. |
+| `moss` | Moss | `*` | Restores `+1` HP every 6 turns. |
+| `leaf` | Leaf | `*` | Slows hunger growth from `1.0`/turn to `0.6`/turn. |
+| `cinder` | Cinder | `*` | Increases personal light radius by `+2` tiles. |
+| `fang` | Fang | `v` | Every monster kill restores `+1` HP. |
+
+### Consumables & Special Items (`kind = "use"` / `"key"` / `"quest"`)
+All consumables stack in the bag and consume 1 turn when used.
+
+| ID | Name | Glyph | Effect |
+| :--- | :--- | :---: | :--- |
+| `food` | Food | `%` | Reduces `hunger` by `750` (down to 0). |
+| `medicine` | Medicine | `&` | Restores `+14` HP (up to `maxhp`). |
+| `dew` | Dew | `u` | Grants `+20` turns of `regen` (`+1` HP per turn). |
+| `serum` | Serum | `j` | Clears `poison` and `slow` to 0 and restores Energy (`en`) to `maxen`. |
+| `oil` | Oil | `o` | Hurls a firebomb at the nearest visible foe within 7 tiles. Deals `random(6, 10) + depth` fire damage in a 3x3 area and burns away `web` tiles. |
+| `map` | Chart | `?` | Reveals the layout of all non-wall/non-tree tiles and their adjacent walls on the current floor. |
+| `blink` | Blink Rune | `?` | Teleports the player to a random reachable open tile at least 10 Chebyshev tiles away. |
+| `whet` | Whetstone | `=` | Restores equipped melee weapon's durability to its base maximum **plus 15 bonus durability** (`dur = base_dur + 15`). |
+| `key` | Key | `f` | Unlocks a **Gilded Chest** (`gchest`). Stackable. |
+| `sunstone` | Sunstone | `GEM` (`\133`) | Dropped by the Vault Warden on Depth 8. Stepping onto it immediately wins the run. |
+
+---
+
+## 6. Monsters & AI Behaviors
+
+Defined in [`data.lua`](../data.lua) (`D.monsters`) and simulated in [`game.lua`](../game.lua):
+
+### Elite Variants (`+1` and `+2`)
+On depths 1–7, regular monster spawns roll for elite status:
+- **11% chance** for `+1`
+- **3% chance** for `+2`
+- Elite bonuses:
+  - **HP**: `floor(base_hp * (1 + 0.5 * plus))`
+  - **XP**: `floor(base_xp * (1 + 0.5 * plus))`
+  - **Damage**: `+plus` added to attack rolls (on top of depth scaling `+floor(depth / 3)`)
+  - **Loot**: Higher drop rates (`+30%` per plus) and a 40% chance to drop a **Key** when dropping an item.
+
+### Sleep, Stealth & Wake-Up Rules
+- Monsters spawn asleep (`awake = false`, displaying a floating `z` glyph).
+- While asleep, a monster has a 15% chance per turn to wander 1 tile randomly.
+- A monster wakes up (`awake = true`, displaying a `!` popup) when:
+  - It takes damage,
+  - The player moves adjacent to it (`Chebyshev distance <= 1`),
+  - An alarm trap triggers on the floor (`G.alarm = true`), or
+  - It is within the player's FOV at `Chebyshev distance <= 7` and passes a per-turn wake roll: **40% chance** normally, reduced to **20% chance** if the player has a **Dagger** equipped.
+
+### Monster Roster
+
+| ID | Name | Glyph | Depths | HP | Base Dmg | XP | AI Type | Special Traits |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
+| `rat` | Rat | `r` | 1–3 | 5 | 1–2 | 6 | `melee` | Basic aggressive rusher. |
+| `bat` | Bat | `b` | 1–4 | 4 | 1–2 | 7 | `erratic` | `fast = true` (acts **twice** per turn); 45% chance each action to move randomly instead of approaching. |
+| `hatch` | Hatchling | `a` | 1–3 | 4 | 1–3 | 7 | `melee` | Fast early-depth biter. |
+| `wriggler` | Wriggler | `w` | 1–4 | 7 | 1–3 | 9 | `melee` | `poison = true` (50% chance on unblocked hit to inflict `+6` Poison). |
+| `snake` | Adder | `S` | 2–5 | 9 | 2–3 | 12 | `melee` | `poison = true` (50% chance on unblocked hit to inflict `+6` Poison). |
+| `arach` | Arachnid | `A` | 2–6 | 11 | 2–4 | 15 | `web` | 20% chance each step to leave a `web` tile behind on floor tiles. |
+| `archer` | Archer | `R` | 2–7 | 9 | 2–4 | 16 | `ranged` | Fires arrows from up to 6 tiles away (65% fire rate, 70% hit chance) when in LOS. |
+| `skel` | Skeleton | `s` | 3–6 | 13 | 2–5 | 16 | `melee` | Undead warrior; also emerges from coffins or boss summons. |
+| `undead` | Undead | `U` | 3–7 | 22 | 3–6 | 22 | `slow` | Acts only every other turn (`tick % 2 ~= 0`), high health and damage. |
+| `ghoul` | Ghoul | `G` | 4–8 | 18 | 3–6 | 24 | `melee` | Crypt and vault bruiser. |
+| `myco` | Myconid | `M` | 5–8 | 16 | 2–4 | 22 | `melee` | `slow = true` (50% chance on unblocked hit to inflict `+4` Slow). |
+| `wraith` | Wraith | `W` | 5–8 | 14 | 3–5 | 28 | `phase` | **Phases through solid walls** (ignores BFS map pathing, moves via Euclidean distance); `drain = true` (drains `-1` Energy on hit). |
+| `imp` | Cinder Imp | `i` | 6–8 | 12 | 3–5 | 26 | `ranged` | Fires bolts from up to 6 tiles away; can walk across `lava` tiles freely. |
+| `ogre` | Ogre | `O` | 6–8 | 36 | 5–9 | 40 | `slow` | Acts every other turn; massive HP and damage. |
+| `warden` | Vault Warden | `V` | 8 (Boss) | 95 | 5–9 | 200 | `boss` | Immune to lava; ranged fire attack (35% chance within 6 tiles); summons 1–2 awake Cinder Imps or Skeletons every 7 turns; drops the **Sunstone**. |
+
+---
+
+## 7. Procedural Biomes, Depths & World Features
+
+Every floor is a `64 x 44` tile grid (`Gen.W, Gen.H = 64, 44` in [`gen.lua`](../gen.lua)). Generator output is validated via Breadth-First Search (`Gen.bfs`) to guarantee at least 350 connected walkable tiles and a valid path from the player start to the stairs (`m.exit`). Disconnected pockets are filled in by `keepLargest()`.
+
+### The 8 Depths
+
+| Depth | Biome | Algorithm | Outdoor / Sky? | Possible Floor Names |
+| :---: | :--- | :--- | :---: | :--- |
+| **1** | `forest` | Cellular automata (`tree`/`grass`, 40% fill, 3 steps) + ruined wall fragments, bushes, boulders | **Yes** (`D.outdoor.forest = true`) | *Thornwood Verge*, *Hollow Grove*, *The Wilting Mile* |
+| **2** | `ruins` | Room & corridor placement (up to 13 rooms, L-corridors, doors, pillars, rubble, pools) + 16 torches | No | *Forgotten Passage*, *Sunken Cloister*, *Broken Arcade* |
+| **3** | `ruins` | Room & corridor placement + 16 torches | No | *Hall of Dust*, *The Low Archive*, *Drowned Stair* |
+| **4** | `crypt` | Room & corridor placement + coffins, spider webs, pillars, rubble + 10 torches | No | *Weeping Ossuary*, *Spider Crypt*, *Chapel of Moths* |
+| **5** | `crypt` | Room & corridor placement + coffins, spider webs + 10 torches | No | *The Long Sleep*, *Gravewarden Row*, *Vault of Names* |
+| **6** | `cave` | Cellular automata (`wall`/`floor`, 44% fill, 4 steps) + glowing mushrooms, boulders, 5 water pools + 4 torches | No | *Fungal Hollow*, *Glowmire*, *The Dripping Dark* |
+| **7** | `cave` | Cellular automata + glowing mushrooms, boulders, water pools + 4 torches | No | *Sporefall Deep*, *Blind Lake*, *Rootless Cavern* |
+| **8** | `vault` | Elliptical boss arena (`15x10` radii) ringed by 8 pillars, 6 lava clusters, 26 torches, southern entry hall | No | *The Ember Vault* |
+
+### Interactive & Environmental Features
+Interactive tiles are triggered by bumping into them (or pressing Wait/Act while standing on Stairs):
+
+- **Stairs (`>`)**: Placed at the walkable cell farthest (by BFS distance) from the player's spawn point on Depths 1–7. Descending (`Space` / `E` / `ACT`) heals `+3` HP and enters `depth + 1`.
+- **Doors (`+` -> `'`)**: Block sight when closed; bumping opens them (`dooropen`) and costs 1 turn. Monsters also open doors when moving.
+- **Chests (`CHEST`, brown)**: 2–4 per floor (2 in Vault). Bumping opens them, dropping 1 random item and `10 + random(5, 15) * depth` coins.
+- **Gilded Chests (`CHEST`, yellow)**: 1 per floor (Depths 1–7, at least 12 tiles from start). Requires 1 **Key** (`key`) to unlock. Drops **2 high-tier items** (`good = true`: weapons, bows, shields, armor, or charms with +30% bonus enchantment chance) plus `50 + random(5, 15) * depth` coins.
+- **Shrines (`T` with floating `*`)**: 70% chance to spawn 1 per floor (Depths 1–7). Bumping opens a one-time blessing menu:
+  - **Vitality**: `+5` Max HP and full heal.
+  - **Edge**: Equipped weapon gains `+1` enhancement and full durability repair.
+  - **Breath**: `+1` Max Energy and full energy restore.
+- **Pedlar / Merchant (`@` behind `=`)**: Spawns on all even depths (`depth % 2 == 0`) and 30% of odd depths. Sells 5 items:
+  - Slot 1: Food
+  - Slot 2: Medicine
+  - Slots 3–4: Random loot
+  - Slot 5: High-tier equipment/charm (`rollLoot(true)`)
+  - **Pricing**: Consumables/Ammo/Keys cost `20 + depth * 5`; Equipment/Charms cost `60 + depth * 5 + plus * 30`.
+- **Lore Tablets (`n`)**: 1 per floor (Depths 1–7). Bumping displays a deterministic inscription from `D.lore` without costing a turn.
+- **Coffins (`=`, Crypts)**: Bumping a coffin for the first time costs 1 turn:
+  - 40% chance: crumbles to rubble and spawns an awake **Skeleton** (Depth < 4) or **Ghoul** (Depth >= 4).
+  - 60% chance: empty dust and bones, with a 50% chance to drop `8–20` coins.
+- **Traps (`^`, red when spotted)**: `3 + depth` placed per floor (Depths 1–7). Hidden until the player comes within 2 tiles (`60%` spot chance at distance 1, `15%` at distance 2). Stepping on a trap without the **Feather** charm triggers 1 of 3 effects:
+  1. **Spike Trap**: `3 + depth` piercing damage.
+  2. **Dart Trap**: `1` piercing damage + `+8` turns of Poison.
+  3. **Alarm Trap**: Sets `G.alarm = true`, waking every monster on the floor.
+- **Webs (`x`)**: Found in crypts and spun by Arachnids. Stepping onto a web destroys the web and inflicts `+3` turns of Slow. Can be burned away with **Oil**.
+- **Lava (`~`, ember/red)**: Found in The Ember Vault. Emits light (`r = 4, p = 0.8`) and deals `4` piercing damage per turn to the player. Non-flying/non-fire monsters avoid pathing through lava.
+- **Water (`~`, blue)**: Wading through water is walkable and occasionally logs `"You wade through cold water"`.
+
+---
+
+## 8. Field of View, Lighting & Day/Night Cycle
+
+### Recursive Shadowcasting & Point Lights (`Game.computeFOV` in [`game.lua`](../game.lua))
+- **FOV**: Uses 8-octant recursive shadowcasting up to a radius of **11 tiles**. Opaque tiles (`wall`, `torch`, `tree`, `door`, `bush`, `pillar`, `void`) block line of sight.
+- **Memory (`G.seen`)**: Once a tile enters `G.vis`, it is permanently recorded in `G.seen` for that floor and rendered in dimmed memory colors when out of sight.
+- **Codex Discovery**: Any monster seen in `G.vis` or item added to the bag is permanently unlocked in `save.codex`.
+- **Light Map (`G.light`)**:
+  - Player light source: radius `Game.lightRadius() + 1`, power `1.0`, falloff `power * (1 - d / r)^1.2`.
+  - Static light sources within `20x14` tiles of the player:
+    - **Torch (`torch`)**: radius `6`, power `0.95`
+    - **Lava (`lava`)**: radius `4`, power `0.80`
+    - **Shrine (`shrine`)**: radius `4`, power `0.70`
+    - **Glowcap (`mushroom`)**: radius `4`, power `0.60`
+  - Forest minimum light: Visible tiles in the `forest` biome receive at least `0.3` ambient light even at night.
+
+### Day / Night Cycle (`Game.clock`, `Game.daylight`, `Game.skyLight`)
+- **Clock**: Runs start on **Day 1 at 08:00** (`Game.START_HOUR = 8`). Every `100` turns (`Game.TURNS_PER_HALF_DAY = 100`) advances the clock by **12 hours** (so 1 turn = 7.2 in-game minutes; a full 24-hour day is 200 turns).
+- **Daylight Curve**: Smoothstep transition between night (`0.0`) and day (`1.0`):
+  - **Dawn**: 05:00 to 07:00 (`0.0 -> 1.0`)
+  - **Full Day**: 07:00 to 17:00 (`1.0`)
+  - **Dusk**: 17:00 to 19:00 (`1.0 -> 0.0`)
+  - **Full Night**: 19:00 to 05:00 (`0.0`)
+- **Indoor vs. Outdoor (`Game.skyLight`)**:
+  - Only biomes marked in `D.outdoor` (currently `forest` on Depth 1) receive actual sky light (`Game.daylight()`).
+  - All underground biomes (`ruins`, `crypt`, `cave`, `vault`) have `skyLight() == 0`, keeping them in pitch-black night lighting regardless of the surface clock shown in the top-right HUD.
+
+---
+
+## 9. Legacy Meta-Progression
+
+Purchased from the Title screen (`Legacy` menu) using **Embers** (`save.embers`). Each rank's cost scales linearly: `cost = base_cost * (current_rank + 1)`.
+
+| ID | Name | Max Ranks | Base Cost | Rank Costs | Total Cost | Effect per Rank |
+| :--- | :--- | :---: | :---: | :--- | :---: | :--- |
+| `vigor` | Vigor | 5 | 25 | 25 / 50 / 75 / 100 / 125 | 375 | `+4` Max Health |
+| `stamina` | Stamina | 2 | 60 | 60 / 120 | 180 | `+1` Max Energy |
+| `pack` | Packrat | 3 | 30 | 30 / 60 / 90 | 180 | `+2` Bag Slots |
+| `lantern` | Lantern | 2 | 40 | 40 / 80 | 120 | `+1` Light Radius |
+| `larder` | Larder | 2 | 25 | 25 / 50 | 75 | Start each run with `+1` Food and `+1` Medicine |
+| `armory` | Armory | 2 | 50 | 50 / 100 | 150 | Rank 1: Start with a **Sword** instead of a Dagger. Rank 2: Start with a **Sword +1**. |

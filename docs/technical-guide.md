@@ -1,0 +1,200 @@
+# Technical & Developer Guide
+
+This document provides technical reference material for developers working on **GLYPHDELVE**, covering the codebase architecture, rendering pipeline, sensor FFI, save system, testing modes, and local/CI build workflows.
+
+---
+
+## 1. Architecture & Module Map
+
+GLYPHDELVE is written in Lua for **LÖVE 11.5** (LuaJIT 2.1). It uses zero external Lua libraries; every subsystem is self-contained in the root directory:
+
+```mermaid
+flowchart TD
+    Main["main.lua<br/>App States, Menus, Save I/O, Input Routing"]
+    Conf["conf.lua<br/>LÖVE Window & Module Config"]
+    Game["game.lua<br/>Turn Loop, Combat, AI, FOV, Lighting, Clock"]
+    Gen["gen.lua<br/>Procedural Level Generators & BFS Pathing"]
+    Data["data.lua<br/>Palette, Custom 8x8 Glyphs, Items, Monsters, Biomes, Legacy"]
+    Render["render.lua<br/>Glyph Atlas, 3D Projection, Z-Buckets, Bloom Shader, HUD"]
+    Tilt["tilt.lua<br/>LuaJIT FFI -> SDL2 Gravity/Accelerometer Sensor"]
+    Touch["touch.lua<br/>On-Screen D-Pad, Action Buttons, Tap-to-Walk"]
+    Pad["pad.lua<br/>Gamepad Stick/D-Pad Polling & Button Mapping"]
+    Sfx["sfx.lua<br/>Procedural PCM Sound Effects & Ambient Drone"]
+    Selftest["selftest.lua<br/>Headless Logic & Win-Path Smoke Test"]
+
+    Main --> Game
+    Main --> Render
+    Main --> Sfx
+    Main --> Touch
+    Main --> Pad
+    Main --> Tilt
+    Main -.->|"GD_LOGIC=1"| Selftest
+    Game --> Data
+    Game --> Gen
+    Gen --> Data
+    Render --> Data
+    Render --> Gen
+    Render --> Game
+    Render --> Tilt
+    Touch --> Render
+    Touch --> Data
+```
+
+| File | Responsibility |
+| :--- | :--- |
+| [`conf.lua`](../conf.lua) | Configures LÖVE identity (`glyphdelve`), window defaults (`1280x720`, min `640x360`, resizable, vsync), mobile fullscreen, and disables unused `physics`/`video` modules. |
+| [`data.lua`](../data.lua) | Pure data definitions: color palette (`D.C`), custom 8x8 glyph bitmaps (`D.custom` at byte codes `128..140`), items (`D.items`), weighted loot table (`D.loot`), monsters (`D.monsters`), depth/biome table (`D.depths`), lore strings (`D.lore`), and Legacy upgrades (`D.legacy`). |
+| [`gen.lua`](../gen.lua) | Generates `64x44` maps (`Gen.make(depth)`). Implements room/corridor builders (`genRooms`), cellular automata (`genForest`, `genCave`), the elliptical boss arena (`genVault`), BFS distance fields (`Gen.bfs`), largest-component pruning (`keepLargest`), and feature placement. |
+| [`game.lua`](../game.lua) | Holds the active run state `G`. Implements recursive shadowcasting FOV, point-light accumulation, day/night clock, monster spawning and AI, melee/ranged combat, item usage, interactive tiles (shrines, pedlars, chests, traps, coffins), and the HUD `Game.nearby()` scanner. Decoupled from rendering/UI via callback tables `Game.fx` and `Game.ui`. |
+| [`render.lua`](../render.lua) | Builds a binarized `16x16` glyph texture atlas from `font.ttf` (`Press Start 2P`) + `D.custom`. Projects 3D world glyphs into 80 Z-ordered buckets, populates `SpriteBatch`es, runs a 2-pass Gaussian blur shader for glowing glyphs, draws the daytime radial dark pool, and renders the HUD. |
+| [`main.lua`](../main.lua) | Entry point (`love.load`, `love.update`, `love.draw`, input callbacks). Manages top-level state (`"title"`, `"play"`, `"over"`), overlay menus (`Bag`, `Legacy`, `Codex`, `Settings`, `Paused`, `Shrine`, `Pedlar`), save file serialization (`save.lua`), and automated test harnesses (`GD_LOGIC`, `GD_TEST`). |
+| [`touch.lua`](../touch.lua) | Builds and renders responsive on-screen touch controls (8-way D-pad with center `WAIT`, context-sensitive action buttons, bottom-center opacity pill, and tap-and-hold world walking). |
+| [`pad.lua`](../pad.lua) | Polls connected SDL gamepads for 8-way left-stick/D-pad movement and handles button presses, auto-hiding touch controls when active. |
+| [`tilt.lua`](../tilt.lua) | Uses LuaJIT `ffi` to call SDL2's sensor API (`SDL_NumSensors`, `SDL_SensorOpen`, `SDL_SensorGetData`) directly, reading Android's hardware gravity sensor (`type 9`) or accelerometer (`type 1`) and rotating axes to match `love.window.getDisplayOrientation()`. |
+| [`sfx.lua`](../sfx.lua) | Synthesizes 17 PCM sound effects and an 8-second looping ambient drone at startup into static LÖVE audio sources. |
+| [`selftest.lua`](../selftest.lua) | Headless verification suite invoked via `GD_LOGIC=1 love .`. |
+
+---
+
+## 2. 3D Glyph Rendering Pipeline (`render.lua`)
+
+### 2.1 Glyph Atlas Construction
+At startup (`R.load()`):
+1. Loads `font.ttf` at `8px` mono with nearest-neighbor filtering.
+2. Renders printable ASCII characters (`33..126`) onto a `160x160` temporary canvas (`16x16` grid of `10x10` cells, each holding an `8x8` glyph).
+3. Downloads the canvas to `ImageData` and writes custom 8x8 bitmaps (`D.custom[128..140]`) pixel-by-pixel.
+4. Binarizes all pixels (`alpha > 0.5 -> 1,1,1,1`, else `0,0,0,0`) so glyphs remain razor-sharp at any scale.
+5. Creates `Quad`s for byte codes `32..143` and initializes three streaming `SpriteBatch`es:
+   - `batch` (capacity 14,000) for world glyphs & knockout outlines
+   - `glowBatch` (capacity 2,000) for bloom sources
+   - `hudBatch` (capacity 3,000) for UI & menu text
+
+### 2.2 Perspective Projection & Z-Bucketing
+Every world glyph is submitted through:
+```lua
+put(ch, wx, wy, z, col, b, scale, alpha, glow)
+```
+- **Camera Height**: `CAMH = 9` tiles above the ground plane (`z = 0`).
+- **Tile Pitch**: `TS = 20` canvas pixels per tile at `z = 0`.
+- **Perspective Factor**:
+  $$d = \text{CAMH} - z, \qquad k = \frac{\text{CAMH}}{d}$$
+- **Screen Coordinates**:
+  $$s_x = \frac{W}{2} + \left((w_x - \text{cam}_x) \cdot k - \text{lean}_x \cdot (k - 1)\right) \cdot \text{TS}$$
+  $$s_y = \frac{H}{2} + \left((w_y - \text{cam}_y) \cdot k - \text{lean}_y \cdot (k - 1)\right) \cdot \text{TS}$$
+- **Depth Sorting**: Glyphs are bucketed into `NB = 80` height slices (`bi = floor((z + 4) * 6) + 1`, covering `z` from `-4.0` to `+9.3`) with `STRIDE = 9` values per entry, then flushed back-to-front into `batch` and `glowBatch`.
+
+### 2.3 Knockout Outlines & Dual-Pass Bloom
+When a glyph has `glow > 0`:
+1. Eight black copies of the glyph (`RING`) are added to `batch` behind the main glyph at offset `o = max(1, s * 0.6)` pixels.
+2. The glyph is added to `glowBatch` at half resolution (`GS = 0.5`).
+3. `drawGlow()` renders `glowBatch` into `glowA` (`W/2 x H/2`) and runs two separable horizontal/vertical passes of the 5-tap Gaussian blur shader (`BLUR_SRC`) across step radii `1.0` and `2.5`, then additively blends the result back onto the main canvas.
+
+---
+
+## 3. Save System & Configuration (`save.lua`)
+
+LÖVE writes save data to its platform-specific user data directory (`love.filesystem.getSaveDirectory()`):
+- **Linux**: `~/.local/share/love/glyphdelve/save.lua`
+- **Windows**: `%APPDATA%\LOVE\glyphdelve\save.lua`
+- **Android**: `/data/data/com.jrufer.glyphdelve/files/save/glyphdelve/save.lua`
+
+The file is a valid Lua chunk returning a table serialized by `ser()` in [`main.lua`](../main.lua):
+```lua
+return {
+  ["embers"] = 42,
+  ["legacy"] = { ["vigor"] = 2, ["armory"] = 1 },
+  ["scores"] = { [1] = 1450, [2] = 620 },
+  ["codex"] = { ["rat"] = true, ["dagger"] = true },
+  ["fullscreen"] = false,
+  ["sound"] = true,
+  ["touchOpacity"] = 0.3,
+  ["tiltStrength"] = 2.0,
+  ["enemyContrast"] = 0.5,
+  ["enemySaturation"] = 0.5,
+}
+```
+
+---
+
+## 4. Running & Testing Locally (Linux)
+
+### 4.1 Running the Game on Linux
+You can launch the game in three ways:
+1. **Using the packaged Linux bundle** (no system-wide LÖVE installation required; uses the extracted LÖVE 11.5 AppImage runtime):
+   ```bash
+   ./build.sh
+   tar -xzf dist/glyphdelve-linux.tar.gz -C /tmp
+   /tmp/glyphdelve-linux/glyphdelve
+   ```
+2. **Directly from the cached LÖVE AppImage**:
+   ```bash
+   .cache/love-11.5-x86_64.AppImage .
+   ```
+3. **With a system-wide LÖVE 11.x installation** (`sudo pacman -S love` or `sudo apt install love`):
+   ```bash
+   love .
+   ```
+
+### 4.2 Environment Variable Test Hooks
+The codebase includes several built-in environment variable hooks in [`main.lua`](../main.lua) and [`tilt.lua`](../tilt.lua) for automated testing and debugging:
+
+| Variable | Effect | Example |
+| :--- | :--- | :--- |
+| `GD_LOGIC=1` | Runs [`selftest.lua`](../selftest.lua) headlessly and exits with `0` (pass) or `1` (fail). Verifies map connectivity across 48 generated floors, tests every item, exercises all interactive tiles (shrines, pedlars, chests, coffins, doors), simulates 1,500 turns per depth, and verifies defeating the Vault Warden and picking up the Sunstone wins the game. | `GD_LOGIC=1 love .` |
+| `GD_TEST=<seed>` | Seeds the RNG and starts an automated bot (`testDrive` in `main.lua`) that fights adjacent monsters, pathfinds toward the stairs via BFS, opens/closes the inventory, logs state, captures 9 screenshots (`shot1.png..shot9.png`) to the LÖVE save directory, and exits. | `GD_TEST=42 love .` |
+| `GD_DEPTH=<1..8>` | Used with `GD_TEST`: immediately jumps to the specified depth (`1`–`8`) on startup. | `GD_TEST=1 GD_DEPTH=8 love .` |
+| `GD_HOUR=<0..24>` | Used with `GD_TEST`: overrides `Game.START_HOUR` to test daytime (`8`), dusk (`18`), or night (`0`) lighting in outdoor biomes. | `GD_TEST=1 GD_HOUR=22 love .` |
+| `GD_TITLE=1` | Used with `GD_TEST`: stays on the Title screen instead of auto-starting a run. | `GD_TEST=1 GD_TITLE=1 love .` |
+| `GD_TILT="<x>,<y>"` | Forces a fixed sensor tilt offset (`ox, oy`) on desktop to test or screenshot 3D tilt parallax without a physical accelerometer. | `GD_TILT="0.5,-0.3" love .` |
+
+---
+
+## 5. Building Packages & Android APK
+
+### 5.1 Prerequisites
+- **General**: `bash`, `git`, `curl`, `zip`, `unzip`, `squashfs-tools` (`unsquashfs`).
+- **Android APK**:
+  - **JDK 17** (detected automatically from `$JAVA_HOME`, `/usr/lib/jvm/java-17-openjdk`, or `~/.local/jdk17`).
+  - **Android SDK** (detected automatically from `$ANDROID_SDK_ROOT`, `$ANDROID_HOME`, or `~/Android/Sdk`) with:
+    - `platforms;android-34`
+    - `build-tools;34.0.0` (or newer)
+    - `ndk;25.2.9519653` (required by `love-android 11.5` native C++ build)
+
+### 5.2 Build Scripts
+- **Full Cross-Platform Build ([`./build.sh`](../build.sh))**:
+  ```bash
+  ./build.sh
+  ```
+  Produces in `dist/`:
+  - `dist/glyphdelve.love` — Cross-platform LÖVE archive packing `./*.lua`, `font.ttf`, and `FONT-LICENSE.txt`.
+  - `dist/glyphdelve-windows.zip` — Standalone Windows x64 executable (`love.exe` fused with `glyphdelve.love` + DLLs).
+  - `dist/glyphdelve-linux.tar.gz` — Standalone Linux x86_64 bundle (extracted LÖVE 11.5 AppImage + launcher script).
+  - `dist/glyphdelve-android.apk` — Signed Android release APK (`com.jrufer.glyphdelve`).
+- **Fast Android-Only Rebuild ([`./android/build-apk.sh`](../android/build-apk.sh))**:
+  ```bash
+  ./android/build-apk.sh
+  ```
+  Repacks `dist/glyphdelve.love` if missing, unpacks loose assets into `.cache/love-android-11.5/app/src/embed/assets/` (required because `love-android 11.5`'s `embed` flavor loads loose assets rather than `game.love`), patches `gradle.properties` and `AndroidManifest.xml` for foldables, compiles `assembleEmbedNoRecordRelease`, signs with `apksigner`, and verifies that `assets/main.lua` is present in the APK.
+
+### 5.3 Serving the APK to a Phone for Testing ([`./serve-apk.sh`](../serve-apk.sh))
+```bash
+./serve-apk.sh          # Serve existing dist/glyphdelve-android.apk
+./serve-apk.sh --build  # Rebuild APK first, then serve
+```
+`serve-apk.sh` starts a local HTTP server on a free port and exposes it simultaneously via:
+1. **Tailscale Serve (`https://<machine>.<tailnet>.ts.net/glyphdelve-android.apk`)** & Tailnet IP (`http://100.x.y.z:<port>/glyphdelve-android.apk`) for instant peer-to-peer WireGuard transfers that bypass local LAN firewalls.
+2. **Cloudflare Quick Tunnel (`https://*.trycloudflare.com/glyphdelve-android.apk`)** over QUIC for high-speed public HTTPS downloads without needing Tailscale or local Wi-Fi.
+3. Renders a scannable **QR code** directly in the terminal via `qrencode`.
+
+---
+
+## 6. Signing & CI/CD Pipeline ([`.github/workflows/build.yml`](../.github/workflows/build.yml))
+
+- **Triggers**: Runs on every push to `main`, any `v*` tag, pull requests, and manual `workflow_dispatch`.
+- **Self-Test Gate**: Installs `love` and `xvfb` on Ubuntu 24.04 and runs `GD_LOGIC=1 xvfb-run -a love .` before building packages.
+- **Consistent APK Signing**:
+  - Locally, [`android/build-apk.sh`](../android/build-apk.sh) uses `.cache/glyphdelve-local.keystore` (creating it automatically if absent).
+  - In GitHub Actions, the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` hold that same signing key (`CN=GLYPHDELVE`, SHA-256 `50abc942493bc257f574db6217a5f83a7d459beafae6e5b3e4d0d85dad18f6f9`).
+  - Because local builds and CI builds share the same signing certificate, players and developers can install local test APKs and GitHub Release APKs interchangeably as in-place upgrades without uninstalling or losing their `save.lua` progress.
+- **Automated Releases ([`./release.sh`](../release.sh))**:
+  - Every push to `main` publishes a GitHub Release tagged `v0.1-build.<N>` (marked as `latest`) with `glyphdelve-android.apk`, `glyphdelve-windows.zip`, `glyphdelve-linux.tar.gz`, and `glyphdelve.love` attached.
