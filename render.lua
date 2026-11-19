@@ -836,12 +836,81 @@ local function hudBox()
   return L, Rt, Lb, Rb, M + f.t
 end
 
+-- MINIMAP --------------------------------------------------------------
+-- A tiny map in the top-left that fills in as the player explores (G.seen).
+-- Only pathways are drawn; the sole markers are unopened chests, unopened
+-- doors, the way down and the player. Rebuilt only when something changes.
+local MS = 2                -- canvas px per map tile
+local mmData, mmImg, mmKey
+local MM_FLOOR = { 0.44, 0.40, 0.35 }
+local MM_MARK = {
+  chest = C.orange, gchest = C.yellow, door = C.cyan, stairs = C.white,
+}
+local function mmRebuild(G)
+  local m = G.map
+  if not mmData or mmData:getWidth() ~= m.w or mmData:getHeight() ~= m.h then
+    if mmImg then mmImg:release() end
+    mmData = love.image.newImageData(m.w, m.h)
+    mmImg = love.graphics.newImage(mmData)
+    mmImg:setFilter("nearest", "nearest")
+  end
+  local f = MM_FLOOR
+  for y = 1, m.h do for x = 1, m.w do
+    local i = (y - 1) * m.w + x
+    local t = m.t[i]
+    if G.seen[i] and (Gen.walk[t] or not Gen.opaque[t]) and t ~= "void" then
+      mmData:setPixel(x - 1, y - 1, f[1], f[2], f[3], 1)
+    else
+      mmData:setPixel(x - 1, y - 1, 0, 0, 0, 0)
+    end
+  end end
+  mmImg:replacePixels(mmData)
+end
+
+-- Draws the minimap with its top-left at (x, y); returns its width and height.
+function R.drawMinimap(G, x, y)
+  local m = G.map
+  local key = G.depth .. ":" .. G.turn .. ":" .. G.p.x .. ":" .. G.p.y .. ":" .. tostring(m)
+  if key ~= mmKey then mmKey = key; mmRebuild(G) end
+  local w, h = m.w * MS, m.h * MS
+  local lg = love.graphics
+  lg.setColor(0, 0, 0, 0.85)
+  lg.rectangle("fill", x - 3, y - 3, w + 6, h + 6)
+  lg.setColor(C.dgrey[1], C.dgrey[2], C.dgrey[3], 0.6)
+  lg.rectangle("line", x - 2.5, y - 2.5, w + 5, h + 5)
+  lg.setColor(1, 1, 1, 1)
+  lg.draw(mmImg, x, y, 0, MS, MS)
+  -- markers: a 3x3 dot centred on the tile so they read at this size
+  local pulse = 0.75 + 0.25 * math.sin(love.timer.getTime() * 4)
+  for i, seen in pairs(G.seen) do
+    local col = seen and MM_MARK[m.t[i]]
+    if col then
+      local tx, ty = (i - 1) % m.w, math.floor((i - 1) / m.w)
+      local a = m.t[i] == "stairs" and pulse or 1
+      lg.setColor(col[1], col[2], col[3], a)
+      lg.rectangle("fill", x + tx * MS - 0.5, y + ty * MS - 0.5, MS + 1, MS + 1)
+    end
+  end
+  local p = G.p
+  local blink = (love.timer.getTime() * 2) % 1 < 0.7 and 1 or 0.35
+  lg.setColor(C.red[1], C.red[2], C.red[3], blink)
+  lg.rectangle("fill", x + (p.x - 1) * MS - 1, y + (p.y - 1) * MS - 1, MS + 2, MS + 2)
+  lg.setColor(1, 1, 1, 1)
+  return w, h
+end
+
 function R.drawHud(G)
   local p = G.p
   local LH = 12
   local L, Rt, Lb, Rb, Tp = hudBox()
-  -- message
-  if G.msgT > 0 then R.text(G.message, M + R.safe.l, Tp, C.white, 1, math.min(1, G.msgT)) end
+  -- minimap (top-left); the message line sits beside it, or below it if too long
+  local ML = M + R.safe.l
+  local mw, mh = R.drawMinimap(G, ML, Tp)
+  if G.msgT > 0 then
+    local mx, my = ML + mw + 12, Tp
+    if mx + #G.message * 8 > R.W - M - R.safe.r - 130 then mx, my = ML, Tp + mh + 10 end
+    R.text(G.message, mx, my, C.white, 1, math.min(1, G.msgT))
+  end
   -- coins / depth
   local gs = tostring(p.gold)
   local TR = R.W - M - R.safe.r
