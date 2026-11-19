@@ -21,6 +21,21 @@ local parts, motes = {}, {}
 local quads = {}
 local atlas, batch, hudBatch, canvas
 local buckets, NB = {}, 80
+local STRIDE = 9            -- glyph, x, y, scale, r, g, b, alpha, glow
+-- Glow: "pop" glyphs (creatures, items, the player, flames) are also drawn into a
+-- half-resolution canvas, blurred, and added back on top so they stand off the black.
+local GS = 0.5
+local glowA, glowB, glowBatch, blur
+local GLOW_GAIN = 1.5
+local BLUR_SRC = [[
+extern vec2 dir;
+vec4 effect(vec4 c, Image t, vec2 uv, vec2 sc) {
+  vec4 s = Texel(t, uv) * 0.227027;
+  s += (Texel(t, uv + dir * 1.384615) + Texel(t, uv - dir * 1.384615)) * 0.316216;
+  s += (Texel(t, uv + dir * 3.230769) + Texel(t, uv - dir * 3.230769)) * 0.070270;
+  return s * c;
+}
+]]
 
 function R.load()
   love.graphics.setDefaultFilter("nearest", "nearest")
@@ -52,7 +67,9 @@ function R.load()
   for code = 32, 143 do
     quads[code] = love.graphics.newQuad((code % cols) * PITCH + 1, math.floor(code / cols) * PITCH + 1, CELL, CELL, aw, ah)
   end
-  batch = love.graphics.newSpriteBatch(atlas, 8000, "stream")
+  batch = love.graphics.newSpriteBatch(atlas, 14000, "stream")
+  glowBatch = love.graphics.newSpriteBatch(atlas, 2000, "stream")
+  blur = love.graphics.newShader(BLUR_SRC)
   hudBatch = love.graphics.newSpriteBatch(atlas, 3000, "stream")
   for i = 1, NB do buckets[i] = { n = 0 } end
   for i = 1, 70 do
@@ -62,7 +79,7 @@ function R.load()
 end
 
 -- WORLD GLYPH QUEUE ----------------------------------------------------
-local function put(ch, wx, wy, z, col, b, scale, alpha)
+local function put(ch, wx, wy, z, col, b, scale, alpha, glow)
   local d = CAMH - z
   if d < 1.2 then return end
   local k = CAMH / d
@@ -82,7 +99,8 @@ local function put(ch, wx, wy, z, col, b, scale, alpha)
   bk[n + 6] = BG[2] + (col[2] - BG[2]) * b
   bk[n + 7] = BG[3] + (col[3] - BG[3]) * b
   bk[n + 8] = a
-  bk.n = n + 8
+  bk[n + 9] = glow or 0
+  bk.n = n + STRIDE
 end
 
 local function hash(x, y) return bxor(x * 73856093, y * 19349663) % 1000 end
@@ -113,14 +131,14 @@ local function drawTile(G, t, x, y, b, mem, pdist)
   if t == "floor" or t == "grass" then drawFloor(biome, x, y, h, b)
   elseif t == "wall" or t == "torch" then
     local wc = wallCol[biome]
-    put(GL.BRICK, x, y, 0.3, wc, b * 0.40)
-    put(GL.BRICK, x, y, 0.85, wc, b * 0.55)
-    put(GL.BRICK, x, y, 1.4, wc, b * 0.72)
+    put(GL.BRICK, x, y, 0.3, wc, b * 0.45)
+    put(GL.BRICK, x, y, 0.85, wc, b * 0.62)
+    put(GL.BRICK, x, y, 1.4, wc, b * 0.80)
     put((h % 5 == 0) and "#" or GL.BRICK, x, y, 1.95, wc, b)
     if t == "torch" then
       local fl = 0.8 + 0.2 * math.sin(tm * 11 + h)
       put("i", x, y, 2.3, C.brown, mem and b or 1)
-      if not mem then put(GL.FLAME, x, y - 0.05, 2.75 + 0.05 * math.sin(tm * 7 + h), C.ember, fl, 0.8) end
+      if not mem then put(GL.FLAME, x, y - 0.05, 2.75 + 0.05 * math.sin(tm * 7 + h), C.ember, fl, 0.8, 1, 0.7) end
     end
   elseif t == "tree" then
     local sway = math.sin(tm * 0.8 + h) * 0.06
@@ -155,7 +173,7 @@ local function drawTile(G, t, x, y, b, mem, pdist)
     put("'", x - 0.3, y, 1.2, C.brown, b)
   elseif t == "stairs" then
     local pulse = mem and 1 or (0.8 + 0.2 * math.sin(tm * 3))
-    put(">", x, y, 0.05, C.yellow, math.max(b, 0.5) * pulse)
+    put(">", x, y, 0.05, C.yellow, math.max(b, 0.5) * pulse, 1, 1, mem and 0 or 0.5)
     put(">", x + 0.1, y, -0.6, C.gold, b * 0.6)
     put(">", x + 0.2, y, -1.3, C.brown, b * 0.4)
   elseif t == "water" then
@@ -182,7 +200,7 @@ local function drawTile(G, t, x, y, b, mem, pdist)
     drawFloor(biome, x, y, h, b)
     put("T", x, y, 0.3, C.teal, b * 0.7)
     put("T", x, y, 0.9, C.cyan, b)
-    if not mem then put("*", x, y, 1.7 + 0.15 * math.sin(tm * 2), C.cyan, 1, 0.7) end
+    if not mem then put("*", x, y, 1.7 + 0.15 * math.sin(tm * 2), C.cyan, 1, 0.7, 1, 0.6) end
   elseif t == "merchant" then
     drawFloor(biome, x, y, h, b)
     put("@", x, y, 0.5, C.cyan, math.max(b, mem and 0 or 0.6))
@@ -264,6 +282,54 @@ local function lungeOff(e)
   return e.lunge.dx * s, e.lunge.dy * s
 end
 
+local RING = { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } }
+
+-- Monster colours pushed to full brightness and a little more saturation, so a
+-- bone-white skeleton or brown rat never sinks into the stone around it.
+local vividCache = {}
+local function vivid(c)
+  local v = vividCache[c]
+  if v then return v end
+  local m = math.max(c[1], c[2], c[3], 0.001)
+  local r, g, b = c[1] / m, c[2] / m, c[3] / m
+  local grey = (r + g + b) / 3
+  local function sat(x) return math.max(0, math.min(1, grey + (x - grey) * 1.3)) end
+  v = { sat(r), sat(g), sat(b) }
+  vividCache[c] = v
+  return v
+end
+
+local function drawGlow()
+  local prevCanvas = love.graphics.getCanvas()
+  love.graphics.push("all")
+  love.graphics.origin()
+  love.graphics.setCanvas(glowA)
+  love.graphics.clear(0, 0, 0, 0)
+  love.graphics.setBlendMode("add")
+  love.graphics.draw(glowBatch)
+  love.graphics.setBlendMode("replace", "premultiplied")
+  love.graphics.setShader(blur)
+  local gw, gh = glowA:getDimensions()
+  for _, step in ipairs { 1, 2.5 } do
+    blur:send("dir", { step / gw, 0 })
+    love.graphics.setCanvas(glowB); love.graphics.clear(0, 0, 0, 0); love.graphics.draw(glowA)
+    blur:send("dir", { 0, step / gh })
+    love.graphics.setCanvas(glowA); love.graphics.clear(0, 0, 0, 0); love.graphics.draw(glowB)
+  end
+  love.graphics.setShader()
+  love.graphics.setCanvas(prevCanvas)
+  love.graphics.setBlendMode("add", "premultiplied")
+  -- drawn twice rather than with a colour above 1, which some GPUs clamp
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(glowA, 0, 0, 0, 1 / GS, 1 / GS)
+  local extra = GLOW_GAIN - 1
+  if extra > 0 then
+    love.graphics.setColor(extra, extra, extra, 1)
+    love.graphics.draw(glowA, 0, 0, 0, 1 / GS, 1 / GS)
+  end
+  love.graphics.pop()
+end
+
 function R.drawWorld(G, dim)
   for i = 1, NB do buckets[i].n = 0 end
   local map, p = G.map, G.p
@@ -282,13 +348,13 @@ function R.drawWorld(G, dim)
         local t = map.t[i]
         local vis = G.vis[i]
         local b, mem
-        if vis then b = (0.16 + 0.84 * (G.light[i] or 0)) * flick else b, mem = 0.17, true end
+        if vis then b = (0.16 + 0.84 * (G.light[i] or 0)) * flick else b, mem = 0.24, true end
         local pd = math.sqrt((x - p.rx) ^ 2 + (y - p.ry) ^ 2)
         drawTile(G, t, x, y, b * dim, mem, pd)
         local it = G.items[i]
         if it and (vis or t ~= "void") then
           local g, col = Game.itemGlyph(it)
-          put(g, x, y, 0.35 + (vis and 0.08 * math.sin(R.time * 3 + x + y) or 0), col, (vis and math.max(b, 0.55) or 0.25) * dim, 0.8)
+          put(g, x, y, 0.35 + (vis and 0.08 * math.sin(R.time * 3 + x + y) or 0), col, (vis and math.max(b, 0.75) or 0.3) * dim, 0.9, 1, vis and 0.55 or 0)
         end
       end
     end
@@ -296,24 +362,24 @@ function R.drawWorld(G, dim)
   for _, m in ipairs(G.mons) do
     local i = (m.y - 1) * map.w + m.x
     if G.vis[i] then
-      local b = math.max(0.5, 0.2 + 0.8 * (G.light[i] or 0))
+      local b = math.max(0.8, 0.2 + 0.8 * (G.light[i] or 0))
       local ox, oy = lungeOff(m)
-      local col = m.flash > 0 and C.white or m.def.col
+      local col = m.flash > 0 and C.white or vivid(m.def.col)
       local bob = m.awake and math.abs(math.sin(R.time * 4 + m.x)) * 0.12 or 0
-      put(m.def.g, m.rx + ox, m.ry + oy, 0.5 + bob, col, (m.awake and b or b * 0.6) * dim, m.def.ai == "boss" and 1.5 or 1)
+      put(m.def.g, m.rx + ox, m.ry + oy, 0.5 + bob, col, (m.awake and b or b * 0.7) * dim, m.def.ai == "boss" and 1.6 or 1.15, 1, m.awake and 1 or 0.6)
       if m.plus > 0 then put("+", m.rx + 0.4, m.ry - 0.4, 1.0, C.yellow, b * dim, 0.5) end
       if not m.awake and math.floor(R.time * 1.2 + m.x) % 2 == 0 then put("z", m.rx + 0.4, m.ry - 0.4, 1.2, C.grey, 0.8 * dim, 0.5) end
       if m.stun > 0 then put("*", m.rx, m.ry - 0.5, 1.3, C.cyan, dim, 0.5) end
       if m.hp < m.maxhp then -- pips of remaining health hovering above
         local n = math.max(1, math.ceil(4 * m.hp / m.maxhp))
-        for k = 1, n do put(".", m.rx + (k - (n + 1) / 2) * 0.22, m.ry - 0.75, 1.0, C.red, dim, 0.5) end
+        for k = 1, n do put(".", m.rx + (k - (n + 1) / 2) * 0.22, m.ry - 0.75, 1.0, C.red, dim, 0.5, 1, 0.5) end
       end
     end
   end
   if not G.dead then
     local ox, oy = lungeOff(p)
     local hop = math.sin(math.pi * p.hop) * 0.5
-    put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim)
+    put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
     if p.brace and p.shield then put("]", p.rx + 0.45, p.ry, 0.7, C.brown, dim, 0.7) end
   end
   for _, q in ipairs(parts) do
@@ -329,16 +395,28 @@ function R.drawWorld(G, dim)
   end
   R.cam.x, R.cam.y = camx0, camy0
   batch:clear()
+  glowBatch:clear()
+  local anyGlow = false
   for bi = 1, NB do
     local bk = buckets[bi]
-    for n = 1, bk.n, 8 do
-      local s = bk[n + 3]
-      batch:setColor(bk[n + 4], bk[n + 5], bk[n + 6], bk[n + 7])
-      batch:add(quads[bk[n]:byte()], bk[n + 1], bk[n + 2], 0, s, s, 4, 4)
+    for n = 1, bk.n, STRIDE do
+      local s, q, x, y, a, gl = bk[n + 3], quads[bk[n]:byte()], bk[n + 1], bk[n + 2], bk[n + 7], bk[n + 8]
+      if gl > 0 then
+        -- black knockout ring so the glyph separates from whatever sits behind it
+        local o = math.max(1, s * 0.6)
+        batch:setColor(BG[1], BG[2], BG[3], a * 0.95)
+        for _, d in ipairs(RING) do batch:add(q, x + d[1] * o, y + d[2] * o, 0, s, s, 4, 4) end
+        glowBatch:setColor(bk[n + 4] * gl, bk[n + 5] * gl, bk[n + 6] * gl, a)
+        glowBatch:add(q, x * GS, y * GS, 0, s * GS * 1.15, s * GS * 1.15, 4, 4)
+        anyGlow = true
+      end
+      batch:setColor(bk[n + 4], bk[n + 5], bk[n + 6], a)
+      batch:add(q, x, y, 0, s, s, 4, 4)
     end
   end
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(batch)
+  if anyGlow then drawGlow() end
 end
 
 -- HUD TEXT -------------------------------------------------------------
@@ -389,6 +467,10 @@ function R.fit()
     R.W, R.H = W, H
     if canvas then canvas:release() end
     canvas = love.graphics.newCanvas(W, H)
+    if glowA then glowA:release(); glowB:release() end
+    glowA = love.graphics.newCanvas(math.ceil(W * GS), math.ceil(H * GS))
+    glowB = love.graphics.newCanvas(math.ceil(W * GS), math.ceil(H * GS))
+    glowA:setFilter("linear", "linear"); glowB:setFilter("linear", "linear")
   end
   local v = R.view
   v.s = s / dpi

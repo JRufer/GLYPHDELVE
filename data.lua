@@ -1,7 +1,7 @@
 -- Static game data: colours, custom glyphs, items, monsters, biomes, lore.
 local D = {}
 
-D.BG = {0.165, 0.165, 0.17}
+D.BG = {0, 0, 0}  -- jet black
 
 D.C = {
   stone = {0.56, 0.56, 0.57}, dstone = {0.40, 0.40, 0.42}, white = {0.92, 0.92, 0.90},
