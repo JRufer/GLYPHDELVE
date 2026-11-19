@@ -1,0 +1,100 @@
+# Design Decisions
+
+This document captures the deliberate design decisions governing how **GLYPHDELVE** behaves as an application and how it plays as a game.
+
+---
+
+## 1. Visual Identity & 3D Glyph Perspective
+
+### 1.1 Everything is a 3D Glyph Stack (Zero Sprite Textures)
+- **Decision**: There are no 2D tile bitmaps or sprite sheets in the game. Every wall, tree, floor slab, torch, creature, and particle is built by stacking monochrome 8x8 characters (standard ASCII `33..126` from `Press Start 2P` plus 13 custom 8x8 bitmaps at byte codes `128..140`) at varying heights `z` in 3D space.
+- **Why**:
+  - Preserves the readability and imagination of classic ASCII roguelikes while giving the world physical volume, height, and depth.
+  - Tall structures (tree canopies up to `z = 3.9`, pillars up to `z = 2.6`, walls up to `z = 1.95`, sunken stairs down to `z = -1.3`) naturally lean outward from the camera center and shift against the ground as the player moves or tilts the device.
+- **Tree Canopy Occlusion Fade**: Because 3D tree crowns at `z = 2.2..3.9` project outward over neighboring tiles, trees within `3.2` tiles of the player automatically fade down to `25%` opacity (`render.lua`) so they never obscure the player or adjacent enemies.
+
+### 1.2 Underground Wall Mass vs. Floor Separation
+- **Decision**: Underground walls (`ruins`, `crypt`, `cave`, `vault`) are rendered with an interior stack of solid `GL.BLOCK` glyphs (`\140`), a biome-specific surface texture (`BRICK`, `SLAB`, `RUBBLE`, `#`), and a brightened top cap (`capCol`), while underground floor brightness is scaled by `FLOOR_UNDER = 0.72`.
+- **Why**: In a pure glyph renderer, hollow character walls can visually merge with busy floor glyphs. Giving walls a dim solid core, a bright top rim, and slightly recessed floors ensures dungeon geometry reads at a glance.
+
+### 1.3 Daytime Radial Contrast Pool & Distance Haze
+- **Decision**: At night and underground, the background is jet black (`{0, 0, 0}`) for maximum contrast. During daytime in outdoor biomes (`forest`), the ambient background lifts to warm charcoal (`DAY_BG = {0.165, 0.165, 0.17}`), distant visible tiles (>6 tiles away) desaturate into atmospheric haze, and a soft radial dark pool (`NEAR_R = 9` tiles) is drawn beneath the player where background colors drop back toward pure black and foreground colors become brighter and more saturated.
+- **Why**:
+  - Daylight should feel distinct from underground darkness without sacrificing the crispness of the immediate action area around the `@`.
+  - Concentrating deep blacks and high saturation within 9 tiles of the player draws the eye naturally to tactical range while letting the outer forest fade into sunlit mist.
+
+### 1.4 Enemy Visual Separation (Knockout Ring, Bloom & Tunable Sliders)
+- **Decision**: "Pop" entities (monsters, items, player `@`, torch flames, shrine sparks) are rendered with:
+  1. An 8-direction black knockout outline (`RING` in `render.lua`) that physically separates the glyph from busy floor/wall tiles behind it.
+  2. Normalized vivid color boosting (`vivid(c)`) so darker hues (like brown rats or bone skeletons) never blend into stone or dirt.
+  3. A half-resolution dual-pass Gaussian bloom shader (`BLUR_SRC`) additively blended over the scene.
+  4. User-adjustable **Enemy contrast** and **Enemy colour** sliders in Settings (defaulting to `50%`), allowing players to dial between subtle integration and high-visibility tactical highlighting (which simultaneously boosts enemy glow/saturation and mutes background brightness/saturation).
+
+---
+
+## 2. Camera, Motion & Device Tilt Parallax
+
+### 2.1 Ground-Anchored Tilt Parallax
+- **Decision**: On Android devices, tilting the phone shifts the camera eye horizontally (`R.lean.x`, `R.lean.y`) up to `LEAN * cfg.tilt` tiles, causing elevated glyphs (`z > 0`) and sunken glyphs (`z < 0`) to lean in 3D perspective while ground level (`z = 0`) remains completely stationary:
+  $$s_x = \frac{W}{2} + \left((w_x - \text{cam}_x) \cdot k - \text{lean}_x \cdot (k - 1)\right) \cdot \text{TS}, \quad k = \frac{\text{CAMH}}{\text{CAMH} - z}$$
+- **Why**:
+  - At ground level ($z = 0 \implies k = 1$), $(k - 1) = 0$, so ground tiles never shift under the user's fingers. Tap-to-walk and visual tile alignment remain 100% stable regardless of how much the phone tilts.
+  - Uses the device's **Gravity / Accelerometer sensor** (rather than the magnetometer/compass) so parallax responds directly to tipping the screen in your hands and is immune to indoor magnetic interference.
+
+### 2.2 Auto-Centering Resting Pose
+- **Decision**: `tilt.lua` tracks both a fast-following gravity vector (`FOLLOW = 8/s`) and a slowly adapting resting baseline (`REST = 0.4/s`, ~2.5s re-centering time), outputting only the difference (`ox = gx - bx, oy = gy - by`).
+- **Why**: Players hold phones at wildly different angles (sitting upright, leaning back, lying down). By measuring tilt relative to a drifting 2.5-second resting average, *any* comfortable holding posture automatically becomes neutral, and only deliberate changes in angle produce parallax lean.
+- **Idle Breathing Sway**: Even when stationary or on desktop (where no sensor exists), the camera gently orbits (`sin(time * 0.35) * 0.18`, `cos(time * 0.27) * 0.14` tiles) so the 3D glyph stacks always feel alive rather than flat.
+
+---
+
+## 3. Gameplay Design Philosophy
+
+### 3.1 Energy as Tactical Pacing (Anti-Button-Mashing)
+- **Decision**: Melee attacks cost **Energy** (`1` for light/medium weapons, `2` for heavy Axes/Maces) out of a small pool (`3` base). Attacking while at `0` Energy does not lock the player out of acting, but halves their damage (`Tired`). Stepping back or waiting recovers energy (`+1` immediately on Wait, or `+1` every 2 non-attack turns).
+- **Why**:
+  - Prevents mindless bump-spamming in corridors.
+  - Makes **Waiting / Positioning** an active tactical choice ("REST IS A WEAPON", as a lore tablet hints), especially when paired with a **Shield**, where waiting braces the shield for an **80% block chance** while simultaneously recovering energy.
+
+### 3.2 Weapon Identity & Durability Economy
+- **Decision**: Weapons degrade by 1 durability per strike and break permanently at 0. Each weapon class has a distinct tactical role rather than just linear stat scaling:
+  - **Dagger**: Stealth tool — halves monster wake-up chance while held and deals **3x damage** to sleeping foes.
+  - **Sword**: Dependable all-rounder.
+  - **Spear**: Positional spacing — hits awake foes 2 tiles away before they can close to melee, and pierces through adjacent foes to hit a second enemy behind them.
+  - **Axe**: Crowd control — cleaves all 8 surrounding tiles at once, at the cost of 2 Energy per swing.
+  - **Mace**: Single-target lockdown — heavy 5–9 base damage with a 35% chance to stun for 2 turns, costing 2 Energy.
+- **Why**: Combining durability wear with distinct weapon mechanics encourages players to adapt to what they find, conserve high-tier weapons, use **Whetstones** (which over-repair to `base + 15`) or **Shrine Edge** blessings strategically, and keep a backup blade or bow ready.
+
+### 3.3 Passive Charms & Compact Inventory
+- **Decision**: Bag capacity starts at a tight `10` slots. Stackable consumables share slots, and **Charms** work passively just by being carried in the bag (no separate charm equipment slots).
+- **Why**: Every charm carried occupies 1 bag slot that could otherwise hold a spare weapon or consumable, creating an intuitive trade-off between passive power and inventory flexibility without complex Paper-Doll UI menus.
+
+### 3.4 Stealth, Sleep & Dungeon Rhythm
+- **Decision**: All monsters spawn asleep (`z`) and only wake when approached closely, spotted within 7 tiles over multiple turns, hurt, or alerted by an alarm trap. Both Daggers (3x) and Bows (2x) reward striking unaware targets.
+- **Why**: Gives the player initiative upon entering a room or clearing — allowing them to pick off priority targets (like Archers or Wraiths), sneak past sleeping Ogres, or line up an Oil firebomb before combat erupts.
+
+---
+
+## 4. Platform, Input & UI Decisions
+
+### 4.1 Unified Key-Translation Architecture
+- **Decision**: Both [`touch.lua`](../touch.lua) and [`pad.lua`](../pad.lua) translate all interactions into the exact same string key names (`"up"`, `"y"`, `"space"`, `"i"`, `"f"`, `"escape"`, `"return"`, `"x"`) consumed by `handleKey(key, isrepeat)` in [`main.lua`](../main.lua).
+- **Why**: Game rules and menu navigation remain 100% input-agnostic. Furthermore, the UI dynamically switches active prompts and overlays based on the last input device used:
+  - Connecting or pressing a controller button immediately hides the on-screen touch controls and updates menu footers to controller prompts (`A`, `B`, `X`, `Y`).
+  - Touching the screen immediately re-enables the touch controls.
+  - Pressing a physical keyboard key on desktop hides the touch overlay (while ignoring Android's hardware Back key, which arrives as `"escape"`).
+
+### 4.2 Deliberate Hold-to-Walk Cadence on Touch & Controller
+- **Decision**: Tapping a D-pad direction or map location steps immediately (with a 12ms haptic pulse on mobile), while holding a direction or holding a finger on the world map repeats at a measured **0.65 seconds per step** (`MOVE_DELAY = 0.65, MOVE_RATE = 0.65`), whereas menu scrolling repeats faster (`0.30s` delay, `0.13s` rate).
+- **Why**: In a permadeath turn-based roguelike, fast auto-repeat (`0.13s`) causes accidental multi-step deaths when a monster appears. A 0.65s hold pace allows comfortable one-thumb cruising across open floors while ensuring tapping remains the primary, precise way to step during combat. Players can also slide their thumb across the 8-way D-pad to change directions smoothly.
+
+### 4.3 Edge-to-Edge Any-Aspect Canvas & Foldable Resilience
+- **Decision**:
+  - The internal canvas guarantees at least `640x360` game pixels (`R.MINW, R.MINH`) and expands dynamically in width or height (`R.fit()`) to fill any aspect ratio (16:9 desktops, 20:9 phones, 4:3 tablets, and square-ish unfolded foldables like the Galaxy Fold) with zero letterboxing.
+  - On desktop (`R.smooth = false`), scaling snaps to crisp half-pixel steps (`1.0x, 1.5x, 2.0x...`); on mobile (`R.smooth = true`), scaling fills the exact physical display dimensions, switching texture filtering from `nearest` to `linear` only if physical pixels per canvas pixel drop below `1.75`.
+  - HUD corner stacks (`hudBox()`) inspect both the display cutout safe area (`love.window.getSafeArea()`) and the touch control bounding boxes (`R.ctrl`): on wide phone screens, stats and the nearby list sit *beside* the D-pad and action buttons; on squarer/unfolded screens, they automatically reflow *above* the controls.
+  - On Android, `AndroidManifest.xml` is patched with `resizeableActivity="true"` and full `configChanges` (`orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode...`) so folding or unfolding a device mid-run resizes the canvas in place without restarting the Activity or losing the active run.
+
+### 4.4 Zero-Asset Procedural Audio
+- **Decision**: All 17 sound effects and the 8-second looping ambient dungeon wind/drone are synthesized mathematically at startup in [`sfx.lua`](../sfx.lua) (`22050 Hz`, 16-bit mono `SoundData` buffers using frequency sweeps, low-pass filtered noise bursts, square-wave arpeggios, and detuned low sine drones), with slight random pitch variation (`0.94..1.06x`) on every trigger.
+- **Why**: Keeps the repository lightweight (~240 KB `.love` archive including font), avoids external audio asset licensing or format decoding issues across platforms, and matches the synthesized retro aesthetic of the 3D glyph world.
