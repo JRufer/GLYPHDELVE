@@ -13,7 +13,7 @@ V=11.5
 mkdir -p dist .cache
 rm -rf dist/*
 # every Lua module in the repo root, so a new file can never be left out of a build
-zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt
+zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt fonts/*
 
 fetch() { [ -f ".cache/$1" ] || curl -sSL -o ".cache/$1" "https://github.com/love2d/love/releases/download/$V/$1"; }
 

@@ -76,6 +76,9 @@ Things worth knowing:
 | `game.lua` | Turn loop, combat, items, monster AI, field of view |
 | `gen.lua` | Level generators (rooms, caves, forest, vault) |
 | `data.lua` | Items, monsters, biomes, custom glyph bitmaps, legacy upgrades |
+| `glyphs.lua` | Stacked-glyph art: every creature, item and tile as up to 8 layered glyphs (generated) |
+| `tools/glyph_designs.py` | Source of the stacked-glyph designs; `python3 tools/export_glyphs.py` regenerates `glyphs.lua` |
+| `fonts/` | Subsets of Noto Sans CJK and DejaVu Sans used by the stacked glyphs, with their licences |
 | `sfx.lua` | Synthesised sound effects and ambience |
 | `main.lua` | States, menus, input, save file |
 | `touch.lua` | On-screen touch controls (d-pad, buttons, tap-to-walk) |

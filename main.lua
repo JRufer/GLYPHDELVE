@@ -118,6 +118,7 @@ local toTitle
 -- SETTINGS -------------------------------------------------------------
 local function applySettings()
   R.setConfig { tilt = save.tiltStrength or 2.0, contrast = save.enemyContrast or 0.5, saturation = save.enemySaturation or 0.5 }
+  R.detailed = save.glyphStyle ~= "classic"
 end
 local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
 local function openSettings()
@@ -129,6 +130,12 @@ local function openSettings()
       slider = { key = "enemyContrast", min = 0, max = 1, step = 0.05, def = 0.5, fmt = pct } },
     { label = "Enemy colour", desc = "Enemy saturation against the surroundings (right: vivid enemies, muted world)",
       slider = { key = "enemySaturation", min = 0, max = 1, step = 0.05, def = 0.5, fmt = pct } },
+    { label = "Glyph style", right = save.glyphStyle == "classic" and "classic" or "detailed",
+      desc = "Detailed: stacked multi-glyph art. Classic: one letter per thing",
+      act = function(it)
+        save.glyphStyle = save.glyphStyle == "classic" and "detailed" or "classic"
+        it.right = save.glyphStyle; applySettings(); saveGame()
+      end },
     { label = "Sound", right = save.sound and "on" or "off",
       act = function(it) save.sound = not save.sound; S.set(save.sound); it.right = save.sound and "on" or "off"; saveGame() end },
   }
