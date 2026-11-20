@@ -72,6 +72,53 @@ GEAR = {
   ],
 }
 
+# --------------------------------------------------------------- NEW HEROES
+# Built on the hero's stack (feet, garment, torso, arms; then the kit in hand at
+# about z 0.72; then head and hair on top). Each is complete with a default kit.
+HEROES = {
+  # Mage: pale skin, raven hair, a thin blue robe with an embroidered collar,
+  # a staff tipped with a glowing crystal
+  'mage': [
+    L('八', 0.05, '#16285e', s=0.95, dy=0.18),                     # robe hem pooling at the feet
+    L('冂', 0.26, '#2a52a8', s=0.82, dy=0.1),                      # thin robe falling straight
+    L('〃', 0.40, '#1e2a40', s=0.5, dy=0.3),                       # long hair down the back
+    L('丨', 0.42, '#6a8ae0', s=0.46, dy=0.16),                     # robe's front seam
+    L('一', 0.48, '#c8d4f0', s=0.44, dy=0.12),                     # silver sash
+    L('大', 0.64, '#3a6ad0', s=0.92, dy=-0.02),                    # shoulders, long sleeves
+    L('・', 0.68, '#f6e4d8', s=0.2, dx=-0.36, dy=0.2),             # pale hand at the sleeve
+    L('丨', 0.72, '#5a3a20', s=1.15, dx=R, dy=-0.16),              # staff
+    L('◇', 0.88, '#9ad8ff', s=0.3, dx=R, dy=-0.7, glow=0.6),       # crystal cage
+    L('◆', 0.92, '#60c8ff', s=0.2, dx=R, dy=-0.7, glow=1.2),       # crystal
+    L('◡', 0.78, '#e0c060', s=0.5, dy=0.14, f='sym'),              # embroidered collar, gold thread
+    L('∨', 0.80, '#f0d880', s=0.3, dy=0.2, f='sym'),               # V of the neckline
+    L('⁘', 0.82, '#a8c8ff', s=0.22, dx=0.17, dy=0.16, f='sym'),    # stitched pattern
+    L('⁘', 0.82, '#a8c8ff', s=0.22, dx=-0.17, dy=0.16, f='sym'),
+    L('・', 0.84, '#40e0ff', s=0.15, dy=0.3, glow=0.9),            # clasp gem
+    L('●', 0.96, '#f6e4d8', s=0.42),                               # pale face
+    L('◓', 1.06, '#1e2a40', s=0.46),                               # raven hair parted over the crown
+    L('・', 1.12, '#40e0ff', s=0.13, dy=-0.12, glow=1.0),          # circlet gem
+  ],
+  # Amazon: broad-shouldered, sun-browned, in leather with a quiver on her back
+  # and a recurve bow in her left hand
+  'amazon': [
+    L('人', 0.05, '#4a2a12', s=0.8, dy=0.14),                      # leather boots
+    L('川', 0.24, '#8a5428', s=0.62, dy=0.16),                     # strip skirt (pteruges)
+    L('▮', 0.34, '#5a3418', s=0.46, dx=0.24, dy=-0.18, r=-30, f='sym'), # quiver on her back
+    L('〃', 0.38, '#e8e0c8', s=0.36, dx=0.36, dy=-0.4, r=-30),     # arrow fletching over the shoulder
+    L('〆', 0.40, '#3a1e10', s=0.5, dy=0.32),                      # long braid
+    L('大', 0.60, '#b8784e', s=1.18, dy=-0.02),                    # broad bare shoulders, strong arms
+    L('回', 0.66, '#8a5428', s=0.5, dy=0.1),                       # leather cuirass over the chest
+    L('ノ', 0.70, '#4a2a12', s=0.5, dy=0.08),                      # quiver strap across it
+    L('二', 0.68, '#6a3e1a', s=0.22, dx=0.5, dy=0.16),             # leather bracers
+    L('二', 0.68, '#6a3e1a', s=0.22, dx=-0.5, dy=0.16),
+    L('弓', 0.74, '#7a4a20', s=0.95, dx=LH - 0.1, dy=-0.04),       # recurve bow
+    L('｜', 0.76, '#f5ead0', s=0.8, dx=LH - 0.3, dy=-0.04),        # bowstring
+    L('●', 0.96, '#d0906a', s=0.44),                               # sun-browned face
+    L('◓', 1.06, '#3a1e10', s=0.48),                               # dark hair
+    L('一', 1.10, '#c03020', s=0.4, dy=-0.04),                     # red headband
+  ],
+}
+
 # --------------------------------------------------------------- MONSTERS
 MONSTERS = {
   'rat': [

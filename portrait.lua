@@ -5,7 +5,7 @@
 --
 --   GD_PORTRAIT=player            the hero (GD_GEAR picks the loadout, default dagger)
 --   GD_PORTRAIT=mon:mummy         a monster       GD_PORTRAIT=item:sundisk   an item
---   GD_PORTRAIT=terrain:statue    a terrain piece
+--   GD_PORTRAIT=terrain:statue    a terrain piece    GD_PORTRAIT=hero:mage  another hero
 --   GD_PORTRAIT=all               every character, monster and item
 -- GD_PORTRAIT_SIZE (default 1024) sets the image size.
 -- GD_PORTRAIT_STYLE=paper draws each layer as a cut-paper piece instead (see paperRender).
@@ -94,6 +94,7 @@ local function resolve(name)
   if kind == "mon" and STK.mon[id] then return STK.mon[id], 1.4 * (STK.monZoom[id] or 1) end
   if kind == "item" and STK.item[id] then return STK.item[id], 1 end
   if kind == "terrain" and STK.terrain[id] then return STK.terrain[id], 1 end
+  if kind == "hero" and STK.heroes[id] then return STK.heroes[id], 1.4 end
   error("no design called " .. tostring(name))
 end
 
