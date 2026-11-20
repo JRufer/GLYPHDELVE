@@ -252,7 +252,7 @@ local function matte(c, glow)
 end
 
 -- sil: a silhouette in dark paper (codex entries not yet discovered)
-local function paperDraw(lay, zoom, lean, SIZE, sil)
+local function paperDraw(lay, zoom, lean, SIZE, sil, fill)
   local P = project(lay, zoom, lean)
   local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
   for _, q in ipairs(P) do
@@ -261,7 +261,7 @@ local function paperDraw(lay, zoom, lean, SIZE, sil)
     x0, x1 = math.min(x0, q.x - hw), math.max(x1, q.x + hw)
     y0, y1 = math.min(y0, q.y - hh), math.max(y1, q.y + hh)
   end
-  local U = SIZE * FILL / math.max(x1 - x0, y1 - y0)
+  local U = SIZE * (fill or FILL) / math.max(x1 - x0, y1 - y0)
   local cx, cy = SIZE / 2 - (x0 + x1) / 2 * U, SIZE / 2 - (y0 + y1) / 2 * U
   paperSh = paperSh or love.graphics.newShader(PAPER_SRC)
   grain = grain or makeGrain(512)
@@ -349,6 +349,7 @@ end
 -- portraits, about 1 MB each at 512 px) so paging through the codex stays smooth.
 -- Returns nil if there is no design by that name.
 local CACHE, cache, order = 8, {}, {}
+local CARD_FILL = 0.72      -- in the codex the design spans less of the card, leaving a border
 function Pt.has(name) return (pcall(resolve, name)) end
 function Pt.get(name, size, sil)
   size = math.max(96, math.min(1024, math.floor(size)))
@@ -357,7 +358,7 @@ function Pt.get(name, size, sil)
   local ok, lay, zoom = pcall(resolve, name)
   if not ok then return nil end
   loadFonts()
-  local c = paperDraw(lay, zoom, VIEWS[2].lean, size, sil)
+  local c = paperDraw(lay, zoom, VIEWS[2].lean, size, sil, CARD_FILL)
   cache[key] = c
   order[#order + 1] = key
   if #order > CACHE then

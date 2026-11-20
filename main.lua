@@ -431,18 +431,21 @@ end
 -- Codex and bag: the selected entry as a large papercraft portrait (portrait.lua)
 -- in the free space left of the list. Drawn after R.finish at full screen resolution, so
 -- the paper detail survives; undiscovered entries show as a dark silhouette.
-local CODEX_PANEL = 184     -- portrait size in canvas px
+local CODEX_PANEL = 156     -- largest portrait, canvas px
+local PANEL_EDGE, PANEL_GAP = 20, 22  -- margin from the screen edge, gap before the list's cursor
 drawCodexPortrait = function()
   local it = menu.items[menu.sel]
   if not (it and it.portrait and R.detailed) then return end
   local x0, y0 = menuOrigin()
-  local size = math.min(CODEX_PANEL, x0 - 24, R.H - y0 - 40)
+  local left = math.max(PANEL_EDGE, R.safe.l + PANEL_EDGE)
+  local right = x0 - 14 - PANEL_GAP                     -- the cursor sits 14 px left of the list
+  local size = math.min(CODEX_PANEL, right - left, R.H - y0 - 60)
   if size < 64 then return end
+  local cx, cy = right - size, y0 + 30                  -- top aligned with the first row
   local v = R.view
   local px = size * v.s * love.window.getDPIScale()     -- device pixels on screen
   local img = Portrait.get(it.portrait, math.ceil(px), it.dim)
   if not img then return end
-  local cx, cy = x0 - 20 - size, y0 + 18
   local wx, wy, ws = v.x + cx * v.s, v.y + cy * v.s, size * v.s
   love.graphics.setColor(0.42, 0.38, 0.32, 1)           -- a thin card border
   love.graphics.rectangle("fill", wx - 2, wy - 2, ws + 4, ws + 4)
