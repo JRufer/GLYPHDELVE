@@ -356,7 +356,7 @@ local function testDrive(dt)
   end
 end
 
--- What the background sound should do (see S.update): birdsong and leaves on
+-- What the background sound should do (see S.update): just the odd bird on
 -- level 1's forest surface, the sea on level 2 fading as you walk away from the
 -- water, and the usual drone everywhere else.
 local waterMap, waterList, waterAt, waterNear = nil, nil, nil, 0
@@ -364,7 +364,7 @@ local function ambience()
   if state ~= "play" or not G or not G.map then return nil end
   local m = G.map
   if (G.level or 1) == 1 then
-    if D.outdoor[m.biome] then return { nature = true, wind = R.windHere(G), day = Game.skyLight() } end
+    if D.outdoor[m.biome] then return { nature = true, day = Game.skyLight() } end
     return nil
   end
   if waterMap ~= m then   -- new map: list its open water once

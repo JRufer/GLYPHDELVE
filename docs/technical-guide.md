@@ -51,7 +51,7 @@ flowchart TD
 | [`touch.lua`](../touch.lua) | Builds and renders responsive on-screen touch controls (8-way D-pad with center `WAIT`, context-sensitive action buttons, bottom-center opacity pill, and tap-and-hold world walking). |
 | [`pad.lua`](../pad.lua) | Polls connected SDL gamepads for 8-way left-stick/D-pad movement and handles button presses, auto-hiding touch controls when active. |
 | [`tilt.lua`](../tilt.lua) | Uses LuaJIT `ffi` to call SDL2's sensor API (`SDL_NumSensors`, `SDL_SensorOpen`, `SDL_SensorGetData`) directly, reading Android's hardware gravity sensor (`type 9`) or accelerometer (`type 1`) and rotating axes to match `love.window.getDisplayOrientation()`. |
-| [`sfx.lua`](../sfx.lua) | Synthesizes 17 PCM sound effects, an 8-second looping ambient drone, a 14-second forest bed and five bird calls at startup into static LÖVE audio sources; `S.update` mixes the ambience per scene (forest, sea distance, drone). |
+| [`sfx.lua`](../sfx.lua) | Synthesizes 17 PCM sound effects, an 8-second looping ambient drone, and five bird calls at startup into static LÖVE audio sources; `S.update` mixes the ambience per scene (forest birds, sea distance, drone). |
 | [`selftest.lua`](../selftest.lua) | Headless verification suite invoked via `GD_LOGIC=1 love .`. |
 
 ---

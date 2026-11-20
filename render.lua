@@ -60,11 +60,6 @@ end
 R.windAt = windAt
 local windNow = 0           -- wind at the tile being drawn (0 under ground)
 local windMap               -- map the wind direction was picked for
--- wind where the player stands, for the ambience (sfx.lua)
-function R.windHere(G)
-  if not (G and G.map and D.outdoor[G.map.biome]) then return 0 end
-  return windAt(G.p.rx, G.p.ry)
-end
 
 -- player settings (main.lua Settings menu); 0.5 on the two enemy sliders = the default look
 local cfg = { tilt = 2.0, contrast = 0.5, saturation = 0.5 }
