@@ -196,10 +196,10 @@ local titleSel = 1
 local titleItems = T.mobile and { "Start", "Level select", "Legacy", "Codex", "Settings", "Quit" }
   or { "Start", "Level select", "Legacy", "Codex", "Settings", "Fullscreen", "Quit" }
 
-local function startRun(level)
+local function startRun(level, hero)
   R.clearFx()
   closeMenu()
-  G = Game.newRun(save, level)
+  G = Game.newRun(save, level, hero)
   R.snapCam(G)
   state = "play"
   endInfo = nil
@@ -212,10 +212,21 @@ toTitle = function()
 end
 
 -- each level is its own run; Start begins at level 1
+-- Choose a hero, then the run begins. The last hero played is preselected.
+local function openHeroes(level)
+  local items, sel = {}, 1
+  for i, h in ipairs(D.heroes) do
+    if h.id == save.hero then sel = i end
+    items[#items + 1] = { label = h.name, desc = h.desc, portrait = "hero:" .. h.id,
+      act = function() save.hero = h.id; saveGame(); startRun(level, h.id) end }
+  end
+  openMenu { title = "Choose your hero", hint = D.levels[level].name, items = items, sel = sel, portraits = true }
+end
+
 local function openLevels()
   local items = {}
   for i, lv in ipairs(D.levels) do
-    items[#items + 1] = { label = lv.short .. string.rep(" ", 4 - #lv.short) .. lv.name, desc = lv.desc, act = function() startRun(i) end }
+    items[#items + 1] = { label = lv.short .. string.rep(" ", 4 - #lv.short) .. lv.name, desc = lv.desc, act = function() openHeroes(i) end }
   end
   openMenu { title = "Level select", hint = "", items = items, foot = "Each level is a separate run" }
 end
@@ -229,7 +240,7 @@ local function finishRun(won)
   table.sort(save.scores, function(a, b) return a > b end)
   save.scores[6] = nil
   saveGame()
-  endInfo = { won = won, embers = embers, score = score, depth = G.depth, cause = G.cause, kills = G.kills, level = Game.level() }
+  endInfo = { won = won, embers = embers, score = score, depth = G.depth, cause = G.cause, kills = G.kills, level = Game.level(), hero = Game.hero() }
   state = "over"
   endT = 0
 end
@@ -267,11 +278,15 @@ function love.load()
     if os.getenv("GD_HOUR") then Game.START_HOUR = tonumber(os.getenv("GD_HOUR")) end
     if os.getenv("GD_TITLE") then
       if os.getenv("GD_TITLE") == "levels" then openLevels() end -- GD_TITLE=levels: show the level select
+      if os.getenv("GD_TITLE") == "heroes" then               -- GD_TITLE=heroes: the hero select (GD_SEL picks the row)
+        openHeroes(1); menu.sel = tonumber(os.getenv("GD_SEL") or "") or menu.sel
+      end
       return
     end
-    startRun(tonumber(os.getenv("GD_LEVEL") or "") or 1)
+    startRun(tonumber(os.getenv("GD_LEVEL") or "") or 1, os.getenv("GD_HERO")) -- GD_HERO=warrior|mage|amazon
     local dd = tonumber(os.getenv("GD_DEPTH") or "")
     if dd then Game.enter(dd); R.snapCam(G) end
+    if os.getenv("GD_MANA") then G.p.mana = tonumber(os.getenv("GD_MANA")) end -- GD_MANA=n: charges left (Mage)
     -- GD_MENU=codex|bag: open that menu (GD_SEL picks the row; GD_KNOWN=1 fills the codex)
     local gm = os.getenv("GD_MENU")
     if gm then
@@ -487,7 +502,7 @@ function love.draw()
       R.textC(e.won and e.level.winTitle or "YOU DIED", R.W / 2, oy + 90, e.won and C.yellow or C.red, 3)
       local lines = {
         e.won and e.level.winLine or ("Slain by " .. (e.cause or "the dark") .. " on depth " .. e.depth),
-        e.level.name,
+        e.hero.name .. ", " .. e.level.name,
         "", "Foes felled    " .. e.kills, "Coins          " .. G.p.gold, "Score          " .. e.score, "",
       }
       for i, l in ipairs(lines) do R.textC(l, R.W / 2, oy + 140 + i * 14, C.white) end
@@ -529,7 +544,7 @@ local function handleKey(key, isrepeat)
     elseif key == "down" or key == "s" then titleSel = titleSel % #titleItems + 1; S.play("select")
     elseif key == "return" or key == "kpenter" or key == "space" then
       local n = titleItems[titleSel]
-      if n == "Start" then startRun(1)
+      if n == "Start" then openHeroes(1)
       elseif n == "Level select" then openLevels()
       elseif n == "Legacy" then openLegacy()
       elseif n == "Codex" then openCodex()

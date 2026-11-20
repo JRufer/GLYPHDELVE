@@ -45,6 +45,10 @@ uninstall first (your Legacy progress lives in app data and goes with it) or add
 
 ## Play
 
+Play as one of three heroes, chosen at the start of a run: the **Warrior** (throws daggers), the
+**Mage** (magic bolts from a wand, on recharging mana) or the **Amazon** (a strong archer). See
+[docs/game-mechanics.md](docs/game-mechanics.md).
+
 Pick a level from **Level select** on the title screen (**Start** begins Level I). Each level
 is its own eight-depth run:
 
