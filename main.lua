@@ -371,6 +371,40 @@ local function testDrive(dt)
   end
 end
 
+-- What the background sound should do (see S.update): just the odd bird on
+-- level 1's forest surface, the sea on level 2 fading as you walk away from the
+-- water, and the usual drone everywhere else.
+local waterMap, waterList, waterAt, waterNear = nil, nil, nil, 0
+local function ambience()
+  if state ~= "play" or not G or not G.map then return nil end
+  local m = G.map
+  if (G.level or 1) == 1 then
+    if D.outdoor[m.biome] then return { nature = true, day = Game.skyLight() } end
+    return nil
+  end
+  if waterMap ~= m then   -- new map: list its open water once
+    waterMap, waterList, waterAt = m, {}, nil
+    for y = 1, m.h do for x = 1, m.w do
+      local t = m.t[(y - 1) * m.w + x]
+      if t == "sea" or t == "surf" then waterList[#waterList + 1] = { x, y } end
+    end end
+  end
+  local px, py = G.p.x, G.p.y
+  local key = px * 65536 + py
+  if waterAt ~= key then  -- re-measure only when the player moves
+    waterAt = key
+    local best = math.huge
+    for _, w in ipairs(waterList) do
+      local d = (w[1] - px) ^ 2 + (w[2] - py) ^ 2
+      if d < best then best = d end
+    end
+    -- full on the beach (2 tiles or less), faint 14+ tiles inland
+    local u = math.max(0, math.min(1, (math.sqrt(best) - 2) / 12))
+    waterNear = 1 - u * u * (3 - 2 * u)
+  end
+  return { ocean = waterNear }
+end
+
 function love.update(dt)
   dt = math.min(dt, 0.05)
   Tilt.update(dt)
@@ -378,6 +412,7 @@ function love.update(dt)
   T.update(dt, touchCtx())
   P.update(dt, touchCtx())
   R.update(dt, G)
+  S.update(dt, ambience())
   if G then
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
     if G.areaT > 0 then G.areaT = G.areaT - dt end
