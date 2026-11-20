@@ -94,6 +94,7 @@ The codex and the bag show the selected entry as a large **papercraft** portrait
 - Drawn **after** `R.finish()` at the screen's real resolution, not into the 640x360 game canvas, so the detail survives.
 - Rendered on demand when a row is selected (one blur pair per layer; ~0.1 s on a software renderer, much less on a GPU) and kept in an 8-entry cache. The glyph fonts are loaded at 256 px the first time a portrait is needed.
 - Same camera as play, seen from 4 tiles off-centre so the layers fan out. Only drawn in the stacked glyph style.
+- **Tilts with the phone**: each paper piece is kept as its own cropped canvas, so every frame the card is re-composed with the pieces sliding by height (`PARALLAX`) and drawn through an 8x8 mesh that turns it in 3D (up to `MAX_TURN`, 14 degrees). It follows the same smoothed tilt as the world (`R.tiltNorm()`), so the Tilt setting scales it and 0 turns it off. `GD_TILT=sweep` circles the tilt for testing.
 
 ### 2.5 Stacked-Glyph Art & Fonts
 Designs live in [`tools/glyph_designs.py`](../tools/glyph_designs.py). After editing them:

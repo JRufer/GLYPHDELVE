@@ -12,7 +12,8 @@ local SDL, sensor, buf
 local gx, gy             -- smoothed gravity in screen space (x right, y down), normalised
 local bx, by             -- resting pose (slow average)
 local ox, oy = 0, 0      -- current tilt offset, -1..1-ish
-local fake = os.getenv("GD_TILT") -- test hook: "x,y" fixed offset
+local fake = os.getenv("GD_TILT") -- test hook: "x,y" fixed offset, or "sweep" to circle
+local sweepT = 0
 
 local A_ACCEL, A_GRAVITY = 1, 9    -- Android sensor type ids
 local SDL_INIT_SENSOR = 0x00008000
@@ -77,6 +78,11 @@ local function toScreen(dx, dy)
 end
 
 function Tilt.update(dt)
+  if fake == "sweep" then
+    sweepT = sweepT + dt
+    ox, oy = math.sin(sweepT * 1.6) * 0.45, math.cos(sweepT * 1.1) * 0.3
+    return
+  end
   if not SDL then return end
   local ok = pcall(function()
     pcall(SDL.SDL_SensorUpdate)

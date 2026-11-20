@@ -41,6 +41,13 @@ function R.ripple(x, y, strength) ripples[#ripples + 1] = { x = x, y = y, t = 0,
 
 -- player settings (main.lua Settings menu); 0.5 on the two enemy sliders = the default look
 local cfg = { tilt = 2.0, contrast = 0.5, saturation = 0.5 }
+-- phone tilt as -1..1 per axis (0 with no sensor or the Tilt setting at 0), for UI
+-- such as the codex card; follows the same smoothing as the world's lean
+function R.tiltNorm()
+  local m = LEAN * (cfg and cfg.tilt or 0)
+  if m <= 0 then return 0, 0 end
+  return math.max(-1, math.min(1, R.lean.x / m)), math.max(-1, math.min(1, R.lean.y / m))
+end
 local envSat, envMul = 1, 1         -- environment saturation / brightness, derived from cfg
 local enemySat, enemyGlow, enemyMinB = 1.3, 1, 0.8
 local vividCache = {}

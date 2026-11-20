@@ -251,13 +251,18 @@ local function matte(c, glow)
   return m
 end
 
--- sil: a silhouette in dark paper (codex entries not yet discovered)
-local function paperDraw(lay, zoom, lean, SIZE, sil, fill)
+-- Build a papercraft portrait as separate pieces, so it can be re-composed every
+-- frame with the layers sliding against each other (the codex card tilts with the
+-- phone). Returns { size, bg = card canvas, layers = { { c = canvas, x, y, z } } }:
+-- each layer canvas is cropped to that piece (its shadow, cut edge and face) and
+-- sits at x, y on the card. sil: a silhouette in dark paper (undiscovered entries).
+local function buildPaper(lay, zoom, lean, SIZE, sil, fill)
   local P = project(lay, zoom, lean)
   local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
   for _, q in ipairs(P) do
     local hw, hh = q.e.hw * q.s, q.e.hh * q.s
     if q.rot ~= 0 then local r = math.sqrt(hw * hw + hh * hh); hw, hh = r, r end
+    q.hw, q.hh = hw, hh
     x0, x1 = math.min(x0, q.x - hw), math.max(x1, q.x + hw)
     y0, y1 = math.min(y0, q.y - hh), math.max(y1, q.y + hh)
   end
@@ -270,46 +275,58 @@ local function paperDraw(lay, zoom, lean, SIZE, sil, fill)
   paperSh:send("size", { 512, 512 })
 
   love.graphics.push("all")
-  local main = love.graphics.newCanvas(SIZE, SIZE)
-  main:setFilter("linear", "linear")
-  local HW = math.floor(SIZE / 2)
-  local sa, sb = love.graphics.newCanvas(HW, HW), love.graphics.newCanvas(HW, HW)
-  sa:setFilter("linear", "linear"); sb:setFilter("linear", "linear")
+  local out = { size = SIZE, layers = {} }
   -- backdrop card
-  love.graphics.setCanvas(main)
+  local bg = love.graphics.newCanvas(SIZE, SIZE)
+  bg:setFilter("linear", "linear")
+  love.graphics.setCanvas(bg)
   love.graphics.clear(0.13, 0.12, 0.115, 1)
   love.graphics.setShader(paperSh); paperSh:send("amt", 0.35)
   love.graphics.setColor(0.17, 0.16, 0.15, 1)
   love.graphics.rectangle("fill", 0, 0, SIZE, SIZE)
   love.graphics.setShader()
+  out.bg = bg
 
-  local function glyph(q, ox, oy, m, scale)
-    local e = q.e
-    love.graphics.setFont(e.fo)
-    m = m or 1
-    local sz = q.s * U * m * (scale or 1)
-    love.graphics.print(e.g, (cx + q.x * U) * m + ox, (cy + q.y * U) * m + oy, q.rot, sz * q.flip, sz, e.ox, e.oy)
-  end
   local edge = math.max(2, SIZE / 340)      -- width of the pale cut edge
   local prevZ = 0
   for i, q in ipairs(P) do
-    -- 1. soft shadow on what is already down; raised pieces throw it further
     local lift = 0.35 + math.max(0, q.z - prevZ) * 2 + 0.12 * i
     local off = SIZE / 120 * lift
+    -- this piece's box on the card: ink, cut edge, shadow offset and blur spread
+    local pad = edge * 2 + 8 + SIZE / 60
+    local bx0 = math.floor(cx + (q.x - q.hw) * U - pad)
+    local by0 = math.floor(cy + (q.y - q.hh) * U - pad)
+    local bw = math.ceil(q.hw * 2 * U + pad * 2 + off * 0.6)
+    local bh = math.ceil(q.hh * 2 * U + pad * 2 + off)
+    bw, bh = bw + bw % 2, bh + bh % 2
+    local px0, py0 = cx - bx0, cy - by0     -- design origin inside this canvas
+    local function glyph(ox, oy, m)
+      local e = q.e
+      love.graphics.setFont(e.fo)
+      m = m or 1
+      local sz = q.s * U * m
+      love.graphics.print(e.g, (px0 + q.x * U) * m + ox, (py0 + q.y * U) * m + oy, q.rot, sz * q.flip, sz, e.ox, e.oy)
+    end
+    local lc = love.graphics.newCanvas(bw, bh)
+    lc:setFilter("linear", "linear")
+    local hw2, hh2 = bw / 2, bh / 2
+    local sa, sb = love.graphics.newCanvas(hw2, hh2), love.graphics.newCanvas(hw2, hh2)
+    sa:setFilter("linear", "linear"); sb:setFilter("linear", "linear")
+    -- 1. soft shadow on what is already down; raised pieces throw it further
     love.graphics.setCanvas(sa); love.graphics.clear(0, 0, 0, 0)
     love.graphics.setColor(0, 0, 0, 1)
-    glyph(q, off * 0.6 * 0.5, off * 0.5, 0.5)
+    glyph(off * 0.6 * 0.5, off * 0.5, 0.5)
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.setShader(blur)
-    local px = 1 / HW
-    for _ = 1, 2 do
+    for _ = 1, 2 do          -- 2.2 texel steps, as on the full card
       love.graphics.setCanvas(sb); love.graphics.clear(0, 0, 0, 0)
-      blur:send("dir", { px * 2.2, 0 }); love.graphics.draw(sa)
+      blur:send("dir", { 2.2 / hw2, 0 }); love.graphics.draw(sa)
       love.graphics.setCanvas(sa); love.graphics.clear(0, 0, 0, 0)
-      blur:send("dir", { 0, px * 2.2 }); love.graphics.draw(sb)
+      blur:send("dir", { 0, 2.2 / hh2 }); love.graphics.draw(sb)
     end
     love.graphics.setShader()
-    love.graphics.setCanvas(main)
+    love.graphics.setCanvas(lc)
+    love.graphics.clear(0, 0, 0, 0)
     love.graphics.setColor(1, 1, 1, 0.8)
     love.graphics.draw(sa, 0, 0, 0, 2, 2)
     -- 2. the cut edge: a paler rim, showing most along the top-left
@@ -319,21 +336,51 @@ local function paperDraw(lay, zoom, lean, SIZE, sil, fill)
     love.graphics.setColor(rim[1], rim[2], rim[3], 1)
     for a = 0, 11 do
       local ang = a / 12 * math.pi * 2
-      glyph(q, math.cos(ang) * edge, math.sin(ang) * edge)
+      glyph(math.cos(ang) * edge, math.sin(ang) * edge)
     end
-    glyph(q, -edge * 1.6, -edge * 1.6)
+    glyph(-edge * 1.6, -edge * 1.6)
     -- 3. the paper face, slightly darker toward the bottom-right edge
     local dk = mix(c, { 0, 0, 0 }, 0.25)
     love.graphics.setColor(dk[1], dk[2], dk[3], 1)
-    glyph(q, edge * 0.7, edge * 0.7)
+    glyph(edge * 0.7, edge * 0.7)
     paperSh:send("amt", 0.22)
     love.graphics.setColor(c[1], c[2], c[3], 1)
-    glyph(q, 0, 0)
+    glyph(0, 0)
     love.graphics.setShader()
+    sa:release(); sb:release()
+    out.layers[#out.layers + 1] = { c = lc, x = bx0, y = by0, z = q.z }
     prevZ = q.z
   end
   love.graphics.pop()
-  sa:release(); sb:release()
+  return out
+end
+
+local function freePaper(pp)
+  pp.bg:release()
+  for _, l in ipairs(pp.layers) do l.c:release() end
+end
+
+-- Draw the card with its pieces onto the current canvas at 0,0. tx, ty (-1..1):
+-- tilt; raised pieces slide against the ones below (by height), the way stacks
+-- lean in play.
+local PARALLAX = 0.065      -- slide of a piece 1 tile up, as a share of the card, at full tilt
+local function composePaper(pp, tx, ty)
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(pp.bg, 0, 0)
+  local k = PARALLAX * pp.size
+  for _, l in ipairs(pp.layers) do
+    love.graphics.draw(l.c, l.x - tx * l.z * k, l.y - ty * l.z * k)
+  end
+end
+
+local function paperDraw(lay, zoom, lean, SIZE, sil, fill)
+  local pp = buildPaper(lay, zoom, lean, SIZE, sil, fill)
+  love.graphics.push("all")
+  local main = love.graphics.newCanvas(SIZE, SIZE)
+  love.graphics.setCanvas(main)
+  composePaper(pp, 0, 0)
+  love.graphics.pop()
+  freePaper(pp)
   return main
 end
 
@@ -344,11 +391,11 @@ local function paperRender(lay, zoom, lean, file)
   c:release()
 end
 
--- For the codex: a papercraft portrait of `name` ("player", "mon:<id>", "item:<id>"),
--- seen from the angle, `size` px square. Kept in a small cache (the last CACHE
--- portraits, about 1 MB each at 512 px) so paging through the codex stays smooth.
--- Returns nil if there is no design by that name.
-local CACHE, cache, order = 8, {}, {}
+-- For the codex and bag: a papercraft portrait of `name` ("player", "mon:<id>",
+-- "item:<id>"), seen from the angle, `size` px square, kept as separate pieces so
+-- Pt.drawCard can tilt it. The last CACHE portraits are kept. Returns nil if there
+-- is no design by that name.
+local CACHE, cache, order = 4, {}, {}
 local CARD_FILL = 0.72      -- in the codex the design spans less of the card, leaving a border
 function Pt.has(name) return (pcall(resolve, name)) end
 function Pt.get(name, size, sil)
@@ -358,14 +405,67 @@ function Pt.get(name, size, sil)
   local ok, lay, zoom = pcall(resolve, name)
   if not ok then return nil end
   loadFonts()
-  local c = paperDraw(lay, zoom, VIEWS[2].lean, size, sil, CARD_FILL)
-  cache[key] = c
+  local pp = buildPaper(lay, zoom, VIEWS[2].lean, size, sil, CARD_FILL)
+  cache[key] = pp
   order[#order + 1] = key
   if #order > CACHE then
     local old = table.remove(order, 1)
-    if cache[old] then cache[old]:release(); cache[old] = nil end
+    if cache[old] then freePaper(cache[old]); cache[old] = nil end
   end
-  return c
+  return pp
+end
+
+-- Draw a portrait as a card at screen position x, y, w px square, tilted by tx, ty
+-- (-1..1, e.g. phone tilt): the card turns in 3D up to MAX_TURN, its near edge
+-- growing, and the pieces on it slide by height. border: card edge colour.
+local MAX_TURN = math.rad(14)
+local GRID = 8              -- the card is a GRID x GRID mesh so the perspective bends smoothly
+local scratch, mesh
+function Pt.drawCard(pp, x, y, w, tx, ty, border)
+  local bw = math.max(2, math.floor(pp.size / 90))
+  local S = pp.size + bw * 2
+  if not scratch or scratch:getWidth() ~= S then
+    if scratch then scratch:release() end
+    scratch = love.graphics.newCanvas(S, S)
+    scratch:setFilter("linear", "linear")
+  end
+  love.graphics.push("all")
+  love.graphics.setCanvas(scratch)
+  love.graphics.clear(0, 0, 0, 0)
+  love.graphics.setColor(border or { 0.42, 0.38, 0.32, 1 })
+  love.graphics.rectangle("fill", 0, 0, S, S)
+  love.graphics.translate(bw, bw)
+  love.graphics.setScissor(bw, bw, pp.size, pp.size)
+  composePaper(pp, tx, ty)
+  love.graphics.pop()
+  -- the card in 3D: turn about the vertical axis by tx and the horizontal by ty,
+  -- seen from 2.6 card-widths away
+  local ay, ax = tx * MAX_TURN, ty * MAX_TURN
+  local cyw, syw, cxw, sxw = math.cos(ay), math.sin(ay), math.cos(ax), math.sin(ax)
+  local D, half = 2.6, w / 2
+  local verts = {}
+  for j = 0, GRID do for i = 0, GRID do
+    local u, v = i / GRID, j / GRID
+    local px, py = u - 0.5, v - 0.5
+    local x1, z1 = px * cyw, px * syw            -- right side comes forward as tx grows
+    local y2, z2 = py * cxw, z1 + py * sxw       -- bottom comes forward as ty grows
+    local f = D / (D - z2)
+    verts[#verts + 1] = { x + half + x1 * f * w, y + half + y2 * f * w, u, v, 1, 1, 1, 1 }
+  end end
+  if not mesh then
+    mesh = love.graphics.newMesh((GRID + 1) * (GRID + 1), "triangles", "stream")
+    local map = {}
+    for j = 0, GRID - 1 do for i = 0, GRID - 1 do
+      local a = j * (GRID + 1) + i + 1
+      local b, c, d = a + 1, a + GRID + 1, a + GRID + 2
+      for _, n in ipairs { a, b, c, b, d, c } do map[#map + 1] = n end
+    end end
+    mesh:setVertexMap(map)
+  end
+  mesh:setVertices(verts)
+  mesh:setTexture(scratch)
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(mesh)
 end
 
 local function names()
