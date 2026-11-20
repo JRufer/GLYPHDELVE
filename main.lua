@@ -286,6 +286,7 @@ function love.load()
     startRun(tonumber(os.getenv("GD_LEVEL") or "") or 1, os.getenv("GD_HERO")) -- GD_HERO=warrior|mage|amazon
     local dd = tonumber(os.getenv("GD_DEPTH") or "")
     if dd then Game.enter(dd); R.snapCam(G) end
+    if os.getenv("GD_MANA") then G.p.mana = tonumber(os.getenv("GD_MANA")) end -- GD_MANA=n: charges left (Mage)
     -- GD_MENU=codex|bag: open that menu (GD_SEL picks the row; GD_KNOWN=1 fills the codex)
     local gm = os.getenv("GD_MENU")
     if gm then

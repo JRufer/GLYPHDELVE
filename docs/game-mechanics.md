@@ -84,7 +84,7 @@ Frail, with a ranged attack that costs nothing to carry but has to recharge.
 - Costs **1 mana charge**. No charge: "No mana. It returns in a few turns", and no turn is spent.
 - **Always hits.** Damage: a wand roll (3–6) + the wand's plus + half the hero's level; doubled on a sleeping target. It costs no energy, though like any attack it pauses energy recovery that turn.
 - **Recharge:** while below maximum, a counter (`p.manaTick`) goes up by one at the end of every turn, whatever the Mage did, including casting. When it reaches 3 she regains one charge and it resets. At full charges the counter rests at 0.
-- The HUD shows charges as a cyan **mp** row above energy.
+- The HUD (bottom left, above energy) shows an **mp** row with one ampule per charge: blue when ready, greyed out when spent.
 
 ### Relics
 | Relic | Effect | Limit |

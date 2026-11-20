@@ -1019,6 +1019,7 @@ function R.drawMinimap(G, x, y)
   return w, h
 end
 
+local MANA_BLUE = { 0.30, 0.56, 1.0 }
 function R.drawHud(G)
   local p = G.p
   local LH = 12
@@ -1051,8 +1052,10 @@ function R.drawHud(G)
   for i = 1, p.maxen do R.text(GL.PIP, M + 16 + i * 8, y, i <= p.en and C.yellow or C.dgrey) end
   y = y - LH
   if p.maxMana > 0 then -- the Mage's charges
-    R.text("mp", M, y, C.cyan)
-    for i = 1, p.maxMana do R.text(GL.PIP, M + 16 + i * 8, y, i <= p.mana and C.cyan or C.dgrey) end
+    R.text("mp", M, y, C.blue)
+    for i = 1, p.maxMana do -- one ampule per charge: blue when ready, grey when spent
+      R.text(GL.AMPULE, M + 14 + i * 10, y, i <= p.mana and MANA_BLUE or C.dgrey)
+    end
     y = y - LH
   end
   R.text("lv " .. p.lv, M, y, C.white)
