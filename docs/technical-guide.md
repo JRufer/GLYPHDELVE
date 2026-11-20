@@ -89,7 +89,14 @@ When a glyph has `glow > 0`:
 2. The glyph is added to `glowBatch` at half resolution (`GS = 0.5`).
 3. `drawGlow()` renders `glowBatch` into `glowA` (`W/2 x H/2`) and runs two separable horizontal/vertical passes of the 5-tap Gaussian blur shader (`BLUR_SRC`) across step radii `1.0` and `2.5`, then additively blends the result back onto the main canvas.
 
-### 2.4 Stacked-Glyph Art & Fonts
+### 2.4 Codex & Bag Portraits
+The codex and the bag show the selected entry as a large **papercraft** portrait in the space left of the list ([`portrait.lua`](../portrait.lua)). Each layer of the stacked design is drawn as a cut-paper piece: a soft shadow cast on the layers below (further for higher pieces), a pale cut edge, a matte fibrous texture, on a dark card. Undiscovered codex entries show as a dark silhouette.
+- Drawn **after** `R.finish()` at the screen's real resolution, not into the 640x360 game canvas, so the detail survives.
+- Rendered on demand when a row is selected (one blur pair per layer; ~0.1 s on a software renderer, much less on a GPU) and kept in a 4-entry cache. The glyph fonts are loaded at 256 px the first time a portrait is needed.
+- Same camera as play, seen from 4 tiles off-centre so the layers fan out. Only drawn in the stacked glyph style.
+- **Tilts with the phone**: each paper piece is kept as its own cropped canvas, so every frame the card is re-composed with the pieces sliding by height (`PARALLAX`) and drawn through an 8x8 mesh that turns it in 3D (up to `MAX_TURN`, 14 degrees). It follows the same smoothed tilt as the world (`R.tiltNorm()`), so the Tilt setting scales it and 0 turns it off. `GD_TILT=sweep` circles the tilt for testing.
+
+### 2.5 Stacked-Glyph Art & Fonts
 Designs live in [`tools/glyph_designs.py`](../tools/glyph_designs.py). After editing them:
 ```bash
 python3 tools/export_glyphs.py   # regenerates glyphs.lua (and its GL.glyphs list)
@@ -159,6 +166,8 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_PEEK=1` / `GD_PEEK=start` | Used with `GD_TEST`: the bot stands still. `1` places the player a few tiles in front of the way down (the pyramid door on the island) or the boss; `start` stays at the start (on the island, by the beach). | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=1 love .` |
 | `GD_FRAMES=<n>` | Used with `GD_TEST`: captures `n` frames (every 4th, `frame001.png`...) and quits, for checking animation such as the surf. | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=start GD_FRAMES=48 love .` |
 | `GD_TITLE=levels` | Like `GD_TITLE=1` but opens the Level select menu. | `GD_TEST=1 GD_TITLE=levels love .` |
+| `GD_MENU=codex\|bag` | Used with `GD_TEST`: opens the codex or the bag at the start. `GD_SEL=<n>` picks the row; `GD_KNOWN=1` marks every codex entry discovered. | `GD_TEST=5 GD_MENU=codex GD_SEL=20 GD_KNOWN=1 love .` |
+| `GD_PORTRAIT=<name>` | Writes portrait PNGs to `portraits/` in the save folder and quits (no game). `player`, `mon:<id>`, `item:<id>`, `terrain:<id>` or `all`. `GD_PORTRAIT_STYLE=paper` for the papercraft look (as in the codex), `GD_PORTRAIT_VIEW=top\|angle`, `GD_PORTRAIT_SIZE=<px>` (default 1024), `GD_GEAR` for the hero's loadout. | `GD_PORTRAIT=all GD_PORTRAIT_STYLE=paper love .` |
 | `GD_GEAR=<ids>` | Used with `GD_TEST`: equips the listed items at the start of the run (comma-separated, e.g. `axe,shield,bow`; `none` leaves the hands empty) so each loadout's look can be screenshotted. | `GD_TEST=1 GD_GEAR=spear,bow love .` |
 | `GD_TILT="<x>,<y>"` | Forces a fixed sensor tilt offset (`ox, oy`) on desktop to test or screenshot 3D tilt parallax without a physical accelerometer. | `GD_TILT="0.5,-0.3" love .` |
 

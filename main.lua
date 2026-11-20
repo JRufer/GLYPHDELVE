@@ -8,6 +8,8 @@ local P = require "pad"
 local Tilt = require "tilt"
 local C, GL = D.C, D.G
 
+local Portrait = require "portrait"
+local drawCodexPortrait
 local VERSION = "v0.1"
 local state = "title"
 local G            -- active run
@@ -65,13 +67,14 @@ openInventory = function(sel)
     local right = ""
     if it.n > 1 then right = "x" .. it.n elseif it.dur then right = math.ceil(100 * it.dur / d.dur) .. "%" end
     items[#items + 1] = { label = Game.itemName(it), glyph = g, col = col, right = right, desc = d.desc, mark = it.eq, it = it,
+      portrait = "item:" .. it.id,
       act = function()
         local used = Game.useItem(it)
         if used then closeMenu() end
       end }
   end
   if #items == 0 then items[1] = { label = "(empty)", dim = true, act = function() end } end
-  openMenu { title = "Bag", hint = #G.p.bag .. "/" .. Game.bagCap(), items = items, sel = sel, inv = true,
+  openMenu { title = "Bag", hint = #G.p.bag .. "/" .. Game.bagCap(), items = items, sel = sel, inv = true, portraits = true,
     foot = P.active and "A use/equip   X drop   B close"
       or T.enabled and "OK use/equip   DROP   BACK close" or "Enter use/equip   X drop   Esc close" }
 end
@@ -100,7 +103,8 @@ local function openCodex()
   for _, m in ipairs(D.monsters) do
     local known = save.codex[m.id]
     items[#items + 1] = { label = known and m.name or "???", glyph = known and m.g or "?", col = known and m.col or C.dgrey,
-      desc = known and (m.desc .. "  hp " .. m.hp) or "Not yet encountered", dim = not known, act = function() end }
+      desc = known and (m.desc .. "  hp " .. m.hp) or "Not yet encountered", dim = not known, act = function() end,
+      portrait = "mon:" .. m.id }
   end
   local ids = {}
   for id in pairs(D.items) do ids[#ids + 1] = id end
@@ -109,9 +113,10 @@ local function openCodex()
     local d = D.items[id]
     local known = save.codex[id]
     items[#items + 1] = { label = known and d.name or "???", glyph = known and d.g or "?", col = known and d.col or C.dgrey,
-      desc = known and d.desc or "Not yet found", dim = not known, act = function() end }
+      desc = known and d.desc or "Not yet found", dim = not known, act = function() end,
+      portrait = "item:" .. id }
   end
-  openMenu { title = "Codex", hint = "", items = items }
+  openMenu { title = "Codex", hint = "", items = items, portraits = true }
 end
 
 local toTitle
@@ -233,6 +238,12 @@ end
 R.smooth = T.mobile -- fill phone screens exactly; desktop keeps whole-pixel scaling
 
 function love.load()
+  -- GD_PORTRAIT: render design portraits for proofing (portrait.lua) and quit
+  if os.getenv("GD_PORTRAIT") then
+    Portrait.run(os.getenv("GD_PORTRAIT"))
+    love.event.quit()
+    return
+  end
   love.keyboard.setKeyRepeat(true)
   loadSave()
   Tilt.init()
@@ -261,6 +272,16 @@ function love.load()
     startRun(tonumber(os.getenv("GD_LEVEL") or "") or 1)
     local dd = tonumber(os.getenv("GD_DEPTH") or "")
     if dd then Game.enter(dd); R.snapCam(G) end
+    -- GD_MENU=codex|bag: open that menu (GD_SEL picks the row; GD_KNOWN=1 fills the codex)
+    local gm = os.getenv("GD_MENU")
+    if gm then
+      if os.getenv("GD_KNOWN") then
+        for _, m in ipairs(D.monsters) do save.codex[m.id] = true end
+        for id in pairs(D.items) do save.codex[id] = true end
+      end
+      if gm == "codex" then openCodex() else openInventory() end
+      menu.sel = math.min(#menu.items, tonumber(os.getenv("GD_SEL") or "") or 1)
+    end
     -- GD_PEEK=1: stand a few steps in front of the way down (the pyramid door on the island)
     if os.getenv("GD_PEEK") and os.getenv("GD_PEEK") ~= "start" and (G.map.exit or G.map.boss) then
       local Gen, e = require "gen", G.map.exit or G.map.boss
@@ -313,7 +334,7 @@ local function testDrive(dt)
       end end
       if bx == 0 and by == 0 then Game.wait() else Game.act(bx, by) end
     elseif r == 9 then Game.wait() else Game.fire() end
-  elseif menu and state ~= "title" and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
+  elseif menu and state ~= "title" and not os.getenv("GD_MENU") and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
   -- GD_FRAMES=n: n quick frames (every 4th) for an animated look at the waves, then quit
   local nf = tonumber(os.getenv("GD_FRAMES") or "")
   if nf then
@@ -407,6 +428,29 @@ local function drawMenu()
   if menu.foot then R.textC(menu.foot, R.W / 2, y0 + 250, C.dgrey) end
 end
 
+-- Codex and bag: the selected entry as a large papercraft portrait (portrait.lua)
+-- in the free space left of the list. Drawn after R.finish at full screen resolution, so
+-- the paper detail survives; undiscovered entries show as a dark silhouette. On a
+-- phone the card tilts with it and its paper pieces slide against each other.
+local CODEX_PANEL = 156     -- largest portrait, canvas px
+local PANEL_EDGE, PANEL_GAP = 20, 22  -- margin from the screen edge, gap before the list's cursor
+drawCodexPortrait = function()
+  local it = menu.items[menu.sel]
+  if not (it and it.portrait and R.detailed) then return end
+  local x0, y0 = menuOrigin()
+  local left = math.max(PANEL_EDGE, R.safe.l + PANEL_EDGE)
+  local right = x0 - 14 - PANEL_GAP                     -- the cursor sits 14 px left of the list
+  local size = math.min(CODEX_PANEL, right - left, R.H - y0 - 60)
+  if size < 64 then return end
+  local cx, cy = right - size, y0 + 30                  -- top aligned with the first row
+  local v = R.view
+  local px = size * v.s * love.window.getDPIScale()     -- device pixels on screen
+  local img = Portrait.get(it.portrait, math.ceil(px), it.dim)
+  if not img then return end
+  local tx, ty = R.tiltNorm()                           -- the card turns with the phone
+  Portrait.drawCard(img, v.x + cx * v.s, v.y + cy * v.s, size * v.s, tx, ty)
+end
+
 function love.draw()
   R.begin()
   if state == "title" then
@@ -453,6 +497,7 @@ function love.draw()
   end
   if menu then R.flushHud(); drawMenu() end
   R.finish()
+  if menu and menu.portraits then drawCodexPortrait() end
   T.draw()
 end
 
