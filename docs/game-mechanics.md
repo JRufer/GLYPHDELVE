@@ -1,0 +1,161 @@
+# GLYPHDELVE: Game Mechanics — Heroes
+
+How the three playable heroes differ: what they start with, what only they can do, and the power-ups (relics) that grow their signature ability. Everything not listed here (hunger, energy, sneaking, shrines, the dungeon itself) works the same for all three and is covered in [gameplay-systems.md](gameplay-systems.md).
+
+Data lives in `D.heroes` and `D.items` ([`data.lua`](../data.lua)); the rules are in [`game.lua`](../game.lua). The self-test ([`selftest.lua`](../selftest.lua)) checks every number in the "signature" and "relic" rows below.
+
+---
+
+## 1. Choosing a hero
+
+**Start** (or **Level select**, then a level) opens **Choose your hero**. The last hero played is preselected (`save.hero`). The choice lasts the run: `Game.newRun(save, level, hero)` stores it as `G.hero` / `G.p.hero`.
+
+Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max health per rank, Stamina +1 max energy per rank, Armory swaps the starting Dagger for a Sword, and so on).
+
+## 2. At a glance
+
+| | **Warrior** | **Mage** | **Amazon** |
+| :--- | :--- | :--- | :--- |
+| Max health | 20 | 16 | 24 |
+| Max energy | 3 | 3 | 3 |
+| Starting kit | Dagger | Wand (off hand), Dagger (main hand) | Bow, 6 Arrows, Dagger |
+| Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
+| Melee bonus | none | none | +1 damage on every melee hit |
+| **F** does | Throws the readied dagger | Casts a magic bolt | Looses an arrow |
+| Ranged resource | The daggers themselves | Mana charges (3) | Arrows |
+| Signature relic | **Bandolier**: thrown daggers always recovered | **Focus Crystal**: a charge every 2 turns; **Mana Vessel**: +1 charge | **Huntress Knife**: 75% of arrows recovered |
+
+## 3. The F key
+
+`Game.fire()` decides what **F** (or the FIRE button) does, in this order:
+
+1. A **wand** is readied: cast a bolt (`Game.cast`). Mage only, since only she can ready a wand.
+2. A **bow** is readied: loose an arrow. Any hero who finds a bow can use it.
+3. A **dagger** is the readied weapon: the Warrior throws it (`Game.throw`). The Mage and Amazon get "Only the Warrior throws daggers".
+
+All three target the nearest visible monster within range, and a sleeping target takes double damage.
+
+---
+
+## 4. Warrior
+
+The original hero: no resource to manage beyond energy, and the only one who can throw daggers.
+
+| Stat | Value |
+| :--- | :--- |
+| Max health / energy | 20 / 3 |
+| Starting kit | Dagger (readied), 2 Food, 1 Medicine |
+| `D.heroes` flags | `throws = true` |
+
+### Signature: thrown daggers
+- **F** with a Dagger readied throws it at the nearest visible monster within **7** tiles (`Game.THROW_RANGE`).
+- Costs **1 energy** (the dagger's swing cost). Always hits.
+- Damage: a dagger roll (2–4) + the dagger's plus + half the hero's level, times **1.5** (`Game.THROW_MULT`); doubled on a sleeping target.
+- The next Dagger in the bag is readied automatically. With none left: "Out of daggers".
+- The thrown dagger loses 1 durability and **sticks in the monster** (`m.stuck`).
+
+### Relic: Bandolier
+- Without it, a dagger thrown into a monster is **lost** when the monster dies.
+- With it, every dagger stuck in a monster drops beside it when it dies: **100%** recovery. Walking over a recovered dagger with an empty hand readies it.
+- One per run.
+
+> **To be detailed later.** The Warrior is due a fuller mechanic of his own, on a par with mana and arrows. Thrown daggers plus the Bandolier are the placeholder for it.
+
+---
+
+## 5. Mage
+
+Frail, with a ranged attack that costs nothing to carry but has to recharge.
+
+| Stat | Value |
+| :--- | :--- |
+| Max health / energy | 16 / 3 |
+| Mana charges | 3 (`mana = 3`) |
+| Recharge | 1 charge every 3 turns (`recharge = 3`, `Game.MANA_RECHARGE`) |
+| Starting kit | Wand (readied, off hand), Dagger (readied, main hand), 2 Food, 1 Medicine |
+
+### Two hands
+- The **Wand** is held in the off hand (slot `wand`), her melee weapon in the main hand (slot `weapon`). Any melee weapon works alongside it: dagger, sword, axe, spear, mace.
+- The wand and a **shield share the off hand**: readying one puts the other away.
+- Only the Mage can ready a wand (`hero = "mage"` on the item). The wand never wears out.
+
+### Signature: magic bolts
+- **F** with the wand readied casts a bolt at the nearest visible monster within **8** tiles (`Game.CAST_RANGE`).
+- Costs **1 mana charge**. No charge: "No mana. It returns in a few turns", and no turn is spent.
+- **Always hits.** Damage: a wand roll (3–6) + the wand's plus + half the hero's level; doubled on a sleeping target. It costs no energy, though like any attack it pauses energy recovery that turn.
+- **Recharge:** while below maximum, a counter (`p.manaTick`) goes up by one at the end of every turn, whatever the Mage did, including casting. When it reaches 3 she regains one charge and it resets. At full charges the counter rests at 0.
+- The HUD shows charges as a cyan **mp** row above energy.
+
+### Relics
+| Relic | Effect | Limit |
+| :--- | :--- | :--- |
+| **Focus Crystal** | A charge every **2** turns instead of 3 (`Game.manaRecharge()`). | One per run |
+| **Mana Vessel** | **+1** maximum charge, and one charge filled at once. | Stacks: every one found adds another |
+
+---
+
+## 6. Amazon
+
+The toughest hero, strongest in melee, and an archer from the first turn.
+
+| Stat | Value |
+| :--- | :--- |
+| Max health / energy | 24 / 3 |
+| Melee bonus | +1 damage on every melee hit (`melee = 1`) |
+| Starting kit | Bow (readied), 6 Arrows, Dagger (readied), 2 Food, 1 Medicine |
+
+The Dagger is there so she has a melee weapon; she cannot throw it.
+
+### Signature: the bow
+- **F** looses an arrow at the nearest visible monster within **9** tiles. Uses 1 Arrow; **85%** to hit.
+- Damage: a bow roll (3–6) + the bow's plus + half the hero's level; doubled on a sleeping target. The bow loses 1 durability per shot (45 when new).
+- More Arrows are found as loot in bundles of 5–10.
+- **Every arrow that hits stays in the monster** (`m.arrows` counts them). Arrows that miss are gone.
+
+### Relic: Huntress Knife
+- Without it, the arrows in a monster are **lost** when it dies.
+- With it, when a monster dies **each** arrow stuck in it has a **75%** chance (`Game.ARROW_RECOVER`) to drop beside it, as one bundle. Six arrows in a kill gives 4 or 5 back on average.
+- One per run.
+
+Any hero who finds a bow shoots it the same way and their arrows stick the same way, but only the Amazon can find the Huntress Knife.
+
+---
+
+## 7. Relics (hero power-ups)
+
+Relics are items of `kind = "relic"`:
+
+- **Taken on pickup**: they take effect at once, last the whole run, and **never use a bag slot** (`takeRelic` in `game.lua`; held in `p.relics`). They are listed in the HUD under the equipment.
+- **Only for their hero**: each has `hero = "<id>"`, and `rollLoot` skips relics that belong to another hero, so a Warrior never finds a Mana Vessel.
+- **Where they come from**: the normal loot table from **depth 2** on (monster drops, chests, the Pedlar), and they count as "good" loot for gilded chests and the Pedlar's best slot.
+- One-per-run relics (Bandolier, Focus Crystal, Huntress Knife) stop appearing once held; the Mana Vessel keeps appearing.
+
+| Relic | Hero | Loot weight | From depth |
+| :--- | :--- | :---: | :---: |
+| Bandolier | Warrior | 3 | 2 |
+| Focus Crystal | Mage | 2 | 2 |
+| Mana Vessel | Mage | 3 | 2 |
+| Huntress Knife | Amazon | 3 | 2 |
+
+(For comparison: Food has weight 10, a Sword 3, each charm 1.)
+
+## 8. Technical reference
+
+| What | Where |
+| :--- | :--- |
+| Hero definitions (stats, kit, flags) | `D.heroes`, `D.heroById` in `data.lua` |
+| Wand and relic items | `D.items.wand`, `.focus`, `.vessel`, `.huntknife`, `.bandolier`; relic rows in `D.loot` |
+| Run setup from a hero | `Game.newRun(save, level, hero)`; `Game.hero()` returns the current definition |
+| F key dispatch, bolts, arrows, throwing | `Game.fire`, `Game.cast`, `Game.throw` |
+| Mana recharge | `endTurn` (`p.mana`, `p.maxMana`, `p.manaTick`), `Game.manaRecharge()` |
+| Recovery on death | `killMon` (`m.stuck` daggers, `m.arrows` count) |
+| Equipment slots | `Game.slotOf(item)`: `weapon`, `bow`, `shield`, `armor`, `wand` |
+| Hero art | `PLAYER_BODY`, `HERO_BODIES`, `HERO_SPLIT`, `GEAR` in `tools/glyph_designs.py`; `playerStack` in `render.lua` |
+| Hero select | `openHeroes(level)` in `main.lua` |
+| Test hooks | `GD_HERO=warrior\|mage\|amazon` (with `GD_TEST`), `GD_TITLE=heroes` |
+
+### Adding a hero
+1. Add a row to `D.heroes` (id, name, hp, en, kit, any flags, a one-line `desc`).
+2. Draw the body in `HERO_BODIES` with a `HERO_SPLIT` (the number of body layers below the hands), run `tools/export_glyphs.py` (and `tools/subset_fonts.py` if it uses new glyphs).
+3. Add the starting kit string to `KIT` in `portrait.lua` so the hero select card shows it.
+4. Put the signature mechanic behind a flag or slot check in `Game.fire`, add its relics to `D.items` and `D.loot` with `hero = "<id>"`, and cover it in `selftest.lua`.

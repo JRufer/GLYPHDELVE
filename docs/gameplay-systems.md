@@ -6,6 +6,7 @@ This document details every gameplay system currently implemented in **GLYPHDELV
 
 ## 1. Core Run Structure & Victory Condition
 
+- **Heroes** (`D.heroes`): after choosing Start or a level you pick the **Warrior**, **Mage** or **Amazon**. Their stats, signature abilities and power-up relics are documented in [game-mechanics.md](game-mechanics.md).
 - **Levels** (`D.levels` in [`data.lua`](../data.lua)): the title screen's **Level select** starts a run in either level; **Start** begins Level I. Each level is a separate eight-depth run with its own monsters, boss and prize (see [section 10](#10-level-ii-the-isle-of-sands)).
 - **Goal (Level I)**: Descend through **8 depths** (`D.MAXDEPTH = 8`), defeat the **Vault Warden** in **The Ember Vault** (Depth 8), and walk over the dropped **Sunstone** (`sunstone`) to carry stolen daylight back to the surface.
 - **Permadeath & Meta-Progression**: Death ends the current run (`G.dead = true`). Both victories and deaths award **Embers**, which are spent on permanent **Legacy** upgrades from the Title screen.

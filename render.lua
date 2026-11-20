@@ -258,12 +258,14 @@ end
 -- The player's look follows the gear: body layers with the equipped weapon,
 -- shield and bow slotted in (see GEAR in tools/glyph_designs.py). Cached per loadout.
 local gearCache = {}
+-- hero: "warrior" uses STK.player; the others their own body from STK.heroes
 local function playerStack(p)
-  local w, sh, bow = p.weapon and p.weapon.id, p.shield ~= nil, p.bow ~= nil
-  local key = (w or "-") .. (sh and "S" or "") .. (bow and "B" or "")
+  local w, sh, bow, wand = p.weapon and p.weapon.id, p.shield ~= nil, p.bow ~= nil, p.wand ~= nil
+  local hero = p.hero or "warrior"
+  local key = hero .. (w or "-") .. (sh and "S" or "") .. (bow and "B" or "") .. (wand and "W" or "")
   local lay = gearCache[key]
   if lay then return lay end
-  local body, gear, split = STK.player, STK.gear, STK.playerSplit
+  local body, gear, split = STK.heroes[hero] or STK.player, STK.gear, STK.heroSplit[hero] or STK.playerSplit
   lay = {}
   local function add(t) if t then for _, L in ipairs(t) do lay[#lay + 1] = L end end end
   for i = 1, split do
@@ -271,7 +273,7 @@ local function playerStack(p)
     if i == 2 and bow and sh then add(gear.bow_back) end   -- behind the mail and arms
   end
   add(w and gear[w])
-  if sh then add(gear.shield) elseif bow then add(gear.bow_hand) end
+  if wand then add(gear.wand) elseif sh then add(gear.shield) elseif bow then add(gear.bow_hand) end
   for i = split + 1, #body do lay[#lay + 1] = body[i] end
   gearCache[key] = lay
   return lay
@@ -1048,6 +1050,11 @@ function R.drawHud(G)
   R.text("en", M, y, C.yellow)
   for i = 1, p.maxen do R.text(GL.PIP, M + 16 + i * 8, y, i <= p.en and C.yellow or C.dgrey) end
   y = y - LH
+  if p.maxMana > 0 then -- the Mage's charges
+    R.text("mp", M, y, C.cyan)
+    for i = 1, p.maxMana do R.text(GL.PIP, M + 16 + i * 8, y, i <= p.mana and C.cyan or C.dgrey) end
+    y = y - LH
+  end
   R.text("lv " .. p.lv, M, y, C.white)
   R.text("(" .. p.xp .. "/" .. (40 * p.lv) .. ")", M + (#("lv " .. p.lv) + 1) * 8, y, C.gold); y = y - LH
   local function line(it, dim)
@@ -1058,8 +1065,13 @@ function R.drawHud(G)
     local low = it.dur and it.dur <= 8
     R.text(name, M + 16, y, low and C.red or (dim and C.grey or C.white)); y = y - LH
   end
-  for _, s in ipairs { "armor", "shield", "bow", "weapon" } do if p[s] then line(p[s]) end end
+  for _, s in ipairs { "armor", "shield", "bow", "wand", "weapon" } do if p[s] then line(p[s]) end end
   for i = #p.bag, 1, -1 do if D.items[p.bag[i].id].kind == "charm" then line(p.bag[i], true) end end
+  for id, n in pairs(p.relics) do -- relics: hero power-ups held for the run
+    local d = D.items[id]
+    R.text(d.g, M, y, d.col)
+    R.text(d.name .. (n > 1 and (" x" .. n) or ""), M + 16, y, C.grey); y = y - LH
+  end
   local hn, hc = Game.hungerName()
   if hn then R.text(hn, M, y, hc); y = y - LH end
   if p.slow > 0 then R.text("Slowed", M, y, C.cyan); y = y - LH end

@@ -63,12 +63,15 @@ local function inkOf(key)
 end
 
 -- the hero as play draws him: body layers with the gear slotted in (render.lua playerStack)
-local function heroStack(gear)
-  local w, sh, bow
-  for id in (gear or "dagger"):gmatch("[^,]+") do
-    if id == "shield" then sh = true elseif id == "bow" then bow = true elseif id ~= "none" then w = id end
+-- hero: nil/"warrior", "mage" or "amazon"; gear defaults to that hero's starting kit
+local KIT = { warrior = "dagger", mage = "wand,dagger", amazon = "bow,dagger" }
+local function heroStack(gear, hero)
+  local w, sh, bow, wand
+  for id in (gear or KIT[hero or "warrior"]):gmatch("[^,]+") do
+    if id == "shield" then sh = true elseif id == "bow" then bow = true elseif id == "wand" then wand = true
+    elseif id ~= "none" then w = id end
   end
-  local body, gr, split = STK.player, STK.gear, STK.playerSplit
+  local body, gr, split = STK.heroes[hero] or STK.player, STK.gear, STK.heroSplit[hero] or STK.playerSplit
   local lay = {}
   local function add(t) if t then for _, L in ipairs(t) do lay[#lay + 1] = L end end end
   for i = 1, split do
@@ -76,7 +79,7 @@ local function heroStack(gear)
     if i == 2 and bow and sh then add(gr.bow_back) end
   end
   add(w and gr[w])
-  if sh then add(gr.shield) elseif bow then add(gr.bow_hand) end
+  if wand then add(gr.wand) elseif sh then add(gr.shield) elseif bow then add(gr.bow_hand) end
   for i = split + 1, #body do lay[#lay + 1] = body[i] end
   return lay, 1.4
 end
@@ -94,7 +97,7 @@ local function resolve(name)
   if kind == "mon" and STK.mon[id] then return STK.mon[id], 1.4 * (STK.monZoom[id] or 1) end
   if kind == "item" and STK.item[id] then return STK.item[id], 1 end
   if kind == "terrain" and STK.terrain[id] then return STK.terrain[id], 1 end
-  if kind == "hero" and STK.heroes[id] then return STK.heroes[id], 1.4 end
+  if kind == "hero" and (STK.heroes[id] or id == "warrior") then return heroStack(os.getenv("GD_GEAR"), id) end
   error("no design called " .. tostring(name))
 end
 

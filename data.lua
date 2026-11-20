@@ -50,6 +50,8 @@ D.items = {
   bow    = {name="Bow",    g=")", col=C.brown, kind="bow", dmg={3,6}, dur=45, desc="Press F to loose an arrow"},
   arrows = {name="Arrows", g="-", col=C.cream, kind="ammo", stack=true, desc="Ammunition for a bow"},
   shield = {name="Shield", g="]", col=C.brown, kind="shield", dur=40, desc="Blocks blows. Waiting braces it"},
+  -- the Mage's wand: held in the off hand (instead of a shield), fires magic bolts
+  wand   = {name="Wand",   g="/", col=C.cyan, kind="wand", dmg={3,6}, hero="mage", desc="Press F to cast a bolt. One mana charge each"},
   cloak  = {name="Cloak",  g="n", col=C.orange, kind="armor", armor=1, desc="Armor 1"},
   mail   = {name="Mail",   g="H", col=C.grey,   kind="armor", armor=2, desc="Armor 2"},
   -- charms: passive while carried
@@ -59,6 +61,12 @@ D.items = {
   leaf    = {name="Leaf",    g="*", col=C.green,  kind="charm", desc="Hunger grows slower"},
   cinder  = {name="Cinder",  g="*", col=C.ember,  kind="charm", desc="Your light reaches further"},
   fang    = {name="Fang",    g="v", col=C.bone,   kind="charm", desc="Kills restore 1 health"},
+  -- relics: hero power-ups. Taken on pickup (no bag slot), last the whole run,
+  -- and only ever found by the hero they belong to (hero=)
+  focus     = {name="Focus Crystal", g="*", col=C.cyan,   kind="relic", hero="mage",    desc="Regain a mana charge every 2 turns instead of 3"},
+  vessel    = {name="Mana Vessel",   g="o", col=C.blue,   kind="relic", hero="mage",    desc="+1 mana charge. Each one found adds another"},
+  huntknife = {name="Huntress Knife", g="!", col=C.orange, kind="relic", hero="amazon", desc="75% of the arrows in a fallen foe are recovered"},
+  bandolier = {name="Bandolier",     g="=", col=C.brown,  kind="relic", hero="warrior", desc="Daggers thrown into a foe are recovered when it falls"},
   -- consumables
   food     = {name="Food",     g="%", col=C.orange, kind="use", stack=true, desc="Fills the belly"},
   medicine = {name="Medicine", g="&", col=C.red,    kind="use", stack=true, desc="Restores health"},
@@ -80,7 +88,23 @@ D.loot = {
   {"whet",3,2},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
   {"mace",2,4},{"bow",3,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
   {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
+  -- relics (each hero only rolls its own; Focus and the retrieval relics once per run)
+  {"focus",2,2},{"vessel",3,2},{"huntknife",3,2},{"bandolier",3,2},
 }
+
+-- HEROES -----------------------------------------------------------------
+-- Chosen on the title screen. Legacy upgrades apply to all of them on top of these.
+-- kit: starting items, the first of each kind equipped. See docs/game-mechanics.md.
+D.heroes = {
+  { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "dagger" }, throws = true,
+    desc = "Steel and grit. The only hero who throws daggers" },
+  { id = "mage", name = "Mage", hp = 16, en = 3, mana = 3, recharge = 3, kit = { "wand", "dagger" },
+    desc = "Magic bolts from a wand. Mana charges refill over time" },
+  { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, arrows = 6,
+    desc = "Strong and quick to shoot. Starts with a bow and 6 arrows" },
+}
+D.heroById = {}
+for _, h in ipairs(D.heroes) do D.heroById[h.id] = h end
 
 -- MONSTERS -------------------------------------------------------------
 -- ai: melee | erratic | ranged | web | slow | phase | boss

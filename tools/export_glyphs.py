@@ -39,8 +39,9 @@ w('-- glow, flip. Edit the Python designs and re-run the exporter rather than th
 w('local GL = {}')
 w('GL.player = ' + stack(D.PLAYER_BODY) + '\n')
 w('GL.heroes = {')
-for k, lay in D.HEROES.items(): w('  %s = %s,' % (k, stack(lay, '    ')))
+for k, lay in D.HERO_BODIES.items(): w('  %s = %s,' % (k, stack(lay, '    ')))
 w('}')
+w('GL.heroSplit = { ' + ', '.join('%s = %d' % kv for kv in D.HERO_SPLIT.items()) + ' }')
 w('GL.playerSplit = %d' % D.PLAYER_SPLIT)
 w('GL.gear = {')
 for k, lay in D.GEAR.items(): w('  %s = %s,' % (k, stack(lay, '    ')))
@@ -76,7 +77,7 @@ used = {}
 def add(lay):
     for g, z, c, o in lay: used.setdefault(o.get('f', 'cjk'), set()).add(g)
 add(D.PLAYER_BODY); add(D.torch_layers()); add(D.torch_sand())
-for d in (D.MONSTERS, D.ITEMS, D.TERRAIN, D.GEAR, D.HEROES):
+for d in (D.MONSTERS, D.ITEMS, D.TERRAIN, D.GEAR, D.HERO_BODIES):
     for lay in d.values(): add(lay)
 for b in WALLS:
     for s in range(N): add(D.wall(b, s))

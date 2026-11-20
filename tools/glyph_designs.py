@@ -67,17 +67,23 @@ GEAR = {
     L('弓', 0.74, '#8a5a2a', s=0.9, dx=LH - 0.04, dy=-0.04),       # bow
     L('丨', 0.76, '#f5ead0', s=0.74, dx=LH - 0.16, dy=-0.04),      # string
   ],
+  'wand': [                                                       # the Mage's wand, left hand
+    L('丨', 0.72, '#4a3058', s=0.52, dx=LH, dy=0.0, r=-15),          # dark wood
+    L('◇', 0.84, '#9ad8ff', s=0.2, dx=LH - 0.07, dy=-0.24, glow=0.6), # crystal setting
+    L('◆', 0.88, '#60c8ff', s=0.14, dx=LH - 0.07, dy=-0.24, glow=1.3),
+  ],
   'bow_back': [
     L('弓', 0.40, '#7a4e24', s=0.85, r=-40, dx=-0.12, dy=-0.16),   # slung across the back
   ],
 }
 
-# --------------------------------------------------------------- NEW HEROES
-# Built on the hero's stack (feet, garment, torso, arms; then the kit in hand at
-# about z 0.72; then head and hair on top). Each is complete with a default kit.
-HEROES = {
-  # Mage: pale skin, raven hair, a thin blue robe with an embroidered collar,
-  # a staff tipped with a glowing crystal
+# --------------------------------------------------------------- HEROES
+# The Mage and the Amazon follow the Warrior's stack (PLAYER_BODY): feet,
+# garment, torso, arms; then whatever gear is held (GEAR, inserted after
+# HERO_SPLIT[id] body layers); then neck, head and hair on top.
+HERO_BODIES = {
+  # Mage: pale skin, raven hair, a thin blue robe with an embroidered collar.
+  # Wand in the left hand (GEAR 'wand'), her melee weapon in the right.
   'mage': [
     L('八', 0.05, '#16285e', s=0.95, dy=0.18),                     # robe hem pooling at the feet
     L('冂', 0.26, '#2a52a8', s=0.82, dy=0.1),                      # thin robe falling straight
@@ -85,10 +91,6 @@ HEROES = {
     L('丨', 0.42, '#6a8ae0', s=0.46, dy=0.16),                     # robe's front seam
     L('一', 0.48, '#c8d4f0', s=0.44, dy=0.12),                     # silver sash
     L('大', 0.64, '#3a6ad0', s=0.92, dy=-0.02),                    # shoulders, long sleeves
-    L('・', 0.68, '#f6e4d8', s=0.2, dx=-0.36, dy=0.2),             # pale hand at the sleeve
-    L('丨', 0.72, '#5a3a20', s=1.15, dx=R, dy=-0.16),              # staff
-    L('◇', 0.88, '#9ad8ff', s=0.3, dx=R, dy=-0.7, glow=0.6),       # crystal cage
-    L('◆', 0.92, '#60c8ff', s=0.2, dx=R, dy=-0.7, glow=1.2),       # crystal
     L('◡', 0.78, '#e0c060', s=0.5, dy=0.14, f='sym'),              # embroidered collar, gold thread
     L('∨', 0.80, '#f0d880', s=0.3, dy=0.2, f='sym'),               # V of the neckline
     L('⁘', 0.82, '#a8c8ff', s=0.22, dx=0.17, dy=0.16, f='sym'),    # stitched pattern
@@ -98,8 +100,8 @@ HEROES = {
     L('◓', 1.06, '#1e2a40', s=0.46),                               # raven hair parted over the crown
     L('・', 1.12, '#40e0ff', s=0.13, dy=-0.12, glow=1.0),          # circlet gem
   ],
-  # Amazon: broad-shouldered, sun-browned, in leather with a quiver on her back
-  # and a recurve bow in her left hand
+  # Amazon: broad-shouldered, sun-browned, in leather, a quiver on her back.
+  # Her bow is GEAR 'bow_hand' (left hand), her melee weapon in the right.
   'amazon': [
     L('人', 0.05, '#4a2a12', s=0.8, dy=0.14),                      # leather boots
     L('川', 0.24, '#8a5428', s=0.62, dy=0.16),                     # strip skirt (pteruges)
@@ -111,13 +113,12 @@ HEROES = {
     L('ノ', 0.70, '#4a2a12', s=0.5, dy=0.08),                      # quiver strap across it
     L('二', 0.68, '#6a3e1a', s=0.22, dx=0.5, dy=0.16),             # leather bracers
     L('二', 0.68, '#6a3e1a', s=0.22, dx=-0.5, dy=0.16),
-    L('弓', 0.74, '#7a4a20', s=0.95, dx=LH - 0.1, dy=-0.04),       # recurve bow
-    L('｜', 0.76, '#f5ead0', s=0.8, dx=LH - 0.3, dy=-0.04),        # bowstring
     L('●', 0.96, '#d0906a', s=0.44),                               # sun-browned face
     L('◓', 1.06, '#3a1e10', s=0.48),                               # dark hair
     L('一', 1.10, '#c03020', s=0.4, dy=-0.04),                     # red headband
   ],
 }
+HERO_SPLIT = {'mage': 6, 'amazon': 10}
 
 # --------------------------------------------------------------- MONSTERS
 MONSTERS = {
@@ -368,6 +369,37 @@ MON_ZOOM = {'ogre': 1.25, 'warden': 1.6, 'hatch': 0.9, 'wriggler': 0.95, 'skel':
 # ------------------------------------------------------------------ ITEMS
 # lying on the ground: small (about 0.6-0.8 tile), mostly at an angle
 ITEMS = {
+  'wand': [
+    L('丨', 0.06, '#4a3058', s=0.6, r=45),
+    L('一', 0.10, '#c0a060', s=0.18, r=45, dx=-0.04, dy=0.04),
+    L('◇', 0.12, '#9ad8ff', s=0.24, dx=0.2, dy=-0.2, glow=0.6),
+    L('◆', 0.16, '#60c8ff', s=0.16, dx=0.2, dy=-0.2, glow=1.3),
+  ],
+  # relics (hero power-ups)
+  'focus': [   # Focus Crystal: a faceted shard on a little silver mount
+    L('凵', 0.04, '#9aa4ae', s=0.5, dy=0.16),
+    L('◆', 0.12, '#2a7ab0', s=0.6),
+    L('◇', 0.18, '#9ad8ff', s=0.62, glow=0.6),
+    L('・', 0.24, '#ffffff', s=0.18, dx=-0.1, dy=-0.12, glow=1.0),
+  ],
+  'vessel': [  # Mana Vessel: a stoppered flask of blue light
+    L('●', 0.06, '#1a3a7a', s=0.62, dy=0.08),
+    L('●', 0.12, '#3a7ae0', s=0.5, dy=0.08, glow=0.8),
+    L('口', 0.20, '#c0a060', s=0.22, dy=-0.26),
+    L('・', 0.22, '#c0e8ff', s=0.2, dx=-0.08, dy=0.0, glow=1.0),
+  ],
+  'huntknife': [  # Huntress Knife: a curved skinning knife with a bound grip
+    L('ノ', 0.06, '#d8e0e8', s=0.62, dx=0.1, dy=-0.1, glow=0.2),
+    L('三', 0.10, '#8a5428', s=0.24, r=45, dx=-0.16, dy=0.16),
+    L('〃', 0.12, '#c03020', s=0.2, dx=-0.26, dy=0.26),
+  ],
+  'bandolier': [  # Bandolier: a leather belt of dagger sheaths
+    L('ノ', 0.04, '#6a3e1a', s=0.85),
+    L('川', 0.10, '#3a2010', s=0.42, r=-40),
+    L('丨', 0.14, '#d8e0e8', s=0.24, dx=-0.12, dy=-0.1, glow=0.2),
+    L('丨', 0.14, '#d8e0e8', s=0.24, dx=0.06, dy=0.06, glow=0.2),
+    L('・', 0.16, '#e0b040', s=0.16, dx=0.24, dy=0.24),
+  ],
   'dagger': [
     L('丨', 0.06, '#d8e0e8', s=0.55, r=45, dx=0.08, dy=-0.08, glow=0.2),
     L('一', 0.10, '#e0b040', s=0.3, r=45, dx=-0.06, dy=0.06),
