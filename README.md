@@ -96,7 +96,8 @@ Things worth knowing:
 | `tools/glyph_designs.py` | Source of the stacked-glyph designs; `python3 tools/export_glyphs.py` regenerates `glyphs.lua` |
 | `portrait.lua` | Large papercraft portraits of creatures and items for the codex and bag; also a PNG export tool (`GD_PORTRAIT`) |
 | `tools/subset_fonts.py` | Rebuilds the two subset fonts in `fonts/` after a design uses a new glyph |
-| `fonts/` | Subsets of Noto Sans CJK and DejaVu Sans used by the stacked glyphs, with their licences |
+| `logo.lua` | The title-screen logo: stacked stone letters between copper bars, built from glyph layers |
+| `fonts/` | Subsets of Noto Sans CJK and DejaVu Sans used by the stacked glyphs, and the logo's typeface (Metamorphous, renamed), with their licences |
 | `sfx.lua` | Synthesised sound effects and ambience |
 | `main.lua` | States, menus, input, save file |
 | `touch.lua` | On-screen touch controls (d-pad, buttons) |
@@ -104,4 +105,4 @@ Things worth knowing:
 | `android/` | APK build script and launcher icons |
 | `selftest.lua` | `GD_LOGIC=1 love .` runs a headless rules smoke test |
 
-Font: Press Start 2P (SIL OFL 1.1), see `FONT-LICENSE.txt`.
+Font: Press Start 2P (SIL OFL 1.1), see `FONT-LICENSE.txt`. Logo typeface: Metamorphous by Sorkin Type Co (SIL OFL 1.1), see `fonts/LICENSE-Metamorphous.txt`.

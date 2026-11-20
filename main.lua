@@ -9,6 +9,8 @@ local Tilt = require "tilt"
 local C, GL = D.C, D.G
 
 local Portrait = require "portrait"
+local Logo = require "logo"
+local Gen = require "gen"
 local drawCodexPortrait
 local VERSION = "v0.1"
 -- build.sh writes buildinfo.lua ("build 61") into packaged builds; running from source has none
@@ -196,6 +198,7 @@ local function openPause()
 end
 
 local titleSel = 1
+local LOGO_W = 440   -- title logo width, canvas px
 local titleItems = T.mobile and { "Start", "Level select", "Legacy", "Codex", "Settings", "Quit" }
   or { "Start", "Level select", "Legacy", "Codex", "Settings", "Fullscreen", "Quit" }
 
@@ -207,9 +210,65 @@ local function startRun(level, hero)
   state = "play"
   endInfo = nil
 end
+-- The menu's backdrop is level 1's forest floor with the whole map in view and
+-- no hero: the camera drifts slowly from one open clearing to another.
+local PAN_SPEED = 0.55   -- tiles per second
+local function openness(m, x, y)
+  local n = 0
+  for dy = -3, 3 do for dx = -3, 3 do if Gen.walk[Gen.get(m, x + dx, y + dy)] then n = n + 1 end end end
+  return n
+end
+local function nextClearing(bd)
+  local m = G.map
+  local best, bs
+  for _, c in ipairs(Gen.freeCells(m)) do
+    local d = math.sqrt((c.x - bd.x) ^ 2 + (c.y - bd.y) ^ 2)
+    if d >= 14 and d <= 40 then
+      local s = openness(m, c.x, c.y) + love.math.random() * 12
+      if not bs or s > bs then best, bs = c, s end
+    end
+  end
+  best = best or Gen.freeCells(m)[1]
+  bd.goal, bd.dist = best, Gen.bfs(m, best.x, best.y)
+end
+local function startBackdrop()
+  local m, p = G.map, G.p
+  for i = 1, m.w * m.h do G.seen[i], G.vis[i] = true, true end
+  if D.outdoor[m.biome] then for i = 1, m.w * m.h do G.light[i] = math.max(G.light[i] or 0, 0.3) end end
+  G.backdrop = { x = p.x, y = p.y, vx = 0, vy = 0 }
+  nextClearing(G.backdrop)
+end
+-- glide toward a point a few steps along the path to the goal, easing the velocity
+local function panBackdrop(dt)
+  local bd, m, p = G.backdrop, G.map, G.p
+  local tx, ty = math.floor(bd.x + 0.5), math.floor(bd.y + 0.5)
+  if bd.dist[Gen.idx(m, tx, ty)] then
+    for _ = 1, 4 do
+      local here, nx, ny = bd.dist[Gen.idx(m, tx, ty)], tx, ty
+      for dy = -1, 1 do for dx = -1, 1 do
+        local d = bd.dist[Gen.idx(m, tx + dx, ty + dy)]
+        if d and d < here then here, nx, ny = d, tx + dx, ty + dy end
+      end end
+      tx, ty = nx, ny
+    end
+  else
+    tx, ty = bd.goal.x, bd.goal.y
+  end
+  local dx, dy = tx - bd.x, ty - bd.y
+  local d = math.sqrt(dx * dx + dy * dy)
+  if math.abs(bd.goal.x - bd.x) + math.abs(bd.goal.y - bd.y) < 1.5 then nextClearing(bd) end
+  local wx, wy = 0, 0
+  if d > 0.01 then wx, wy = dx / d * PAN_SPEED, dy / d * PAN_SPEED end
+  local e = math.min(1, dt * 0.8)
+  bd.vx, bd.vy = bd.vx + (wx - bd.vx) * e, bd.vy + (wy - bd.vy) * e
+  bd.x, bd.y = bd.x + bd.vx * dt, bd.y + bd.vy * dt
+  p.x, p.y, p.rx, p.ry = bd.x, bd.y, bd.x, bd.y
+end
+
 toTitle = function()
   R.clearFx()
   G = Game.newRun(save) -- backdrop
+  startBackdrop()
   R.snapCam(G)
   state = "title"
 end
@@ -414,6 +473,7 @@ function love.update(dt)
   if test then testDrive(dt) end
   T.update(dt, touchCtx())
   P.update(dt, touchCtx())
+  if state == "title" and G and G.backdrop then panBackdrop(dt) end
   R.update(dt, G)
   S.update(dt, ambience())
   if G then
@@ -507,12 +567,12 @@ end
 function love.draw()
   R.begin()
   if state == "title" then
-    R.drawWorld(G, 0.45)
-    R.veil(0.25)
+    R.drawWorld(G, 0.55)
+    R.veil(0.2)
     if not menu then
       local ox, oy = origin()
-      R.textC("GLYPHDELVE", R.W / 2, oy + 56, C.white, 4)
-      R.textC("eight stairs down, one light up", R.W / 2, oy + 100, C.dgrey)
+      -- the logo itself is drawn after R.finish, at full resolution (Logo.draw below)
+      R.textC("eight stairs down, one light up", R.W / 2, oy + 24 + Logo.height(LOGO_W) + 16, C.grey)
       for i, name in ipairs(titleItems) do
         local sel = i == titleSel
         local label = name
@@ -550,6 +610,7 @@ function love.draw()
   end
   if menu then R.flushHud(); drawMenu() end
   R.finish()
+  if state == "title" and not menu then local _, oy = origin(); Logo.draw(R.W / 2, oy + 24, LOGO_W) end
   if menu and menu.portraits then drawCodexPortrait() end
   T.draw()
 end

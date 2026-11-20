@@ -96,7 +96,15 @@ The codex and the bag show the selected entry as a large **papercraft** portrait
 - Same camera as play, seen from 4 tiles off-centre so the layers fan out. Only drawn in the stacked glyph style.
 - **Tilts with the phone**: each paper piece is kept as its own cropped canvas, so every frame the card is re-composed with the pieces sliding by height (`PARALLAX`) and drawn through an 8x8 mesh that turns it in 3D (up to `MAX_TURN`, 14 degrees). It follows the same smoothed tilt as the world (`R.tiltNorm()`), so the Tilt setting scales it and 0 turns it off. `GD_TILT=sweep` circles the tilt for testing.
 
-### 2.5 Stacked-Glyph Art & Fonts
+### 2.5 Title Screen: Logo & Backdrop
+
+The menu screen's logo ([`logo.lua`](../logo.lua)) is drawn live after `R.finish`, at full screen resolution, with no backdrop of its own. It is built the way the world is: the word **GLYPHDELVE** in `fonts/logo-stone.ttf` is printed nine times at rising heights, dark sides to a light top face, each layer scaled out from a camera below the word (the same `k = H / (H - z)` fan as the world). The top face (cap colour with a texture of small `石` and `∴` glyphs, clipped to the letters with a stencil) is drawn once per size into a canvas. The copper bars are squashed `■` glyphs in three layers with `◀` end caps, and each letter has a `●`/`・` rivet beneath it. The whole logo leans with phone tilt (`R.lean`) and the camera's idle sway. `Logo.draw(cx, topY, width)` takes canvas coordinates; `main.lua` places it 440 canvas px wide above the menu.
+
+Behind it, `toTitle` builds level 1's first floor as before, then `startBackdrop` reveals the whole map and hides the hero (`G.backdrop`). `panBackdrop` glides the camera at `PAN_SPEED` (0.55 tiles/s) toward an open clearing 14-40 tiles away (chosen by how many walkable cells surround it), following the map's BFS distance field a few steps ahead with eased velocity, then picks the next clearing.
+
+`fonts/logo-stone.ttf` is **Metamorphous** by Sorkin Type Co (SIL OFL 1.1), converted to TrueType and renamed "Glyphdelve Logo" because "Metamorphous" is a Reserved Font Name; see `fonts/LICENSE-Metamorphous.txt`.
+
+### 2.6 Stacked-Glyph Art & Fonts
 Designs live in [`tools/glyph_designs.py`](../tools/glyph_designs.py). After editing them:
 ```bash
 python3 tools/export_glyphs.py   # regenerates glyphs.lua (and its GL.glyphs list)
@@ -191,7 +199,7 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
   ./build.sh
   ```
   Produces in `dist/`:
-  - `dist/glyphdelve.love` — Cross-platform LÖVE archive packing `./*.lua`, `font.ttf`, and `FONT-LICENSE.txt`.
+  - `dist/glyphdelve.love` — Cross-platform LÖVE archive packing `./*.lua`, `font.ttf`, `FONT-LICENSE.txt` and `fonts/`.
   - `dist/glyphdelve-windows.zip` — Standalone Windows x64 executable (`love.exe` fused with `glyphdelve.love` + DLLs).
   - `dist/glyphdelve-linux.tar.gz` — Standalone Linux x86_64 bundle (extracted LÖVE 11.5 AppImage + launcher script).
   - `dist/glyphdelve-android.apk` — Signed Android release APK (`com.jrufer.glyphdelve`).

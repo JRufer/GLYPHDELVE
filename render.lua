@@ -836,7 +836,7 @@ function R.drawWorld(G, dim)
       end
     end
   end
-  if not G.dead then
+  if not G.dead and not G.backdrop then   -- the menu's backdrop has no hero
     local ox, oy = lungeOff(p)
     local hop = math.sin(math.pi * p.hop) * 0.5
     if R.detailed then
