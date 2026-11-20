@@ -108,6 +108,10 @@ Sandy biomes (`Gen.sandy`: `desert`, `tomb`, `necropolis`, `sandcave`, `sunvault
 
 ---
 
+### 2.6 3D Scenes & Films ([`tools/glyph3d/`](../tools/glyph3d/README.md))
+
+A separate three.js toolkit renders the same designs in a real 3D scene: terrain stays flat in the stacked-glyph language while actors stand up as cut-paper figures drawn from a signed-distance-field glyph atlas. It builds interactive pages and frame-exact films from short scene scripts and is not part of the game build. See its README for the pipeline.
+
 ## 3. Save System & Configuration (`save.lua`)
 
 LÖVE writes save data to its platform-specific user data directory (`love.filesystem.getSaveDirectory()`):
