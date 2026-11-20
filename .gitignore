@@ -1,4 +1,5 @@
 dist/
 .cache/
 *.love
+buildinfo.lua
 __pycache__/
