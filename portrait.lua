@@ -27,12 +27,17 @@ local VIEWS = { { name = "top", lean = 0 }, { name = "angle", lean = 4 } }
 
 local fonts, ink = {}, {}
 
+-- One pixel per unit, always. On high-density screens (phones) LÖVE otherwise
+-- makes canvases and fonts at the display's DPI scale, so a canvas asked for at
+-- 512 holds 1300+ pixels and the ink measured in inkOf lands in the wrong place.
+local function newCanvas(w, h) return love.graphics.newCanvas(w, h, { dpiscale = 1 }) end
+
 -- the inked box of a glyph, relative to where love.graphics.print puts it
 local function inkOf(key)
   if ink[key] then return ink[key] end
   local f, g = key:match("^(%a+):(.+)$")
   local fo = fonts[f]
-  local c = love.graphics.newCanvas(EM * 2, EM * 2)
+  local c = newCanvas(EM * 2, EM * 2)
   love.graphics.setCanvas(c)
   love.graphics.clear(0, 0, 0, 0)
   love.graphics.setFont(fo)
@@ -78,8 +83,8 @@ end
 
 local function loadFonts()
   if fonts.cjk then return end
-  fonts.cjk = love.graphics.newFont("fonts/glyphs-cjk.otf", EM)
-  fonts.sym = love.graphics.newFont("fonts/glyphs-sym.ttf", EM)
+  fonts.cjk = love.graphics.newFont("fonts/glyphs-cjk.otf", EM, "normal", 1)
+  fonts.sym = love.graphics.newFont("fonts/glyphs-sym.ttf", EM, "normal", 1)
   fonts.cjk:setFilter("linear", "linear"); fonts.sym:setFilter("linear", "linear")
 end
 
@@ -132,9 +137,9 @@ local function render(lay, zoom, lean, file)
   local U = SIZE * FILL / math.max(x1 - x0, y1 - y0)   -- px per tile
   local cx, cy = SIZE / 2 - (x0 + x1) / 2 * U, SIZE / 2 - (y0 + y1) / 2 * U
 
-  local main = love.graphics.newCanvas(SIZE, SIZE)
+  local main = newCanvas(SIZE, SIZE)
   local GW = math.floor(SIZE / 2)
-  local ga, gb = love.graphics.newCanvas(GW, GW), love.graphics.newCanvas(GW, GW)
+  local ga, gb = newCanvas(GW, GW), newCanvas(GW, GW)
   ga:setFilter("linear", "linear"); gb:setFilter("linear", "linear")
   love.graphics.setCanvas(main)
   love.graphics.clear(0, 0, 0, 1)
@@ -277,7 +282,7 @@ local function buildPaper(lay, zoom, lean, SIZE, sil, fill)
   love.graphics.push("all")
   local out = { size = SIZE, layers = {} }
   -- backdrop card
-  local bg = love.graphics.newCanvas(SIZE, SIZE)
+  local bg = newCanvas(SIZE, SIZE)
   bg:setFilter("linear", "linear")
   love.graphics.setCanvas(bg)
   love.graphics.clear(0.13, 0.12, 0.115, 1)
@@ -307,10 +312,10 @@ local function buildPaper(lay, zoom, lean, SIZE, sil, fill)
       local sz = q.s * U * m
       love.graphics.print(e.g, (px0 + q.x * U) * m + ox, (py0 + q.y * U) * m + oy, q.rot, sz * q.flip, sz, e.ox, e.oy)
     end
-    local lc = love.graphics.newCanvas(bw, bh)
+    local lc = newCanvas(bw, bh)
     lc:setFilter("linear", "linear")
     local hw2, hh2 = bw / 2, bh / 2
-    local sa, sb = love.graphics.newCanvas(hw2, hh2), love.graphics.newCanvas(hw2, hh2)
+    local sa, sb = newCanvas(hw2, hh2), newCanvas(hw2, hh2)
     sa:setFilter("linear", "linear"); sb:setFilter("linear", "linear")
     -- 1. soft shadow on what is already down; raised pieces throw it further
     love.graphics.setCanvas(sa); love.graphics.clear(0, 0, 0, 0)
@@ -376,7 +381,7 @@ end
 local function paperDraw(lay, zoom, lean, SIZE, sil, fill)
   local pp = buildPaper(lay, zoom, lean, SIZE, sil, fill)
   love.graphics.push("all")
-  local main = love.graphics.newCanvas(SIZE, SIZE)
+  local main = newCanvas(SIZE, SIZE)
   love.graphics.setCanvas(main)
   composePaper(pp, 0, 0)
   love.graphics.pop()
@@ -426,7 +431,7 @@ function Pt.drawCard(pp, x, y, w, tx, ty, border)
   local S = pp.size + bw * 2
   if not scratch or scratch:getWidth() ~= S then
     if scratch then scratch:release() end
-    scratch = love.graphics.newCanvas(S, S)
+    scratch = newCanvas(S, S)
     scratch:setFilter("linear", "linear")
   end
   love.graphics.push("all")
