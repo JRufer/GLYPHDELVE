@@ -23,7 +23,7 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 | Melee bonus | none | none | +1 damage on every melee hit |
 | **F** does | Throws the readied dagger | Casts a magic bolt | Looses an arrow |
 | Ranged resource | The daggers themselves | Mana charges (3) | Arrows |
-| Signature relic | **Bandolier**: thrown daggers always recovered | **Focus Crystal**: a charge every 2 turns; **Mana Vessel**: +1 charge | **Huntress Knife**: 75% of arrows recovered |
+| Signature relic | **Bandolier**: thrown daggers always recovered | **Focus Crystal**: a charge every 5 turns; **Mana Vessel**: +1 charge | **Huntress Knife**: 75% of arrows recovered |
 
 ## 3. The F key
 
@@ -71,7 +71,7 @@ Frail, with a ranged attack that costs nothing to carry but has to recharge.
 | :--- | :--- |
 | Max health / energy | 16 / 3 |
 | Mana charges | 3 (`mana = 3`) |
-| Recharge | 1 charge every 3 turns (`recharge = 3`, `Game.MANA_RECHARGE`) |
+| Recharge | 1 charge every 7 turns (`recharge = 7`, `Game.MANA_RECHARGE`) |
 | Starting kit | Wand (readied, off hand), Dagger (readied, main hand), 2 Food, 1 Medicine |
 
 ### Two hands
@@ -83,13 +83,13 @@ Frail, with a ranged attack that costs nothing to carry but has to recharge.
 - **F** with the wand readied casts a bolt at the nearest visible monster within **8** tiles (`Game.CAST_RANGE`).
 - Costs **1 mana charge**. No charge: "No mana. It returns in a few turns", and no turn is spent.
 - **Always hits.** Damage: a wand roll (3–6) + the wand's plus + half the hero's level; doubled on a sleeping target. It costs no energy, though like any attack it pauses energy recovery that turn.
-- **Recharge:** while below maximum, a counter (`p.manaTick`) goes up by one at the end of every turn, whatever the Mage did, including casting. When it reaches 3 she regains one charge and it resets. At full charges the counter rests at 0.
+- **Recharge:** while below maximum, a counter (`p.manaTick`) goes up by one at the end of every turn, whatever the Mage did, including casting. When it reaches 7 she regains one charge and it resets. At full charges the counter rests at 0.
 - The HUD (bottom left, above energy) shows an **mp** row with one ampule per charge: blue when ready, greyed out when spent.
 
 ### Relics
 | Relic | Effect | Limit |
 | :--- | :--- | :--- |
-| **Focus Crystal** | A charge every **2** turns instead of 3 (`Game.manaRecharge()`). | One per run |
+| **Focus Crystal** | A charge every **5** turns instead of 7 (`Game.MANA_FOCUS`, `Game.manaRecharge()`). | One per run |
 | **Mana Vessel** | **+1** maximum charge, and one charge filled at once. | Stacks: every one found adds another |
 
 ---

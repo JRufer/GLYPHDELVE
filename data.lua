@@ -64,7 +64,7 @@ D.items = {
   fang    = {name="Fang",    g="v", col=C.bone,   kind="charm", desc="Kills restore 1 health"},
   -- relics: hero power-ups. Taken on pickup (no bag slot), last the whole run,
   -- and only ever found by the hero they belong to (hero=)
-  focus     = {name="Focus Crystal", g="*", col=C.cyan,   kind="relic", hero="mage",    desc="Regain a mana charge every 2 turns instead of 3"},
+  focus     = {name="Focus Crystal", g="*", col=C.cyan,   kind="relic", hero="mage",    desc="Regain a mana charge every 5 turns instead of 7"},
   vessel    = {name="Mana Vessel",   g="o", col=C.blue,   kind="relic", hero="mage",    desc="+1 mana charge. Each one found adds another"},
   huntknife = {name="Huntress Knife", g="!", col=C.orange, kind="relic", hero="amazon", desc="75% of the arrows in a fallen foe are recovered"},
   bandolier = {name="Bandolier",     g="=", col=C.brown,  kind="relic", hero="warrior", desc="Daggers thrown into a foe are recovered when it falls"},
@@ -99,7 +99,7 @@ D.loot = {
 D.heroes = {
   { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "dagger" }, throws = true,
     desc = "Steel and grit. The only hero who throws daggers" },
-  { id = "mage", name = "Mage", hp = 16, en = 3, mana = 3, recharge = 3, kit = { "wand", "dagger" },
+  { id = "mage", name = "Mage", hp = 16, en = 3, mana = 3, recharge = 7, kit = { "wand", "dagger" },
     desc = "Magic bolts from a wand. Mana charges refill over time" },
   { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, arrows = 6,
     desc = "Strong and quick to shoot. Starts with a bow and 6 arrows" },

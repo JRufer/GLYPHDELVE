@@ -823,11 +823,12 @@ end
 -- MAGIC (the Mage) ------------------------------------------------------------
 -- A bolt from the wand at the nearest visible foe: one mana charge, always hits,
 -- wand roll + its plus + half the level (x2 on a sleeper). A charge comes back
--- every MANA_RECHARGE turns (2 with the Focus Crystal).
+-- every MANA_RECHARGE turns (MANA_FOCUS with the Focus Crystal).
 Game.ARROW_RECOVER = 0.75
-Game.MANA_RECHARGE = 3
+Game.MANA_RECHARGE = 7
+Game.MANA_FOCUS = 5
 Game.CAST_RANGE = 8
-function Game.manaRecharge() return Game.relic("focus") and 2 or Game.MANA_RECHARGE end
+function Game.manaRecharge() return Game.relic("focus") and Game.MANA_FOCUS or Game.MANA_RECHARGE end
 function Game.cast()
   if G.dead or G.won then return end
   local p = G.p
