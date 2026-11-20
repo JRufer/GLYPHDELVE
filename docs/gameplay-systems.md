@@ -6,7 +6,8 @@ This document details every gameplay system currently implemented in **GLYPHDELV
 
 ## 1. Core Run Structure & Victory Condition
 
-- **Goal**: Descend through **8 depths** (`D.MAXDEPTH = 8`), defeat the **Vault Warden** in **The Ember Vault** (Depth 8), and walk over the dropped **Sunstone** (`sunstone`) to carry stolen daylight back to the surface.
+- **Levels** (`D.levels` in [`data.lua`](../data.lua)): the title screen's **Level select** starts a run in either level; **Start** begins Level I. Each level is a separate eight-depth run with its own monsters, boss and prize (see [section 10](#10-level-ii-the-isle-of-sands)).
+- **Goal (Level I)**: Descend through **8 depths** (`D.MAXDEPTH = 8`), defeat the **Vault Warden** in **The Ember Vault** (Depth 8), and walk over the dropped **Sunstone** (`sunstone`) to carry stolen daylight back to the surface.
 - **Permadeath & Meta-Progression**: Death ends the current run (`G.dead = true`). Both victories and deaths award **Embers**, which are spent on permanent **Legacy** upgrades from the Title screen.
 - **Scoring & Ember Formulas** (`finishRun` in [`main.lua`](../main.lua)):
   - **Embers Earned**: `floor(gold / 10) + (depth - 1) * 4 + (won and 60 or 0)`
@@ -282,3 +283,43 @@ Purchased from the Title screen (`Legacy` menu) using **Embers** (`save.embers`)
 | `lantern` | Lantern | 2 | 40 | 40 / 80 | 120 | `+1` Light Radius |
 | `larder` | Larder | 2 | 25 | 25 / 50 | 75 | Start each run with `+1` Food and `+1` Medicine |
 | `armory` | Armory | 2 | 50 | 50 / 100 | 150 | Rank 1: Start with a **Sword** instead of a Dagger. Rank 2: Start with a **Sword +1**. |
+
+---
+
+## 10. Level II: The Isle of Sands
+
+A separate run, started from **Level select** on the title screen (`Game.newRun(save, 2)`). Same rules, stats, items and Legacy upgrades as Level I; the world, monsters and boss are its own (`D.sandDepths`, monsters with `lv = 2`).
+
+| Depth | Biome | Algorithm | Outdoor? | Floor Names |
+| :---: | :--- | :--- | :---: | :--- |
+| **1** | `desert` | Island: noisy ellipse of sand ringed by `beach`, `surf` and open `sea`. Dune ridges (contour bands of stretched value noise, with gaps). A 9x9 stepped **great pyramid** whose south door is the way down (flanked by obelisks), 2 lesser pyramids, a ruined temple (sandstone walls, two rows of columns, a seated king statue), 2 oases ringed by palms, scattered obelisks, statues and boulders, palms on the beach. You start on the coast farthest from the pyramid door. | **Yes** | *Shore of Lost Kings*, *Sunscorch Isle*, *The Shifting Strand* |
+| **2–3** | `tomb` | Room & corridor placement + braziers and statues in rooms + 12 wall sconces | No | *Hall of the Ibis*, *Corridor of Ra*, ... |
+| **4–5** | `necropolis` | As `tomb`, plus sarcophagi (coffin rules) and old webs | No | *Chamber of Canopics*, *Vault of Linen*, ... |
+| **6–7** | `sandcave` | Cellular automata + springs, boulders, sand drifts, braziers, carved statues + 6 sconces | No | *Sandstone Deep*, *The Sunless Oasis*, ... |
+| **8** | `sunvault` | **The Sun Throne**: elliptical court ringed by lotus columns, braziers and statues; southern entry hall | No | *The Sun Throne* |
+
+### Island Terrain
+- **Dunes (`dune`)**: impassable, and **block line of sight**, so the island opens up only as you crest around them.
+- **Beach (`beach`)** and **Surf (`surf`)**: walkable. Waves roll in from the open sea (`m.shore` holds each tile's distance from the waterline), break as foam on the surf and wash up the beach. Mummies and Colossi will not wade into the surf.
+- **Sea (`sea`)**: impassable but see-through; a Chart does not reveal it.
+- **Pyramids (`pyramid`)**: impassable, opaque; seeing any block reveals the whole pyramid. Each tile's step height is `m.ph`.
+- **Obelisks, statues, palms**: impassable, opaque. **Brazier** (`brazier`, all sand biomes): impassable, a light source (`r = 5, p = 0.9`).
+- Day/night applies on the island (`D.outdoor.desert`); visible sand keeps at least `0.3` light at night (moonlight).
+
+### Sarcophagi
+Sarcophagi use the coffin rules, but what climbs out is a **Mummy** (70%) or a **Scarab** (30%), and empty ones may hold coins under the linen.
+
+### Monsters (Level II)
+
+| ID | Name | Depths | HP | Base Dmg | XP | AI | Traits |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
+| `scarab` | Scarab | 1–3 | 5 | 1–2 | 6 | `melee` | Basic rusher. |
+| `jackal` | Jackal | 1–4 | 6 | 1–3 | 8 | `erratic` | `fast` (acts twice). |
+| `scorpion` | Scorpion | 1–5 | 8 | 1–3 | 10 | `melee` | `poison`. |
+| `cobra` | Spitting Cobra | 2–6 | 9 | 2–4 | 15 | `ranged` | 35% of its shots are venom: +4 Poison on a hit. |
+| `ushabti` | Ushabti | 2–6 | 13 | 2–5 | 16 | `melee` | Clay servant. |
+| `mummy` | Mummy | 3–7 | 22 | 3–6 | 22 | `slow` | Acts every other turn. |
+| `locusts` | Locust Swarm | 4–8 | 8 | 2–3 | 18 | `erratic` | `fast`. |
+| `sandwraith` | Sand Wraith | 5–8 | 14 | 3–5 | 28 | `phase` | Passes through walls; `drain`. |
+| `colossus` | Colossus | 6–8 | 36 | 5–9 | 40 | `slow` | Massive statue. |
+| `pharaoh` | Hollow Pharaoh | 8 (Boss) | 100 | 5–9 | 200 | `boss` | Ranged attack; summons Mummies and Scarabs every 7 turns; guarded by Mummies and Ushabti; drops the **Sun Disk**. Stepping on the Sun Disk wins the run (*NOON RETURNS*). |

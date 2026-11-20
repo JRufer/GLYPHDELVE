@@ -89,6 +89,16 @@ When a glyph has `glow > 0`:
 2. The glyph is added to `glowBatch` at half resolution (`GS = 0.5`).
 3. `drawGlow()` renders `glowBatch` into `glowA` (`W/2 x H/2`) and runs two separable horizontal/vertical passes of the 5-tap Gaussian blur shader (`BLUR_SRC`) across step radii `1.0` and `2.5`, then additively blends the result back onto the main canvas.
 
+### 2.4 Stacked-Glyph Art & Fonts
+Designs live in [`tools/glyph_designs.py`](../tools/glyph_designs.py). After editing them:
+```bash
+python3 tools/export_glyphs.py   # regenerates glyphs.lua (and its GL.glyphs list)
+python3 tools/subset_fonts.py    # only needed when a design uses a glyph not yet in fonts/
+```
+`fonts/glyphs-cjk.otf` and `fonts/glyphs-sym.ttf` are subsets of **Noto Sans CJK JP Bold** and **DejaVu Sans Bold** holding only the glyphs in `GL.glyphs`. `subset_fonts.py` needs `fonttools` and the two source fonts (Debian/Ubuntu `fonts-noto-cjk` + `fonts-dejavu-core`, Arch `noto-fonts-cjk` + `ttf-dejavu`; or set `NOTO_CJK` / `DEJAVU` to their paths). Re-subsetting keeps the outlines of existing glyphs identical.
+
+Sandy biomes (`Gen.sandy`: `desert`, `tomb`, `necropolis`, `sandcave`, `sunvault`) draw `<tile>_sand` designs from `GL.terrain` when one exists (lotus columns, sarcophagi, steles, ankh shrines, stone doors, sand drifts), the bronze `GL.torchSand` sconce, and walls whose tops carry painted hieroglyph panels.
+
 ---
 
 ## 3. Save System & Configuration (`save.lua`)
@@ -140,11 +150,15 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 
 | Variable | Effect | Example |
 | :--- | :--- | :--- |
-| `GD_LOGIC=1` | Runs [`selftest.lua`](../selftest.lua) headlessly and exits with `0` (pass) or `1` (fail). Verifies map connectivity across 48 generated floors, tests every item, exercises all interactive tiles (shrines, pedlars, chests, coffins, doors), simulates 1,500 turns per depth, and verifies defeating the Vault Warden and picking up the Sunstone wins the game. | `GD_LOGIC=1 love .` |
+| `GD_LOGIC=1` | Runs [`selftest.lua`](../selftest.lua) headlessly and exits with `0` (pass) or `1` (fail). For both levels: verifies map connectivity across 48 generated floors per level, checks every monster of the level spawns, tests every item, exercises all interactive tiles (shrines, pedlars, chests, coffins, doors), simulates 1,500 turns per depth, and verifies that defeating each level's boss (Vault Warden, Hollow Pharaoh) and picking up its prize (Sunstone, Sun Disk) wins. | `GD_LOGIC=1 love .` |
 | `GD_TEST=<seed>` | Seeds the RNG and starts an automated bot (`testDrive` in `main.lua`) that fights adjacent monsters, pathfinds toward the stairs via BFS, opens/closes the inventory, logs state, captures 9 screenshots (`shot1.png..shot9.png`) to the LÖVE save directory, and exits. | `GD_TEST=42 love .` |
 | `GD_DEPTH=<1..8>` | Used with `GD_TEST`: immediately jumps to the specified depth (`1`–`8`) on startup. | `GD_TEST=1 GD_DEPTH=8 love .` |
 | `GD_HOUR=<0..24>` | Used with `GD_TEST`: overrides `Game.START_HOUR` to test daytime (`8`), dusk (`18`), or night (`0`) lighting in outdoor biomes. | `GD_TEST=1 GD_HOUR=22 love .` |
 | `GD_TITLE=1` | Used with `GD_TEST`: stays on the Title screen instead of auto-starting a run. | `GD_TEST=1 GD_TITLE=1 love .` |
+| `GD_LEVEL=<1..2>` | Used with `GD_TEST`: which level the run starts in (`1` the Thornwood, `2` the Isle of Sands). Combine with `GD_DEPTH`. | `GD_TEST=1 GD_LEVEL=2 GD_DEPTH=3 love .` |
+| `GD_PEEK=1` / `GD_PEEK=start` | Used with `GD_TEST`: the bot stands still. `1` places the player a few tiles in front of the way down (the pyramid door on the island) or the boss; `start` stays at the start (on the island, by the beach). | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=1 love .` |
+| `GD_FRAMES=<n>` | Used with `GD_TEST`: captures `n` frames (every 4th, `frame001.png`...) and quits, for checking animation such as the surf. | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=start GD_FRAMES=48 love .` |
+| `GD_TITLE=levels` | Like `GD_TITLE=1` but opens the Level select menu. | `GD_TEST=1 GD_TITLE=levels love .` |
 | `GD_GEAR=<ids>` | Used with `GD_TEST`: equips the listed items at the start of the run (comma-separated, e.g. `axe,shield,bow`; `none` leaves the hands empty) so each loadout's look can be screenshotted. | `GD_TEST=1 GD_GEAR=spear,bow love .` |
 | `GD_TILT="<x>,<y>"` | Forces a fixed sensor tilt offset (`ox, oy`) on desktop to test or screenshot 3D tilt parallax without a physical accelerometer. | `GD_TILT="0.5,-0.3" love .` |
 

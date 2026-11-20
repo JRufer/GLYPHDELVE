@@ -188,12 +188,13 @@ local function openPause()
 end
 
 local titleSel = 1
-local titleItems = T.mobile and { "Start", "Legacy", "Codex", "Settings", "Quit" }
-  or { "Start", "Legacy", "Codex", "Settings", "Fullscreen", "Quit" }
+local titleItems = T.mobile and { "Start", "Level select", "Legacy", "Codex", "Settings", "Quit" }
+  or { "Start", "Level select", "Legacy", "Codex", "Settings", "Fullscreen", "Quit" }
 
-local function startRun()
+local function startRun(level)
   R.clearFx()
-  G = Game.newRun(save)
+  closeMenu()
+  G = Game.newRun(save, level)
   R.snapCam(G)
   state = "play"
   endInfo = nil
@@ -205,6 +206,15 @@ toTitle = function()
   state = "title"
 end
 
+-- each level is its own run; Start begins at level 1
+local function openLevels()
+  local items = {}
+  for i, lv in ipairs(D.levels) do
+    items[#items + 1] = { label = lv.short .. string.rep(" ", 4 - #lv.short) .. lv.name, desc = lv.desc, act = function() startRun(i) end }
+  end
+  openMenu { title = "Level select", hint = "", items = items, foot = "Each level is a separate run" }
+end
+
 local function finishRun(won)
   local p = G.p
   local embers = math.floor(p.gold / 10) + (G.depth - 1) * 4 + (won and 60 or 0)
@@ -214,7 +224,7 @@ local function finishRun(won)
   table.sort(save.scores, function(a, b) return a > b end)
   save.scores[6] = nil
   saveGame()
-  endInfo = { won = won, embers = embers, score = score, depth = G.depth, cause = G.cause, kills = G.kills }
+  endInfo = { won = won, embers = embers, score = score, depth = G.depth, cause = G.cause, kills = G.kills, level = Game.level() }
   state = "over"
   endT = 0
 end
@@ -244,10 +254,24 @@ function love.load()
   if test then
     love.math.setRandomSeed(tonumber(test) or 1)
     if os.getenv("GD_HOUR") then Game.START_HOUR = tonumber(os.getenv("GD_HOUR")) end
-    if os.getenv("GD_TITLE") then return end
-    startRun()
+    if os.getenv("GD_TITLE") then
+      if os.getenv("GD_TITLE") == "levels" then openLevels() end -- GD_TITLE=levels: show the level select
+      return
+    end
+    startRun(tonumber(os.getenv("GD_LEVEL") or "") or 1)
     local dd = tonumber(os.getenv("GD_DEPTH") or "")
     if dd then Game.enter(dd); R.snapCam(G) end
+    -- GD_PEEK=1: stand a few steps in front of the way down (the pyramid door on the island)
+    if os.getenv("GD_PEEK") and os.getenv("GD_PEEK") ~= "start" and (G.map.exit or G.map.boss) then
+      local Gen, e = require "gen", G.map.exit or G.map.boss
+      local bx, by, bd = G.p.x, G.p.y, 1e9
+      for y = e.y - 5, e.y + 5 do for x = e.x - 5, e.x + 5 do
+        local d = math.abs(math.max(math.abs(x - e.x), math.abs(y - e.y)) - 3) + (y < e.y and 0.5 or 0)
+        if Gen.get(G.map, x, y) == "floor" and d < bd then bx, by, bd = x, y, d end
+      end end
+      G.p.x, G.p.y, G.p.rx, G.p.ry = bx, by, bx, by
+      Game.computeFOV(); R.snapCam(G)
+    end
     -- GD_GEAR="axe,shield,bow": equip these (weapon id, shield, bow; "none" = empty hands)
     local gear = os.getenv("GD_GEAR")
     if gear then
@@ -267,7 +291,7 @@ end
 local shots, frame, tstep = 0, 0, 0
 local function testDrive(dt)
   frame = frame + 1
-  if state == "play" and not menu and frame % 3 == 0 and tstep < 400 then
+  if state == "play" and not menu and frame % 3 == 0 and tstep < (os.getenv("GD_PEEK") and 0 or 400) then
     tstep = tstep + 1
     local r = love.math.random(10)
     G.p.hp = math.max(G.p.hp, 12)
@@ -289,7 +313,17 @@ local function testDrive(dt)
       end end
       if bx == 0 and by == 0 then Game.wait() else Game.act(bx, by) end
     elseif r == 9 then Game.wait() else Game.fire() end
-  elseif menu and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
+  elseif menu and state ~= "title" and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
+  -- GD_FRAMES=n: n quick frames (every 4th) for an animated look at the waves, then quit
+  local nf = tonumber(os.getenv("GD_FRAMES") or "")
+  if nf then
+    if frame > 30 and frame % 4 == 0 then
+      shots = shots + 1
+      love.graphics.captureScreenshot(string.format("frame%03d.png", shots))
+      if shots >= nf then love.event.quit() end
+    end
+    return
+  end
   if frame % 90 == 60 then
     shots = shots + 1
     do local n = 0; for _ in pairs(G.seen) do n = n + 1 end
@@ -406,9 +440,10 @@ function love.draw()
       R.veil(math.min(0.8, endT * 0.8))
       local e = endInfo
       local _, oy = origin()
-      R.textC(e.won and "THE SUN RETURNS" or "YOU DIED", R.W / 2, oy + 90, e.won and C.yellow or C.red, 3)
+      R.textC(e.won and e.level.winTitle or "YOU DIED", R.W / 2, oy + 90, e.won and C.yellow or C.red, 3)
       local lines = {
-        e.won and "You carried the Sunstone out of the dark" or ("Slain by " .. (e.cause or "the dark") .. " on depth " .. e.depth),
+        e.won and e.level.winLine or ("Slain by " .. (e.cause or "the dark") .. " on depth " .. e.depth),
+        e.level.name,
         "", "Foes felled    " .. e.kills, "Coins          " .. G.p.gold, "Score          " .. e.score, "",
       }
       for i, l in ipairs(lines) do R.textC(l, R.W / 2, oy + 140 + i * 14, C.white) end
@@ -449,7 +484,8 @@ local function handleKey(key, isrepeat)
     elseif key == "down" or key == "s" then titleSel = titleSel % #titleItems + 1; S.play("select")
     elseif key == "return" or key == "kpenter" or key == "space" then
       local n = titleItems[titleSel]
-      if n == "Start" then startRun()
+      if n == "Start" then startRun(1)
+      elseif n == "Level select" then openLevels()
       elseif n == "Legacy" then openLegacy()
       elseif n == "Codex" then openCodex()
       elseif n == "Fullscreen" then save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame()

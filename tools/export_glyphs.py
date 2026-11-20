@@ -53,27 +53,33 @@ w('GL.terrain = {')
 for k, lay in D.TERRAIN.items(): w('  %s = %s,' % (k, stack(lay, '    ')))
 w('}')
 w('GL.torch = ' + stack(D.torch_layers()) + '\n')
+w('GL.torchSand = ' + stack(D.torch_sand()) + '\n')
 N = 16
-for kind, fn in (('wall', D.wall), ('floor', D.floor)):
+WALLS = ['forest', 'ruins', 'crypt', 'cave', 'vault', 'desert', 'tomb', 'necropolis', 'sandcave', 'sunvault']
+FLOORS = WALLS + ['beach']
+for kind, fn, biomes in (('wall', D.wall, WALLS), ('floor', D.floor, FLOORS)):
     w('GL.%s = {' % kind)
-    for b in ['forest', 'ruins', 'crypt', 'cave', 'vault']:
+    for b in biomes:
         w('  %s = {' % b)
         for s in range(N): w('    ' + stack(fn(b, s), '      ') + ',')
         w('  },')
     w('}')
-w('GL.tree = {')
-for s in range(8): w('  ' + stack(D.tree(s), '    ') + ',')
-w('}')
+for name, fn in (('tree', D.tree), ('dune', D.dune), ('palm', D.palm)):
+    w('GL.%s = {' % name)
+    for s in range(8): w('  ' + stack(fn(s), '    ') + ',')
+    w('}')
 # every glyph the designs use, per font, so the atlas can be built up front
 used = {}
 def add(lay):
     for g, z, c, o in lay: used.setdefault(o.get('f', 'cjk'), set()).add(g)
-add(D.PLAYER_BODY); add(D.torch_layers())
+add(D.PLAYER_BODY); add(D.torch_layers()); add(D.torch_sand())
 for d in (D.MONSTERS, D.ITEMS, D.TERRAIN, D.GEAR):
     for lay in d.values(): add(lay)
-for b in ['forest', 'ruins', 'crypt', 'cave', 'vault']:
-    for s in range(N): add(D.wall(b, s)); add(D.floor(b, s))
-for s in range(8): add(D.tree(s))
+for b in WALLS:
+    for s in range(N): add(D.wall(b, s))
+for b in FLOORS:
+    for s in range(N): add(D.floor(b, s))
+for s in range(8): add(D.tree(s)); add(D.dune(s)); add(D.palm(s))
 w('GL.glyphs = {')
 for f, gs in sorted(used.items()): w('  %s = { %s },' % (f, ', '.join(lua_str(g) for g in sorted(gs))))
 w('}')

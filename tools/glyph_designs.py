@@ -219,8 +219,104 @@ MONSTERS = {
     L('一', 1.04, '#ffc040', s=0.4, glow=1.2),
     L('山', 1.16, '#ffd040', s=0.5, glow=0.8),
   ],
+  # ---- Level 2: the Isle of Sands
+  'scarab': [  # iridescent beetle: split wing cases, clacking mandibles
+    L('爪', 0.06, '#1a3a34', s=0.8),
+    L('●', 0.18, '#1e6a5a', s=0.7, dy=0.08),
+    L('丨', 0.26, '#0a1a18', s=0.6, dy=0.08),
+    L('◓', 0.30, '#40c0a0', s=0.6, dy=0.08, glow=0.3),
+    L('●', 0.32, '#2a4a40', s=0.36, dy=-0.3),
+    L('丷', 0.36, '#e0b040', s=0.36, dy=-0.5),
+    L('‥', 0.40, '#ff5030', s=0.26, dy=-0.32, glow=1.0),
+  ],
+  'jackal': [  # lean desert dog, tall ears, low to the ground
+    L('〜', 0.10, '#7a5a30', s=0.6, dx=-0.5, dy=0.08),
+    L('八', 0.06, '#5a4020', s=0.8, dy=0.14),
+    L('●', 0.22, '#a07a44', s=0.72),
+    L('ミ', 0.30, '#6a4a22', s=0.5, dx=-0.08),
+    L('◀', 0.30, '#b88c52', s=0.46, dx=0.42),
+    L('∧', 0.44, '#c89a5a', s=0.44, dx=0.2, dy=-0.3, f='sym'),
+    L('・', 0.46, '#ffcc30', s=0.4, dx=0.36, dy=-0.06, glow=1.0),
+  ],
+  'scorpion': [  # pincers forward, segmented tail arched over the back
+    L('巛', 0.06, '#5a2a0a', s=0.8, dx=-0.3),
+    L('巛', 0.06, '#5a2a0a', s=0.8, dx=0.3, flip=True),
+    L('●', 0.18, '#c86a1e', s=0.6),
+    L('∨', 0.24, '#e08a30', s=0.6, dy=-0.46, f='sym'),               # pincers
+    L('目', 0.30, '#a04a10', s=0.4, dy=0.22),
+    L('⌒', 0.62, '#f2a040', s=0.7, dy=0.3, r=180),
+    L('丶', 0.80, '#ffe0a0', s=0.3, dy=0.0),
+    L('・', 0.86, '#a0ff40', s=0.22, dy=-0.06, glow=1.0),
+  ],
+  'cobra': [  # reared cobra, hood spread, venom glinting
+    L('己', 0.06, '#3a5a1a', s=1.0),
+    L('丨', 0.30, '#6a8a2a', s=0.6, dy=-0.1),
+    L('◯', 0.50, '#9ec759', s=0.8, dy=-0.2),
+    L('●', 0.54, '#4a6a20', s=0.66, dy=-0.2),
+    L('∴', 0.58, '#e0c040', s=0.4, dy=-0.16, f='sym'),
+    L('‥', 0.62, '#ff3020', s=0.3, dy=-0.4, glow=1.0),
+    L('ソ', 0.48, '#ff3a5a', s=0.22, dy=-0.62),
+    L('・', 0.66, '#c0ff40', s=0.18, dx=0.18, dy=-0.5, glow=1.2),
+  ],
+  'ushabti': [  # blue-glazed clay servant: wig, folded arms, hoe
+    L('口', 0.06, '#1e3a6a', s=0.7),
+    L('目', 0.30, '#3a6ac0', s=0.6),
+    L('十', 0.46, '#e0b040', s=0.42),
+    L('丨', 0.52, '#8a5a2a', s=0.8, dx=0.4, dy=-0.1),
+    L('冂', 0.66, '#1a2a50', s=0.78),
+    L('●', 0.72, '#c09060', s=0.36, dy=0.04),
+    L('‥', 0.78, '#40e0ff', s=0.28, dy=0.04, glow=1.0),
+  ],
+  'mummy': [  # linen-wrapped, arms out, one eye burning
+    L('八', 0.06, '#a8a08a', s=0.6, dy=0.18),
+    L('目', 0.28, '#d8d0b8', s=0.66),
+    L('彡', 0.40, '#b8b098', s=0.6, r=20),
+    L('一', 0.56, '#e8e0c8', s=1.2, dy=-0.14),
+    L('彡', 0.62, '#c8c0a8', s=0.4, dx=0.5, dy=-0.14),
+    L('●', 0.80, '#e0d8c0', s=0.44),
+    L('三', 0.84, '#a8a08a', s=0.36, r=15),
+    L('・', 0.90, '#40ff90', s=0.26, dx=0.08, glow=1.2),
+  ],
+  'locusts': [  # a buzzing cloud of insects
+    L('⁂', 0.40, '#5a6a20', s=1.1),
+    L('※', 0.56, '#8aa030', s=0.9),
+    L('丶', 0.66, '#c0d050', s=0.3, dx=-0.3, dy=0.2),
+    L('丶', 0.70, '#c0d050', s=0.3, dx=0.32, dy=-0.18),
+    L('丶', 0.72, '#c0d050', s=0.3, dx=0.1, dy=0.34),
+    L('⁘', 0.80, '#e0f060', s=0.6, f='sym', glow=0.4),
+    L('・', 0.86, '#ff4020', s=0.18, dx=-0.1, dy=-0.1, glow=1.0),
+  ],
+  'sandwraith': [  # a whirl of sand with a hollow face
+    L('〜', 0.20, '#6a5030', s=1.0, dy=0.4),
+    L('彡', 0.40, '#a8884e', s=0.9, dy=0.2),
+    L('∩', 0.56, '#d8b878', s=1.1),
+    L('〜', 0.62, '#f0d898', s=0.8, dy=-0.1),
+    L('●', 0.80, '#140c04', s=0.42),
+    L('‥', 0.88, '#ffd060', s=0.36, glow=1.2),
+  ],
+  'colossus': [  # a striding temple statue: kilt, crook and crown
+    L('八', 0.06, '#7a6440', s=1.0, dy=0.2),
+    L('■', 0.30, '#a88c5a', s=0.85),
+    L('三', 0.40, '#e0b040', s=0.6, dy=0.1),
+    L('大', 0.58, '#c8a46a', s=1.45),
+    L('乙', 0.64, '#3a6ac0', s=0.7, dx=0.66, dy=-0.2),
+    L('●', 0.86, '#c8a46a', s=0.52),
+    L('凸', 0.98, '#e8e0c8', s=0.5, dy=-0.06),
+    L('‥', 0.96, '#40e0ff', s=0.3, dy=0.06, glow=1.0),
+  ],
+  'pharaoh': [  # the Hollow Pharaoh: striped headdress, crook and flail, a sun in the chest
+    L('口', 0.08, '#4a3a20', s=1.0),
+    L('回', 0.36, '#c8a040', s=1.0),
+    L('☉', 0.50, '#ffd040', s=0.62, f='sym', glow=1.2),
+    L('王', 0.62, '#2a2010', s=0.85),
+    L('∩', 0.80, '#3a6ac0', s=1.35, glow=0.2),
+    L('三', 0.86, '#ffd050', s=1.0),
+    L('●', 1.00, '#1a1408', s=0.52),
+    L('‥', 1.08, '#40ffe0', s=0.4, glow=1.4),
+  ],
 }
-MON_ZOOM = {'ogre': 1.25, 'warden': 1.6, 'hatch': 0.9, 'wriggler': 0.95, 'skel': 1.15, 'archer': 1.05}
+MON_ZOOM = {'ogre': 1.25, 'warden': 1.6, 'hatch': 0.9, 'wriggler': 0.95, 'skel': 1.15, 'archer': 1.05,
+            'scarab': 0.85, 'colossus': 1.25, 'pharaoh': 1.6, 'locusts': 1.05}
 
 # ------------------------------------------------------------------ ITEMS
 # lying on the ground: small (about 0.6-0.8 tile), mostly at an angle
@@ -372,6 +468,12 @@ ITEMS = {
     L('◆', 0.18, '#f2ad33', s=0.5, glow=1.0),
     L('✦', 0.24, '#ffffff', s=0.3, f='sym', glow=1.2),
   ],
+  'sundisk': [
+    L('◯', 0.06, '#c08020', s=0.9, glow=0.4),
+    L('●', 0.10, '#ffd040', s=0.74, glow=0.8),
+    L('☉', 0.16, '#fff0a0', s=0.5, f='sym', glow=1.2),
+    L('▽', 0.12, '#3a6ac0', s=0.34, dy=0.42),
+  ],
   'gold': [
     L('●', 0.03, '#c08020', s=0.3, dx=-0.16, dy=0.1),
     L('●', 0.05, '#f2ad33', s=0.3, dx=0.14, dy=0.12),
@@ -383,7 +485,97 @@ ITEMS = {
 # ---------------------------------------------------------------- TERRAIN
 def _r(seed): return random.Random(seed * 7919 + 13)
 
+# glyphs that live in the DejaVu (sym) font rather than Noto CJK
+SYM = set('∷⁘∴∧∨≡◗✦☥◬')
+def font(g): return 'sym' if g in SYM else 'cjk'
+
+# ---- Level 2 sandstone. Walls are dressed blocks; about half carry a painted
+# band of hieroglyphs (eye, bird, feather, king, sun, water, jackal, snake, ankh)
+# in lapis, red ochre, gold or turquoise.
+SAND_WALL = {   # block glyphs, block tints, chance of painted glyphs, cap glyphs, cap tint
+    'desert':     (['田', '皿', '目', '田'], ['#b8945a', '#c8a46a', '#a8844e', '#d4b07a'], 0.40, ['亠', '冖', '田', '皿'], '#ecd29c'),
+    'tomb':       (['田', '皿', '目', '田'], ['#a07c48', '#b08a52', '#946e3e', '#bc9658'], 0.55, ['亠', '冖', '田', '皿'], '#e4c890'),
+    'necropolis': (['回', '皿', '目', '田'], ['#94704a', '#a47c52', '#86643e', '#ae8a5a'], 0.50, ['亠', '冖', '回', '皿'], '#dcc08a'),
+    'sandcave':   (['岩', '山', '岩', '石'], ['#9a7646', '#aa844e', '#8a683e', '#b8925a'], 0.15, ['山', '■', '◆', '■', '岩'], '#d8b880'),
+    'sunvault':   (['田', '回', '目', '田'], ['#a87e3c', '#b88c46', '#9a7234', '#c49a50'], 0.65, ['亠', '冖', '田', '回'], '#f0d090'),
+}
+HIERO = ['目', '鸟', '羽', '王', '日', '水', '犬', '蛇', '☥', '☉']
+PAINT = ['#3a6ad0', '#d0502e', '#f0c040', '#40c0b0']
+
+def sand_wall(biome, seed):
+    r = _r(seed + 101)
+    glyphs, cols, band, tops, cap = SAND_WALL[biome]
+    lay = []
+    for i, z in enumerate([0.0, 0.33, 0.66, 1.0, 1.33, 1.66]):
+        lay.append(L(r.choice(glyphs), z, cols[(i + seed) % 4], shadow=0.35))
+    painted = r.random() < band
+    if biome == 'sunvault' and r.random() < 0.25:
+        lay.append(L('■', 1.95, cap, s=0.9, shadow=0.4))
+        lay.append(L('☉', 1.99, '#ffd040', s=0.75, shadow=0, glow=0.6))
+    elif painted:
+        # a painted panel on the wall top: one glyph in lapis, ochre, gold or turquoise
+        g = r.choice(HIERO)
+        lay.append(L('■', 1.95, cap, s=0.9, shadow=0.4))
+        lay.append(L(g, 1.99, r.choice(PAINT), s=0.66, f=font(g), shadow=0, glow=0.15))
+    else:
+        lay.append(L(r.choice(tops), 1.95, cap, s=1.0, shadow=0.4))
+    return lay
+
+SAND_FLOOR = {  # base marks, tints, accents, accent colours, accent glow
+    'desert':     (['〜', '～', 'ミ', '丶', '冫', '〃'], ['#8a7040', '#9a7c48', '#a88a52', '#7c6438'], ['・', '◇', '', '', '', ''], ['#f0e0c0', '#e8a0a0', '#c8c0b0'], 0),
+    'beach':      (['〜', '～', '〃', '丶'], ['#a89a74', '#b8a880', '#9a8c66'], ['◇', '・', '', ''], ['#f0a0b0', '#ffffff', '#f0d0a0'], 0),
+    'tomb':       (['∷', '﹕', '丶', '∴', '⁘'], ['#4a3c26', '#54442c', '#463822'], ['☉', '◊', '', '', ''], ['#c89a3a', '#40a0a0'], 0.3),
+    'necropolis': (['冫', '丶', '∷', '﹕', '⁘'], ['#463626', '#4e3c2a', '#40322a'], ['☥', '、', '', ''], ['#c89a3a', '#8a7a60'], 0.2),
+    'sandcave':   (['∴', 'ヾ', '丶', '⁘', '冫', '〜'], ['#5a4630', '#64503a', '#4e3e2a'], ['・', '。', '', ''], ['#e0b040', '#9ec759'], 0.5),
+    'sunvault':   (['回', '∷', '⁘', '◊'], ['#5a4424', '#64502c', '#4e3a20'], ['☉', '・', ''], ['#ffd040'], 0.6),
+}
+
+def sand_floor(biome, seed):
+    r = _r(seed + 57)
+    base, tints, accs, accc, glow = SAND_FLOOR[biome]
+    b = r.choice(base)
+    lay = [L(b, 0.0, r.choice(tints), s=0.8, f=font(b), shadow=0.3)]
+    if biome in ('desert', 'beach'):  # open sand: a solid ground tone under the ripples
+        tone = r.choice(['#3a2e1c', '#36291a', '#3e301e']) if biome == 'desert' else r.choice(['#3c3a32', '#38362e'])
+        lay.insert(0, L('■', -0.02, tone, s=1.45, shadow=0))
+        b2 = r.choice(base)
+        lay.append(L(b2, 0.02, r.choice(tints), s=0.6, f=font(b2), dx=r.uniform(-0.25, 0.25), dy=r.uniform(-0.25, 0.25), shadow=0.3))
+    a = r.choice(accs)
+    if a:
+        lay.append(L(a, 0.04, r.choice(accc), s=0.32, f=font(a), dx=r.uniform(-0.22, 0.22), dy=r.uniform(-0.22, 0.22), shadow=0.3, glow=glow))
+    return lay
+
+def dune(seed):  # a long sand ridge: square masses merge with neighbours, a lit crest on top
+    r = _r(seed + 3)
+    h = r.uniform(0.0, 0.35)
+    return [
+        L('■', 0.0, '#5a4428', s=1.1, shadow=0),
+        L('■', 0.22, '#7a5e36', s=1.06, shadow=0.25),
+        L('■', 0.42 + h * 0.5, '#9a7a46', s=1.0, dy=0.04, shadow=0.25),
+        L('■', 0.60 + h, '#b8945a', s=0.92, dy=0.02, shadow=0.2),
+        L('〜', 0.66 + h, '#f0d8a2', s=0.95, dy=-0.12, shadow=0),
+        L(r.choice(['丶', '〃', '']) or '丶', 0.68 + h, '#d8bc84', s=0.4, dx=r.uniform(-0.2, 0.2), dy=r.uniform(0, 0.25), shadow=0),
+    ]
+
+def palm(seed):
+    r = _r(seed + 11)
+    lean = r.uniform(-0.2, 0.2)
+    return [
+        L('丿', 0.05, '#5a3a1e', s=0.7),
+        L('丨', 0.45, '#7a5030', s=0.8, dx=lean * 0.3),
+        L('丨', 0.9, '#8a5c34', s=0.8, dx=lean * 0.6),
+        L('丨', 1.35, '#9a6a3c', s=0.75, dx=lean),
+        L('●', 1.7, '#7a4a20', s=0.32, dx=lean + 0.1, dy=0.08),
+        L('米', 1.8, '#2e6a3a', s=1.75, dx=lean),
+        L('艹', 2.0, '#4a9a50', s=1.2, dx=lean, r=r.uniform(-30, 30)),
+        L('ミ', 2.1, '#8ac860', s=0.7, dx=lean + r.uniform(-0.2, 0.2), r=r.uniform(0, 90)),
+    ]
+
+def torch_sand():  # a bronze sconce on a sandstone wall
+    return [L('凵', 2.05, '#c08a30', s=0.45), L('火', 2.35, '#ff8a1f', s=0.6, glow=1.0), L('灬', 2.5, '#ffe080', s=0.4, glow=1.0)]
+
 def wall(biome, seed):
+    if biome in SAND_WALL: return sand_wall(biome, seed)
     r = _r(seed)
     spec = {
         'ruins':  (['田', '皿', '目', '田'], ['#5e5e66', '#6c6a70', '#56565e', '#74707a'], ['艹', '田', '田', '皿'], '#4f7a3c'),
@@ -403,6 +595,7 @@ def wall(biome, seed):
     return lay
 
 def floor(biome, seed):
+    if biome in SAND_FLOOR: return sand_floor(biome, seed)
     r = _r(seed)
     spec = {
         'ruins':  (['∷', '﹕', '丶', '∴', '⁘'], ['#3e3e44', '#44403c', '#3a3c42'], ['。', '、', '', ''], ['#5a5650']),
@@ -571,6 +764,117 @@ TERRAIN = {
     L('艹', 1.45, '#4f7a3c', s=0.6, dx=-0.3, dy=-0.4),
   ],
 }
+
+TERRAIN.update({
+  # ---- Level 2 surface
+  'sea': [
+    L('〜', -0.9, '#0c2448', s=1.0),
+    L('～', -0.6, '#16406e', s=0.95, dx=0.1),
+    L('〜', -0.35, '#225c94', s=0.85),
+  ],
+  'surf': [
+    L('〜', -0.6, '#184a78', s=1.0),
+    L('～', -0.35, '#2a74a8', s=0.9, dx=-0.08),
+    L('〜', -0.18, '#4aa0c8', s=0.8),
+  ],
+  'foam': [L('〜', -0.04, '#f2f6f0', s=1.05), L('～', -0.02, '#d8eef0', s=0.8, dy=0.18), L('・', 0.0, '#ffffff', s=0.16, dx=0.25, glow=0.5)],
+  'pyramid_block': [L('■', 0.0, '#9a7a48', s=1.3, shadow=0)],
+  'pyramid_cap': [L('■', 0.0, '#d4b07a', s=1.28, shadow=0.45), L('二', 0.02, '#f0daa8', s=0.9, shadow=0)],
+  'pyramid_tip': [L('▲', 0.0, '#ffd040', s=0.8, glow=0.7), L('・', 0.25, '#ffffff', s=0.2, glow=1.0)],
+  'obelisk': [
+    L('■', 0.05, '#8a6c40', s=0.75),
+    L('■', 0.50, '#b08c58', s=0.5),
+    L('■', 0.95, '#c09c62', s=0.46),
+    L('☥', 1.05, '#2f5fa8', s=0.36, f='sym'),
+    L('■', 1.40, '#d0ac72', s=0.42),
+    L('鸟', 1.50, '#b0402a', s=0.3),
+    L('■', 1.85, '#e0bc82', s=0.38),
+    L('▲', 2.20, '#ffd040', s=0.44, glow=0.7),
+  ],
+  'statue': [  # a seated king (or sphinx) in striped headdress
+    L('凵', 0.06, '#8a6c40', s=1.05),
+    L('■', 0.30, '#b8945a', s=0.85),
+    L('大', 0.60, '#d4b07a', s=1.0),
+    L('∩', 1.02, '#3a6ad0', s=0.78),
+    L('三', 1.06, '#f0c040', s=0.55),
+    L('●', 1.12, '#d4b07a', s=0.44),
+    L('‥', 1.16, '#2a1a08', s=0.24),
+    L('丨', 1.10, '#e0b040', s=0.24, dy=0.28),
+  ],
+  'brazier': [  # bronze fire bowl on a stand
+    L('凵', 0.06, '#4a3418', s=0.7),
+    L('丨', 0.30, '#8a6030', s=0.32),
+    L('凵', 0.55, '#c08a30', s=0.85),
+    L('火', 0.80, '#ff731f', s=0.72, glow=1.0),
+    L('灬', 0.96, '#ffd060', s=0.5, glow=1.0),
+  ],
+  'tombdoor': [  # the great pyramid's door: the way down from the island
+    L('囗', 0.04, '#8a6c40', s=1.0),
+    L('■', 0.30, '#020202', s=0.72, shadow=0),
+    L('三', 0.40, '#c08a28', s=0.42, dy=0.16, glow=0.6),
+    L('▼', 0.42, '#ffeb38', s=0.2, dy=0.02, glow=1.2),
+    L('冂', 0.95, '#d4b07a', s=1.05),
+    L('三', 1.20, '#2f5fa8', s=0.7),
+    L('☉', 1.40, '#ffd040', s=0.42, glow=0.6),
+  ],
+  # ---- sandstone versions of familiar tiles (render.lua uses <tile>_sand in sandy biomes)
+  'pillar_sand': [  # painted lotus column
+    L('口', 0.06, '#9a7a4a', s=0.95),
+    L('目', 0.40, '#c8a46a', s=0.7),
+    L('三', 0.70, '#2f5fa8', s=0.55),
+    L('目', 0.95, '#c8a46a', s=0.7),
+    L('三', 1.20, '#b0402a', s=0.55),
+    L('✿', 1.55, '#40a0a0', s=0.95),
+    L('亠', 1.80, '#ecd29c', s=1.0),
+  ],
+  'coffin_sand': [  # gilded sarcophagus with a painted face
+    L('目', 0.06, '#5a4020', s=0.85),
+    L('目', 0.24, '#c8a040', s=0.8),
+    L('冂', 0.40, '#e0b040', s=0.78),
+    L('三', 0.46, '#2f5fa8', s=0.5),
+    L('●', 0.50, '#e8c070', s=0.34, dy=-0.28),
+    L('‥', 0.54, '#1a1408', s=0.24, dy=-0.28),
+  ],
+  'tablet_sand': [  # carved stele
+    L('口', 0.06, '#8a6c40', s=0.7),
+    L('口', 0.40, '#b8945a', s=0.66),
+    L('鸟', 0.48, '#2f5fa8', s=0.34, dy=-0.1, glow=0.3),
+    L('目', 0.52, '#b0402a', s=0.26, dy=0.16),
+    L('⌒', 0.92, '#d4b07a', s=0.62),
+  ],
+  'door_sand': [
+    L('冂', 0.10, '#6a4e2c', s=1.0),
+    L('皿', 0.40, '#b8945a', s=0.8),
+    L('☥', 0.75, '#e0b040', s=0.42, f='sym', glow=0.2),
+    L('冂', 0.90, '#a8844e', s=1.0),
+    L('三', 1.15, '#2f5fa8', s=0.7),
+    L('亠', 1.45, '#d4b07a', s=1.05),
+  ],
+  'dooropen_sand': [
+    L('冂', 0.10, '#6a4e2c', s=1.0),
+    L('丨', 0.60, '#b8945a', s=0.8, dx=-0.42),
+    L('丨', 1.00, '#b8945a', s=0.8, dx=-0.42),
+    L('亠', 1.45, '#d4b07a', s=1.05),
+  ],
+  'shrine_sand': [  # golden ankh on a step
+    L('三', 0.04, '#8a6c40', s=0.95),
+    L('口', 0.18, '#b8945a', s=0.62),
+    L('☥', 0.70, '#c89a3a', s=1.1, f='sym', glow=0.4),
+    L('✦', 0.95, '#4dd1d1', s=0.4, f='sym', glow=1.2),
+    L('☥', 1.20, '#ffe060', s=1.0, f='sym', glow=0.8),
+  ],
+  'rubble_sand': [  # a drift of blown sand and broken stone
+    L('∴', 0.04, '#8a7040', s=0.7, f='sym'),
+    L('⌒', 0.10, '#b8945a', s=0.66),
+    L('◆', 0.12, '#a8844e', s=0.22, dx=0.2, dy=-0.12),
+  ],
+  'rock_sand': [
+    L('山', 0.06, '#7a5e36', s=0.9),
+    L('岩', 0.30, '#9a7a4a', s=0.8),
+    L('山', 0.52, '#b8945a', s=0.66, dy=-0.04),
+    L('〆', 0.56, '#4a3418', s=0.3, dx=0.14, dy=0.06),
+  ],
+})
 
 def torch_layers():  # added on top of a wall tile
     return [L('丨', 2.05, '#6b4226', s=0.4), L('火', 2.4, '#ff731f', s=0.6, glow=1.0), L('灬', 2.55, '#ffd060', s=0.4, glow=1.0)]

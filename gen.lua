@@ -6,8 +6,12 @@ local rnd = love.math.random
 Gen.W, Gen.H = 64, 44
 
 Gen.walk = { floor=true, grass=true, dooropen=true, door=true, stairs=true, bush=true, web=true,
-  trap=true, mushroom=true, rubble=true, water=true, lava=true, path=true }
-Gen.opaque = { wall=true, torch=true, tree=true, door=true, bush=true, pillar=true, void=true }
+  trap=true, mushroom=true, rubble=true, water=true, lava=true, path=true, beach=true, surf=true }
+-- dunes, palms, pyramids, obelisks and statues block sight; open sea does not
+Gen.opaque = { wall=true, torch=true, tree=true, door=true, bush=true, pillar=true, void=true,
+  dune=true, palm=true, pyramid=true, obelisk=true, statue=true }
+-- biomes built of sandstone (level 2): render.lua and game.lua dress them differently
+Gen.sandy = { desert=true, tomb=true, necropolis=true, sandcave=true, sunvault=true }
 
 local function idx(m, x, y) return (y - 1) * m.w + x end
 Gen.idx = idx
@@ -215,6 +219,186 @@ local function genVault(m)
   m.boss = { x = cx, y = cy }
 end
 
+-- smooth value noise in 0..1: random values on a grid every `sx` x `sy` tiles,
+-- blended with smoothstep. Each call makes a fresh field.
+local function noise(m, sx, sy)
+  local gw, gh = math.ceil(m.w / sx) + 2, math.ceil(m.h / sy) + 2
+  local g = {}
+  for i = 1, gw * gh do g[i] = rnd() end
+  local function at(i, j) return g[j * gw + i + 1] end
+  return function(x, y)
+    local fx, fy = x / sx, y / sy
+    local i, j = math.floor(fx), math.floor(fy)
+    local tx, ty = fx - i, fy - j
+    tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+    local a = at(i, j) + (at(i + 1, j) - at(i, j)) * tx
+    local b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * tx
+    return a + (b - a) * ty
+  end
+end
+
+-- a stepped pyramid: m.ph holds each block's step (1 = outer ring)
+local function pyramid(m, cx, cy, half)
+  m.ph = m.ph or {}
+  for y = cy - half, cy + half do for x = cx - half, cx + half do
+    set(m, x, y, "pyramid")
+    m.ph[idx(m, x, y)] = half + 1 - math.max(math.abs(x - cx), math.abs(y - cy))
+  end end
+end
+local function areaIs(m, x0, y0, x1, y1, ok)
+  for y = y0, y1 do for x = x0, x1 do if not ok[get(m, x, y)] then return false end end end
+  return true
+end
+local LAND = { floor = true, dune = true }
+
+-- Level 2 surface: an island ringed by beach and surf, sand ridges (dunes) that
+-- cut sight lines, and the ruins of a desert kingdom: a great pyramid whose door
+-- is the way down, smaller pyramids, obelisks, a ruined temple, sphinx statues,
+-- oases with palms.
+local function genDesert(m)
+  local cx, cy = (m.w + 1) / 2, (m.h + 1) / 2
+  local coast = noise(m, 9, 7)
+  m.shore = {}  -- surf/sea: how far out from the beach, for the rolling waves
+  for y = 1, m.h do for x = 1, m.w do
+    local e = ((x - cx) / (m.w / 2 - 2)) ^ 2 + ((y - cy) / (m.h / 2 - 2)) ^ 2
+    e = e + (coast(x, y) - 0.5) * 0.45
+    local t = "sea"
+    if x > 2 and y > 2 and x < m.w - 1 and y < m.h - 1 then
+      if e < 0.55 then t = "floor" elseif e < 0.74 then t = "beach" elseif e < 0.93 then t = "surf" end
+    end
+    set(m, x, y, t)
+    -- distance out from the waterline in ~tiles (negative up the beach): waves roll in along it
+    if t ~= "floor" then m.shore[idx(m, x, y)] = (e - 0.74) / 0.06 end
+  end end
+  -- dune ridges: contour bands of a noise field stretched east-west
+  local ridge, gaps = noise(m, 7, 4), noise(m, 5, 5)
+  for y = 1, m.h do for x = 1, m.w do
+    if get(m, x, y) == "floor" then
+      local v = (ridge(x, y) * 5) % 1
+      if v < 0.16 and gaps(x, y) < 0.66 then set(m, x, y, "dune") end
+    end
+  end end
+  -- the great pyramid, its door facing south onto a little plaza
+  local placed
+  for _ = 1, 300 do
+    local px, py = rnd(10, m.w - 10), rnd(8, m.h - 12)
+    if areaIs(m, px - 5, py - 5, px + 5, py + 8, LAND) then
+      pyramid(m, px, py, 4)
+      for y = py + 5, py + 7 do for x = px - 2, px + 2 do set(m, x, y, "floor") end end
+      set(m, px, py + 4, "stairs")
+      m.exit = { x = px, y = py + 4 }
+      set(m, px - 2, py + 6, "obelisk"); set(m, px + 2, py + 6, "obelisk")
+      placed = true
+      break
+    end
+  end
+  if not placed then -- tiny island: a lone tomb door in the sand
+    local c = { x = math.floor(cx), y = math.floor(cy) }
+    set(m, c.x, c.y, "stairs"); m.exit = c
+  end
+  -- lesser pyramids
+  for _ = 1, 2 do
+    for _ = 1, 100 do
+      local px, py = rnd(6, m.w - 6), rnd(6, m.h - 6)
+      if areaIs(m, px - 3, py - 3, px + 3, py + 3, LAND) then pyramid(m, px, py, 2); break end
+    end
+  end
+  -- a ruined temple: sandstone walls with gaps, two rows of columns, a statue at the back
+  for _ = 1, 100 do
+    local w, h = rnd(9, 12), rnd(7, 8)
+    local tx, ty = rnd(4, m.w - w - 3), rnd(4, m.h - h - 3)
+    if areaIs(m, tx - 1, ty - 1, tx + w, ty + h, LAND) then
+      for y = ty, ty + h - 1 do for x = tx, tx + w - 1 do
+        local edge = x == tx or y == ty or x == tx + w - 1 or y == ty + h - 1
+        if edge then
+          if rnd() < 0.72 then set(m, x, y, "wall") elseif rnd() < 0.5 then set(m, x, y, "rubble") else set(m, x, y, "floor") end
+        else set(m, x, y, rnd() < 0.08 and "rubble" or "floor") end
+      end end
+      local mx = tx + math.floor(w / 2)
+      for y = ty + h - 1, ty + h - 1 do for x = mx - 1, mx + 1 do set(m, x, y, "floor") end end  -- the gate
+      for x = tx + 2, tx + w - 3, 2 do set(m, x, ty + 2, "pillar"); set(m, x, ty + h - 3, "pillar") end
+      set(m, mx, ty + 1, "statue")
+      break
+    end
+  end
+  -- oases: a pool ringed by palms
+  for _ = 1, 2 do
+    for _ = 1, 100 do
+      local ox, oy, r = rnd(6, m.w - 6), rnd(6, m.h - 6), rnd(2, 3)
+      if areaIs(m, ox - r - 1, oy - r - 1, ox + r + 1, oy + r + 1, LAND) then
+        for y = oy - r - 1, oy + r + 1 do for x = ox - r - 1, ox + r + 1 do
+          local d = math.sqrt((x - ox) ^ 2 + (y - oy) ^ 2)
+          if d <= r - 0.3 then set(m, x, y, "water")
+          elseif d <= r + 1.2 then set(m, x, y, rnd() < 0.3 and "palm" or "floor") end
+        end end
+        break
+      end
+    end
+  end
+  -- scattered obelisks, sphinxes, boulders; palms along the beach
+  for y = 3, m.h - 2 do for x = 3, m.w - 2 do
+    local t = get(m, x, y)
+    local r = rnd()
+    if t == "floor" then
+      if r < 0.006 then set(m, x, y, "obelisk") elseif r < 0.010 then set(m, x, y, "statue")
+      elseif r < 0.02 then set(m, x, y, "rock") end
+    elseif t == "beach" and r < 0.05 and get(m, x, y - 1) ~= "surf" then set(m, x, y, "palm") end
+  end end
+end
+
+-- sandstone tomb halls: rooms and corridors (necropolis floors add sarcophagi),
+-- with braziers, columns and statues of the old kings
+local function genTomb(m, crypt)
+  genRooms(m, crypt)
+  for _, r in ipairs(m.rooms) do
+    local roll = rnd()
+    if roll < 0.35 and r.w >= 5 then
+      set(m, r.x, r.y, "brazier"); set(m, r.x + r.w - 1, r.y, "brazier")
+    elseif roll < 0.55 and r.w >= 5 then
+      local sx = r.x + math.floor(r.w / 2)
+      if get(m, sx, r.y) == "floor" then set(m, sx, r.y, "statue") end
+    end
+  end
+end
+
+-- carved caverns under the pyramid: sandstone, underground springs, braziers
+local function genSandCave(m)
+  cellular(m, "wall", "floor", 0.44, 4)
+  for y = 3, m.h - 2 do for x = 3, m.w - 2 do
+    if get(m, x, y) == "floor" then
+      local r = rnd()
+      if r < 0.012 then set(m, x, y, "rock") elseif r < 0.022 then set(m, x, y, "rubble")
+      elseif r < 0.026 then set(m, x, y, "brazier") elseif r < 0.028 then set(m, x, y, "statue") end
+    end
+  end end
+  for _ = 1, 4 do
+    local cx, cy, rad = rnd(8, m.w - 8), rnd(8, m.h - 8), rnd(2, 3)
+    for y = cy - rad, cy + rad do for x = cx - rad, cx + rad do
+      if (x - cx) ^ 2 + (y - cy) ^ 2 <= rad * rad + rnd(-2, 1) and get(m, x, y) == "floor" then set(m, x, y, "water") end
+    end end
+  end
+end
+
+-- the Pharaoh's throne hall: an elliptical court of columns, statues and braziers
+local function genSunVault(m)
+  local cx, cy = math.floor(m.w / 2), math.floor(m.h / 2) - 2
+  for y = 1, m.h do for x = 1, m.w do
+    if ((x - cx) / 15) ^ 2 + ((y - cy) / 10) ^ 2 < 1 then set(m, x, y, "floor") end
+  end end
+  for a = 0, 7 do
+    local px, py = cx + math.floor(math.cos(a * math.pi / 4) * 9 + 0.5), cy + math.floor(math.sin(a * math.pi / 4) * 6 + 0.5)
+    set(m, px, py, "pillar")
+    local bx, by = cx + math.floor(math.cos(a * math.pi / 4 + 0.39) * 12 + 0.5), cy + math.floor(math.sin(a * math.pi / 4 + 0.39) * 8 + 0.5)
+    set(m, bx, by, a % 2 == 0 and "brazier" or "statue")
+  end
+  for _, d in ipairs { { -3, -3 }, { 3, -3 } } do set(m, cx + d[1], cy + d[2], "brazier") end
+  for y = cy + 8, m.h - 4 do for x = cx - 1, cx + 1 do set(m, x, y, "floor") end end
+  carveRoom(m, { x = cx - 3, y = m.h - 7, w = 7, h = 4 })
+  set(m, cx - 2, m.h - 6, "statue"); set(m, cx + 2, m.h - 6, "statue")
+  m.start = { x = cx, y = m.h - 5 }
+  m.boss = { x = cx, y = cy }
+end
+
 local function addTorches(m, n)
   local placed, tries = 0, 0
   while placed < n and tries < 4000 do
@@ -239,33 +423,52 @@ function Gen.freeCells(m)
 end
 
 local build
-function Gen.make(depth)
+-- level: 1 the Thornwood (default), 2 the Isle of Sands (D.levels)
+function Gen.make(depth, level)
   for _ = 1, 20 do
-    local m = build(depth)
+    local m = build(depth, level)
     local d = Gen.bfs(m, m.start.x, m.start.y)
     local n = 0
     for _ in pairs(d) do n = n + 1 end
     if n > 350 and (not m.exit or d[idx(m, m.exit.x, m.exit.y)]) then return m end
   end
-  return build(depth)
+  return build(depth, level)
 end
 
-build = function(depth)
-  local def = D.depths[depth]
+build = function(depth, level)
+  local def = D.levels[level or 1].depths[depth]
   local b = def.biome
   local m
   if b == "forest" then m = new("tree"); genForest(m); keepLargest(m, "tree")
   elseif b == "cave" then m = new("wall"); genCave(m); keepLargest(m, "wall"); addTorches(m, 4)
   elseif b == "vault" then m = new("wall"); genVault(m); addTorches(m, 26)
+  elseif b == "desert" then m = new("sea"); genDesert(m); keepLargest(m, "dune")
+  elseif b == "tomb" or b == "necropolis" then m = new("wall"); genTomb(m, b == "necropolis"); keepLargest(m, "wall"); addTorches(m, 12)
+  elseif b == "sandcave" then m = new("wall"); genSandCave(m); keepLargest(m, "wall"); addTorches(m, 6)
+  elseif b == "sunvault" then m = new("wall"); genSunVault(m); addTorches(m, 20)
   else m = new("wall"); genRooms(m, b == "crypt"); keepLargest(m, "wall"); addTorches(m, b == "crypt" and 10 or 16) end
   m.biome, m.depth = b, depth
   m.name = def.names[rnd(#def.names)]
 
   local free = Gen.freeCells(m)
+  if not m.start and b == "desert" and m.exit then
+    -- wash ashore: start on the floor tile next to the beach that is farthest from the tomb door
+    local de = Gen.bfs(m, m.exit.x, m.exit.y)
+    local fd = -1
+    for _, c in ipairs(free) do
+      local d = de[idx(m, c.x, c.y)]
+      local coast = false
+      for dy = -1, 1 do for dx = -1, 1 do if get(m, c.x + dx, c.y + dy) == "beach" then coast = true end end end
+      if d and coast and d > fd then m.start, fd = c, d end
+    end
+    if m.start then -- keep it first in the list so features avoid it
+      for i, c in ipairs(free) do if c == m.start then table.remove(free, i); table.insert(free, 1, c) break end end
+    end
+  end
   if not m.start then m.start = free[1] end
   local dist = Gen.bfs(m, m.start.x, m.start.y)
   m.dist0 = dist
-  if b ~= "vault" then
+  if not m.boss and not m.exit then
     local far, fd = nil, -1
     for _, c in ipairs(free) do
       local d = dist[idx(m, c.x, c.y)]
@@ -291,7 +494,7 @@ build = function(depth)
       if open and d and d >= (minDist or 4) and (t == "floor" or t == "grass") then set(m, p.x, p.y, tile); c = c + 1 end
     end
   end
-  if b ~= "vault" then
+  if not m.boss then
     place("chest", rnd(2, 4), 6)
     place("gchest", 1, 12)
     place("trap", 3 + depth, 5)
