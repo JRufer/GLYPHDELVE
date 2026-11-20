@@ -136,7 +136,8 @@ function standLayout(lay, float) {
   let low = Infinity, minZ = Infinity;
   for (const L of lay) { low = Math.min(low, L[1] * ZK - L[4] - 0.42 * L[5]); minZ = Math.min(minZ, L[1]); }
   const lift = minZ > 0.3 || float ? 0.45 - (minZ * ZK - 0.2) : -low;
-  return lay.map((L, i) => [L[3], L[1] * ZK - L[4] + lift, i * 0.018]);
+  // every piece shares one body plane (a hair apart, in order) and is extruded backward from it
+  return lay.map((L, i) => [L[3], L[1] * ZK - L[4] + lift, 0.07 + i * 0.016]);
 }
 export class Actor {
   // lay: design layers [glyph, z, colour, dx, dy, s, r, glow, flip]
@@ -157,10 +158,15 @@ export class Actor {
     const lift = Math.abs(Math.sin(this.hop * Math.PI)) * 0.22 + bob + this.lift;
     const pos = [this.px, 0, this.py], k = this.scale, so = this.opts.stand ?? -1;
     b.push([this.px, 0.012, this.py], [0, 0, 0], [0, 0.012, 0], this.world.G('●'), 0.8 * k, 0, 0, 0, C('#000000'), 3, 1, 1, so);
+    const th = 0.15 * this.scale, steps = 11;
     this.lay.forEach((L, i) => {
       const [g, z, col, dx, dy, s, r, glow, flip] = L, st = this.stand[i], c = C(col);
       const up = st[1] * k * breathe + lift, rr = r + this.tilt;
-      b.push(pos, [dx * k, z * k + 0.02, dy * k], [st[0] * k, up, st[2] - 0.009], g, s * k, rr, flip, 0, c, 2, 1, f, so);
+      b.push(pos, [dx * k, z * k + 0.02, dy * k], [st[0] * k, up, st[2] - 0.004], g, s * k, rr, flip, 0, c, 2, 1, f, so);
+      // depth: extrude each piece backward in thin slices, like the walls, darker toward the back
+      for (let j = steps; j >= 1; j--)
+        b.push(pos, [dx * k, z * k + 0.02 - j * 0.006, dy * k], [st[0] * k, up, st[2] - th * j / steps],
+          g, s * k, rr, flip, 0, c, 1, 0.38 + 0.42 * (1 - j / (steps + 1)), f, so);
       b.push(pos, [dx * k, z * k + 0.02, dy * k], [st[0] * k, up, st[2]], g, s * k, rr, flip, glow, c, 1, 1, f, so);
     });
   }
@@ -196,7 +202,7 @@ export function createWorld({ GD, container = document.body, width = innerWidth,
   const W = { GD, A, THREE, renderer, scene, camera, composer, bloom, uniforms, material, controls,
     actors: [], lights: [], extraLights: [], map: null, focus: null, target: new THREE.Vector3(),
     G: ch => { const i = A.keys.indexOf('cjk:' + ch); return i >= 0 ? i : A.keys.indexOf('sym:' + ch); } };
-  const terrain = new Batch(W, 700000), actorsB = new Batch(W, 8000);
+  const terrain = new Batch(W, 700000), actorsB = new Batch(W, 40000);
   const RUNG = W.G('丨'), ROUND = W.G('●');
 
   function pushStack(x, y, lay, sway = false, solid = true) {
@@ -281,7 +287,7 @@ export function createWorld({ GD, container = document.body, width = innerWidth,
     uniforms.uTime.value = t;
     camera.updateMatrixWorld();
     const r = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0); r.y = 0;
-    if (r.lengthSq() > 1e-4) uniforms.uRight.value.copy(r.normalize());
+    if (r.lengthSq() > 1e-4) uniforms.uRight.value.copy(r.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.28));
     const f = W.focus || { px: W.target.x, py: W.target.z };
     uniforms.uHero.value.set(f.px, 0, f.py); uniforms.uCam.value.copy(camera.position);
     const all = [...W.lights, ...W.extraLights];
