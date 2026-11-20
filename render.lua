@@ -32,12 +32,39 @@ local bgk = 1               -- how much of the background colour put() blends fr
 local NEAR_R = 9
 local pool                  -- radial gradient image for the dark pool under the player
 
--- Footstep ripples: a ring that runs out from each step across the ground,
--- briefly lifting floor brightness and saturation. Crosses the screen in ~0.5 s.
+-- Footstep ripples: a faint ring that runs out from each step across the ground,
+-- barely lifting floor brightness and saturation. Crosses the screen in ~0.5 s.
 local ripples = {}
-local RIP_SPEED, RIP_WIDTH, RIP_LIFE = 40, 1.6, 0.8   -- tiles/s, ring half-width in tiles, seconds
+local RIP_SPEED, RIP_WIDTH, RIP_LIFE = 40, 1.1, 0.55  -- tiles/s, ring half-width in tiles, seconds
+local RIP_SAT, RIP_GLOW, RIP_MAX = 0.3, 0.14, 0.6     -- saturation boost, brightness lift, cap on overlap
 local rip = 0               -- ripple amount for the tile being drawn (read by drawFloor)
 function R.ripple(x, y, strength) ripples[#ripples + 1] = { x = x, y = y, t = 0, s = strength or 1 } end
+
+-- Wind: smooth fronts roll across outdoor maps from one direction (picked per
+-- map). windAt gives 0 (calm) .. 1 (gust) at a tile. Tree tops bend downwind the
+-- most and their leaves flutter; grass and bushes sway a little. Underground
+-- maps (not D.outdoor) have no wind.
+R.windDir = { x = 0.89, y = 0.45 }
+local WIND_SPEED, WIND_K = 0.9, 0.28     -- radians/s, radians per tile: fronts ~22 tiles apart, moving ~3 tiles/s
+local WIND_TOP = 2.35                    -- layer height that gets the full lean (the top of a tree canopy)
+local TREE_SWAY, GRASS_SWAY = 0.15, 0.045 -- tiles of lean at full gust
+local function windAt(x, y)
+  local d, tm = R.windDir, R.time
+  local along, cross = x * d.x + y * d.y, y * d.x - x * d.y
+  -- the fronts bend slowly along their length so they never look ruler-straight
+  local w = 0.5 + 0.5 * math.sin(along * WIND_K - tm * WIND_SPEED + math.sin(cross * 0.17 + tm * 0.11) * 0.9)
+  w = w * w * (3 - 2 * w)
+  local spell = 0.55 + 0.45 * math.sin(along * 0.06 - tm * 0.19 + 1.7)  -- gusty and calm spells
+  return w * spell
+end
+R.windAt = windAt
+local windNow = 0           -- wind at the tile being drawn (0 under ground)
+local windMap               -- map the wind direction was picked for
+-- wind where the player stands, for the ambience (sfx.lua)
+function R.windHere(G)
+  if not (G and G.map and D.outdoor[G.map.biome]) then return 0 end
+  return windAt(G.p.rx, G.p.ry)
+end
 
 -- player settings (main.lua Settings menu); 0.5 on the two enemy sliders = the default look
 local cfg = { tilt = 2.0, contrast = 0.5, saturation = 0.5 }
@@ -227,7 +254,9 @@ local function hash(x, y) return bxor(x * 73856093, y * 19349663) % 1000 end
 -- Draw a design from glyphs.lua: each layer is put() at its own height with its
 -- own colour, offset, size, rotation and drop shadow. o (all optional):
 -- zoom, alpha, glowMul, actor (skip world dimming), sat (saturation scale),
--- white (hit flash), shMul (shadow strength), hiAlpha (alpha for layers z >= 1.4)
+-- white (hit flash), shMul (shadow strength), hiAlpha (alpha for layers z >= 1.4),
+-- sway (wind lean in tiles at WIND_TOP; layers lean by (z / WIND_TOP)^2 so tops move
+-- most), flat (every layer gets the full sway plus a tilt: grass), seed (flutter phase)
 local satCache = {}
 local function satCol(c, f)
   local t = satCache[c]; if not t then t = {}; satCache[c] = t end
@@ -245,13 +274,24 @@ local function drawStack(lay, x, y, z0, b, o)
   o = o or NO
   local zoom, alpha, gm, sm = o.zoom or 1, o.alpha or 1, o.glowMul or 1, o.shMul or 1
   local sat, white, hi = o.sat, o.white, o.hiAlpha
+  local sw, flat = o.sway, o.flat
+  local wdx, wdy = R.windDir.x, R.windDir.y
   for i = 1, #lay do
     local L = lay[i]
     local a = alpha
     if hi and L.z >= 1.4 then a = a * hi end
     local col = white and WHITE or ((sat and sat ~= 1) and satCol(L.c, sat) or L.c)
-    put(L.g, x + (L.dx or 0) * zoom, y + (L.dy or 0) * zoom, z0 + L.z, col, b, (L.s or 1) * zoom, a,
-      (L.glow or 0) * gm, L.r, L.flip, (L.sh or 0.55) * sm, o.actor)
+    local ox, oy, rr = 0, 0, L.r
+    if sw then
+      local f = flat and 1 or math.min(1.2, (L.z / WIND_TOP) ^ 2)
+      local m = sw * f
+      -- leaves flutter with the gust: a quick small shiver across the wind
+      local fl = (flat or L.z >= 1.4) and math.sin(R.time * 6.3 + i * 1.9 + (o.seed or 0)) * (0.15 + windNow) or 0
+      ox, oy = wdx * m - wdy * fl * 0.02, wdy * m + wdx * fl * 0.02
+      rr = (rr or 0) + wdx * m * (flat and 2.2 or 0.6) + fl * 0.05
+    end
+    put(L.g, x + (L.dx or 0) * zoom + ox, y + (L.dy or 0) * zoom + oy, z0 + L.z, col, b, (L.s or 1) * zoom, a,
+      (L.glow or 0) * gm, rr, L.flip, (L.sh or 0.55) * sm, o.actor)
   end
 end
 
@@ -323,29 +363,39 @@ local FLOOR_UNDER = 0.72    -- underground floors sit back so walls read first
 local function drawFloor(biome, x, y, h, b, key)
   local set, cols = floorSets[key or biome], floorCol[key or biome]
   if not D.outdoor[biome] then b = b * FLOOR_UNDER end
+  local gx, gy = x, y
+  if biome == "forest" and not key and windNow > 0.01 then   -- grass sways
+    gx, gy = x + R.windDir.x * GRASS_SWAY * windNow, y + R.windDir.y * GRASS_SWAY * windNow
+  end
   if rip > 0.01 then
     local f0 = fade
-    fade = fade - 0.8 * rip
-    put(set[h % #set + 1], x, y, 0, cols[math.floor(h / 8) % #cols + 1], b + 0.5 * rip)  -- additive, so dim night floors show it too
+    fade = fade - RIP_SAT * rip
+    put(set[h % #set + 1], gx, gy, 0, cols[math.floor(h / 8) % #cols + 1], b + RIP_GLOW * rip)  -- additive, so dim night floors show it too
     fade = f0
     return
   end
-  put(set[h % #set + 1], x, y, 0, cols[math.floor(h / 8) % #cols + 1], b)
+  put(set[h % #set + 1], gx, gy, 0, cols[math.floor(h / 8) % #cols + 1], b)
 end
 
 local FLOORED = { bush = true, rock = true, rubble = true, web = true, chest = true, gchest = true, shrine = true,
   merchant = true, tablet = true, coffin = true, mushroom = true, dooropen = true, obelisk = true, statue = true, brazier = true }
 -- stackFloor(biome, ...) draws that biome's floor; key picks another floor set (the beach)
+local GRASS_O = { flat = true }
 local function stackFloor(biome, x, y, h, b, key)
   local v = STK.floor[key or biome]
   if not D.outdoor[biome] then b = b * FLOOR_UNDER end
   local lay = v[h % #v + 1]
+  local o
+  if biome == "forest" and not key and windNow > 0.01 then   -- grass sways
+    GRASS_O.sway, GRASS_O.seed = GRASS_SWAY * windNow, h
+    o = GRASS_O
+  end
   if rip > 0.01 then
     local f0 = fade
-    fade = fade - 0.8 * rip
-    drawStack(lay, x, y, 0, b + 0.5 * rip)
+    fade = fade - RIP_SAT * rip
+    drawStack(lay, x, y, 0, b + RIP_GLOW * rip, o)
     fade = f0
-  else drawStack(lay, x, y, 0, b) end
+  else drawStack(lay, x, y, 0, b, o) end
 end
 -- Waves on the island: a crest runs in from the open sea every few seconds
 -- (shore = distance out from the waterline, from gen.lua), breaks as foam on the
@@ -403,7 +453,7 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
     local hi = 1
     if pdist < 3.2 then hi = 0.25 + 0.75 * math.max(0, (pdist - 1.2) / 2) end
     local set = t == "palm" and STK.palm or STK.tree
-    drawStack(set[h % #set + 1], x + math.sin(tm * 0.8 + h) * 0.04, y, 0, b, { hiAlpha = hi })
+    drawStack(set[h % #set + 1], x, y, 0, b, { hiAlpha = hi, sway = TREE_SWAY * (0.12 + windNow), seed = h })
   elseif t == "brazier" then
     stackFloor(biome, x, y, h, b)
     drawStack(STK.terrain.brazier, x, y, 0, mem and b or (0.8 + 0.2 * math.sin(tm * 9 + h)), { glowMul = gm })
@@ -422,7 +472,8 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
     drawStack(STK.terrain.mushroom, x, y, 0, mem and b or (0.75 + 0.25 * math.sin(tm * 1.7 + h)), { glowMul = gm })
   elseif STK.terrain[t] then
     if FLOORED[t] then stackFloor(biome, x, y, h, b) end
-    drawStack(sandy(biome) and STK.terrain[t .. "_sand"] or STK.terrain[t], x, y, 0, b, { glowMul = gm })
+    local sw = t == "bush" and windNow > 0.01 and GRASS_SWAY * 1.2 * windNow or nil
+    drawStack(sandy(biome) and STK.terrain[t .. "_sand"] or STK.terrain[t], x, y, 0, b, { glowMul = gm, sway = sw, flat = sw and true, seed = h })
   else
     return false
   end
@@ -452,7 +503,8 @@ local function drawTile(G, t, x, y, b, mem, pdist)
   elseif t == "palm" then
     drawFloor(biome, x, y, h, b)
     for i = 0, 2 do put("|", x, y, 0.3 + i * 0.5, C.brown, b * (0.6 + i * 0.12)) end
-    put("*", x, y, 1.9, C.green, b, 1.6, pdist < 3.2 and 0.4 or 1)
+    local m = TREE_SWAY * (0.12 + windNow)
+    put("*", x + R.windDir.x * m, y + R.windDir.y * m, 1.9, C.green, b, 1.6, pdist < 3.2 and 0.4 or 1)
   elseif t == "obelisk" then
     drawFloor(biome, x, y, h, b)
     for i = 0, 3 do put("|", x, y, 0.2 + i * 0.55, C.sand, b * (0.55 + i * 0.12)) end
@@ -488,20 +540,23 @@ local function drawTile(G, t, x, y, b, mem, pdist)
       if not mem then put(GL.FLAME, x, y - 0.05, 2.75 + 0.05 * math.sin(tm * 7 + h), C.ember, fl, 0.8, 1, 0.7) end
     end
   elseif t == "tree" then
-    local sway = math.sin(tm * 0.8 + h) * 0.06
+    -- lean downwind with the gust, tops most, plus a small leaf shiver
+    local m = TREE_SWAY * (0.12 + windNow) * (1 + 0.25 * math.sin(tm * 6.3 + h) * windNow)
+    local wx, wy = R.windDir.x * m, R.windDir.y * m
     local fade = 1
     if pdist < 3.2 then fade = 0.25 + 0.75 * math.max(0, (pdist - 1.2) / 2) end
     put("|", x, y, 0.3, C.dbrown, b * 0.6)
     put("|", x, y, 0.9, C.brown, b * 0.75)
     put("|", x, y, 1.5, C.brown, b * 0.85)
     local gc = (h % 3 == 0) and C.dgreen or C.green
-    put(GL.CHECK, x + sway, y, 2.2, gc, b * 0.8, 1.35, fade)
-    put(GL.CHECK, x + (h % 7 - 3) * 0.07 + sway * 1.5, y + (h % 5 - 2) * 0.07, 3.0, C.green, b, 1.1, fade)
-    if h % 4 == 0 then put(GL.CHECK, x - sway, y, 3.9, C.lime, b * 0.9, 0.8, fade * 0.8) end
+    put(GL.CHECK, x + wx * 0.6, y + wy * 0.6, 2.2, gc, b * 0.8, 1.35, fade)
+    put(GL.CHECK, x + (h % 7 - 3) * 0.07 + wx, y + (h % 5 - 2) * 0.07 + wy, 3.0, C.green, b, 1.1, fade)
+    if h % 4 == 0 then put(GL.CHECK, x + wx * 1.5, y + wy * 1.5, 3.9, C.lime, b * 0.9, 0.8, fade * 0.8) end
   elseif t == "bush" then
     drawFloor(biome, x, y, h, b)
-    put(GL.CHECK, x, y, 0.3, C.dgreen, b * 0.8)
-    put(GL.CHECK, x, y, 0.75, C.green, b, 0.75)
+    local m = GRASS_SWAY * 1.2 * windNow
+    put(GL.CHECK, x + R.windDir.x * m * 0.5, y + R.windDir.y * m * 0.5, 0.3, C.dgreen, b * 0.8)
+    put(GL.CHECK, x + R.windDir.x * m, y + R.windDir.y * m, 0.75, C.green, b, 0.75)
   elseif t == "rock" then
     put("0", x, y, 0.15, C.dstone, b * 0.7)
     put("0", x, y, 0.6, C.stone, b)
@@ -595,6 +650,11 @@ function R.update(dt, G)
   end
   if not G then return end
   local p = G.p
+  if G.map ~= windMap then   -- a new map, a new prevailing wind
+    windMap = G.map
+    local a = love.math.random() * 6.2832
+    R.windDir.x, R.windDir.y = math.cos(a), math.sin(a)
+  end
   local dl = Game.skyLight()
   if G.snap then G.snap = nil; R.cam.x, R.cam.y = p.x, p.y; R.day = dl end
   R.day = R.day + (dl - R.day) * math.min(1, dt * 1.5)
@@ -706,6 +766,7 @@ function R.drawWorld(G, dim)
   local rx, ry = math.ceil(19 * R.W / R.MINW), math.ceil(12 * R.H / R.MINH)  -- wider/taller screens see more
   local x0, x1 = math.max(1, math.floor(camx0 - rx)), math.min(map.w, math.ceil(camx0 + rx))
   local y0, y1 = math.max(1, math.floor(camy0 - ry)), math.min(map.h, math.ceil(camy0 + ry))
+  local windy = D.outdoor[map.biome]
   for y = y0, y1 do
     for x = x0, x1 do
       local i = (y - 1) * map.w + x
@@ -736,9 +797,10 @@ function R.drawWorld(G, dim)
             rip = rip + rp.s * (1 - rp.t / RIP_LIFE) ^ 1.5 * math.exp(-(dd / RIP_WIDTH) ^ 2)
           end
         end
-        if rip > 1.2 then rip = 1.2 end
+        if rip > RIP_MAX then rip = RIP_MAX end
+        windNow = windy and windAt(x, y) or 0
         drawTile(G, t, x, y, b * dim, mem, pd)
-        fade, bgk, rip = 0, 1, 0
+        fade, bgk, rip, windNow = 0, 1, 0, 0
         local it = G.items[i]
         if it and (vis or t ~= "void") then
           local lay = R.detailed and STK.item[it.id]

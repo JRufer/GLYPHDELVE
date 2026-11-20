@@ -1,5 +1,9 @@
 -- Procedurally synthesised sound effects and ambience (no audio assets).
-local S = { on = true, src = {} }
+-- Ambience: the old drone (wind and low sines, which reads as the sea on the
+-- island) plays everywhere except level 1's forest, which gets a quiet nature
+-- bed: rustling leaves that swell with the on-screen wind, plus the odd bird.
+-- S.update mixes between them each frame.
+local S = { on = true, src = {}, birds = {} }
 local RATE = 22050
 
 local function make(dur, fn)
@@ -13,6 +17,36 @@ local function make(dur, fn)
   return sd
 end
 local function noise() return love.math.random() * 2 - 1 end
+-- a seamless loop: render dur + xf seconds, then fold the tail over the head
+-- (equal-power crossfade) so the end runs straight back into the start
+local function loop(dur, xf, fn)
+  local n, m = math.floor(dur * RATE), math.floor(xf * RATE)
+  local buf = {}
+  for i = 0, n + m - 1 do buf[i] = fn(i / RATE) end
+  local sd = love.sound.newSoundData(n, RATE, 16, 1)
+  for i = 0, n - 1 do
+    local v = buf[i]
+    if i < m then local u = i / m; v = buf[i] * math.sqrt(u) + buf[n + i] * math.sqrt(1 - u) end
+    sd:setSample(i, math.max(-1, math.min(1, v)))
+  end
+  return sd
+end
+-- a bird call: notes are { start s, length s, from Hz, to Hz, vibrato Hz depth }
+local function song(dur, notes, vol)
+  local ph = 0
+  return make(dur, function(t)
+    for _, nt in ipairs(notes) do
+      local u = (t - nt[1]) / nt[2]
+      if u >= 0 and u < 1 then
+        local f = nt[3] + (nt[4] - nt[3]) * u + (nt[5] or 0) * math.sin(t * 6.2832 * 32)
+        ph = ph + f / RATE
+        local e = math.sin(math.pi * u)
+        return (math.sin(ph * 6.2832) + 0.12 * math.sin(ph * 12.566)) * e * e * vol
+      end
+    end
+    return 0
+  end)
+end
 local function sq(x) return (x % 1) < 0.5 and 1 or -1 end
 local function sweep(f0, f1, dur, vol, wave)
   local ph = 0
@@ -61,6 +95,30 @@ function S.load()
     end)
     S.amb = love.audio.newSource(amb, "static")
     S.amb:setLooping(true); S.amb:setVolume(0.35); S.amb:play()
+    -- forest bed, 14 s loop: band-passed leaf rustle with a slowly wandering
+    -- level and sparse leaf flicks, over a very soft low hush of air
+    local la, lb, slow, flick, air = 0, 0, 0, 0, 0
+    local bed = loop(14, 2, function()
+      local n = noise()
+      la = la + (n - la) * 0.45
+      lb = lb + (la - lb) * 0.05
+      slow = slow + (noise() - slow) * 0.0006
+      if love.math.random() < 0.0012 then flick = 0.5 + love.math.random() * 0.6 end
+      flick = flick * 0.9985
+      air = air + (noise() - air) * 0.012
+      local env = 0.65 + 0.35 * math.max(-1, math.min(1, slow * 30))
+      return (la - lb) * (env * 0.75 + flick) * 0.4 + air * 0.6
+    end)
+    S.nature = love.audio.newSource(bed, "static")
+    S.nature:setLooping(true); S.nature:setVolume(0); S.nature:play()
+    -- a handful of songbird calls, picked at random and pitched per bird
+    for _, sd in ipairs {
+      song(0.40, { { 0, 0.05, 3200, 4300 }, { 0.12, 0.05, 3300, 4400 }, { 0.24, 0.06, 3100, 4200 } }, 0.5), -- chip chip chip
+      song(0.75, { { 0, 0.42, 2700, 1950, 90 }, { 0.5, 0.2, 2300, 3100 } }, 0.45),                          -- whistled two-note
+      song(0.70, (function() local t = {} for k = 0, 11 do t[#t + 1] = { k * 0.052, 0.04, 3900 - k * 40, 3600 - k * 40 } end return t end)(), 0.35), -- trill
+      song(0.45, { { 0, 0.12, 4200, 2900 }, { 0.2, 0.12, 4100, 2800 } }, 0.45),                            -- tweet-tweet
+      song(0.55, { { 0, 0.08, 2500, 3600 }, { 0.14, 0.3, 3600, 3300, 60 } }, 0.4),                          -- rising chirp, warble
+    } do S.birds[#S.birds + 1] = love.audio.newSource(sd, "static") end
   end)
   if not ok then S.on = false; S.broken = true end
 end
@@ -77,7 +135,44 @@ end
 
 function S.set(on)
   S.on = on
-  if S.amb then if on then S.amb:play() else S.amb:pause() end end
+  for _, s in ipairs { S.amb, S.nature } do if on then s:play() else s:pause() end end
+end
+
+-- Mix the ambience for the scene, every frame. sc is nil on menus and under
+-- ground on level 1 (the drone at its usual level), or a table with
+--   nature = true, wind = 0..1 (wind at the player), day = 0..1  -- level 1 forest
+--   ocean = 0..1 (how near the nearest sea tile is)               -- level 2
+local mix = { amb = 0.35, nature = 0 }
+local birdT, echoT, echoBird = 3, nil, nil
+local function chirp(b, vol, pan)
+  local c = b:clone()
+  c:setPitch(0.85 + love.math.random() * 0.3)
+  c:setVolume(vol)
+  c:setPosition(pan, 0, -0.5)   -- within the reference distance: panned, not quieter
+  c:play()
+end
+function S.update(dt, sc)
+  if S.broken or not S.amb then return end
+  local ta, tn = 0.35, 0
+  if sc and sc.nature then ta, tn = 0, 0.2 + 0.3 * (sc.wind or 0)
+  elseif sc and sc.ocean then ta = 0.07 + 0.28 * sc.ocean end
+  mix.amb = mix.amb + (ta - mix.amb) * math.min(1, dt * 0.8)
+  mix.nature = mix.nature + (tn - mix.nature) * math.min(1, dt * 2.5)
+  S.amb:setVolume(mix.amb); S.nature:setVolume(mix.nature)
+  if not (S.on and sc and sc.nature) then return end
+  -- now and then a bird calls from somewhere off to one side; sometimes it calls again
+  birdT = birdT - dt
+  if birdT <= 0 then
+    local day = sc.day or 1
+    birdT = (4 + love.math.random() * 8) * (day > 0.5 and 1 or 3)   -- far fewer at night
+    local b, vol, pan = S.birds[love.math.random(#S.birds)], 0.05 + love.math.random() * 0.07, love.math.random() * 1.6 - 0.8
+    chirp(b, vol, pan)
+    if love.math.random() < 0.35 then echoT, echoBird = 0.4 + love.math.random() * 0.8, { b, vol * 0.8, pan } end
+  end
+  if echoT then
+    echoT = echoT - dt
+    if echoT <= 0 then chirp(echoBird[1], echoBird[2], echoBird[3]); echoT = nil end
+  end
 end
 
 return S
