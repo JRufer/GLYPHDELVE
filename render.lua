@@ -276,13 +276,23 @@ local floorSets = {
   cave = { GL.DOTS, ".", ",", GL.RUBBLE, GL.DOTS, ":", ".", "," },
   forest = { GL.DOTS, ",", GL.DOTS, ".", GL.TUFT, GL.RUBBLE, "'", GL.DOTS, ".", ":" },
   vault = { GL.SLAB, "=", "+", GL.SLAB, "=", GL.SLAB, "-", "#" },
+  desert = { "~", GL.DOTS, ".", "~", "'", GL.DOTS, ".", "," },
+  beach = { "~", ".", GL.DOTS, "~", ",", "." },
+  tomb = { GL.SLAB, "=", GL.SLAB, ".", GL.SLAB, ":" },
+  necropolis = { "=", GL.SLAB, ":", "-", GL.SLAB, "." },
+  sandcave = { GL.DOTS, ".", ",", GL.RUBBLE, "~", ":" },
+  sunvault = { GL.SLAB, "=", "+", GL.SLAB, "#" },
 }
 local floorCol = {
   ruins = { { 0.50, 0.50, 0.52 }, { 0.46, 0.44, 0.42 }, C.stone, { 0.52, 0.42, 0.34 } }, crypt = { { 0.40, 0.42, 0.50 }, { 0.46, 0.45, 0.42 }, C.dstone },
   cave = { { 0.47, 0.38, 0.30 }, C.dbrown, C.dstone }, forest = { C.dgreen, C.brown, C.dbrown, C.green, C.moss },
   vault = { { 0.50, 0.32, 0.28 }, C.dstone, { 0.42, 0.30, 0.30 } },
+  desert = { C.dsand, { 0.68, 0.56, 0.34 }, { 0.56, 0.46, 0.28 } }, beach = { { 0.72, 0.66, 0.50 }, { 0.62, 0.58, 0.44 } },
+  tomb = { { 0.42, 0.34, 0.22 }, { 0.48, 0.38, 0.24 } }, necropolis = { { 0.40, 0.32, 0.22 }, { 0.36, 0.30, 0.24 } },
+  sandcave = { { 0.46, 0.36, 0.24 }, { 0.40, 0.32, 0.22 } }, sunvault = { { 0.48, 0.38, 0.20 }, { 0.40, 0.30, 0.18 } },
 }
-local wallCol = { ruins = C.stone, crypt = { 0.62, 0.62, 0.70 }, cave = { 0.70, 0.60, 0.50 }, forest = C.stone, vault = { 0.66, 0.42, 0.36 } }
+local wallCol = { ruins = C.stone, crypt = { 0.62, 0.62, 0.70 }, cave = { 0.70, 0.60, 0.50 }, forest = C.stone, vault = { 0.66, 0.42, 0.36 },
+  desert = C.sand, tomb = { 0.72, 0.58, 0.38 }, necropolis = { 0.66, 0.52, 0.36 }, sandcave = { 0.72, 0.58, 0.38 }, sunvault = { 0.80, 0.62, 0.30 } }
 -- underground walls: a dim solid core so they read as mass, a biome texture on
 -- top of it, and a lighter cap so the top edge of every wall stands out
 local wallTex = {
@@ -290,6 +300,10 @@ local wallTex = {
   crypt = { GL.BRICK, "#", GL.BRICK, "#" },
   ruins = { GL.BRICK, GL.SLAB, GL.BRICK, "#" },
   vault = { GL.BRICK, "#", GL.BRICK, "#" },
+  tomb = { GL.BRICK, GL.SLAB, GL.BRICK, "#" },
+  necropolis = { GL.BRICK, "#", GL.BRICK, "#" },
+  sandcave = { GL.RUBBLE, GL.DOTS, GL.RUBBLE, "%" },
+  sunvault = { GL.BRICK, "#", GL.BRICK, "#" },
 }
 local capCache = {}
 local function capCol(c)
@@ -299,8 +313,8 @@ local function capCol(c)
 end
 local FLOOR_UNDER = 0.72    -- underground floors sit back so walls read first
 
-local function drawFloor(biome, x, y, h, b)
-  local set, cols = floorSets[biome], floorCol[biome]
+local function drawFloor(biome, x, y, h, b, key)
+  local set, cols = floorSets[key or biome], floorCol[key or biome]
   if not D.outdoor[biome] then b = b * FLOOR_UNDER end
   if rip > 0.01 then
     local f0 = fade
@@ -313,9 +327,10 @@ local function drawFloor(biome, x, y, h, b)
 end
 
 local FLOORED = { bush = true, rock = true, rubble = true, web = true, chest = true, gchest = true, shrine = true,
-  merchant = true, tablet = true, coffin = true, mushroom = true, dooropen = true }
-local function stackFloor(biome, x, y, h, b)
-  local v = STK.floor[biome]
+  merchant = true, tablet = true, coffin = true, mushroom = true, dooropen = true, obelisk = true, statue = true, brazier = true }
+-- stackFloor(biome, ...) draws that biome's floor; key picks another floor set (the beach)
+local function stackFloor(biome, x, y, h, b, key)
+  local v = STK.floor[key or biome]
   if not D.outdoor[biome] then b = b * FLOOR_UNDER end
   local lay = v[h % #v + 1]
   if rip > 0.01 then
@@ -325,27 +340,70 @@ local function stackFloor(biome, x, y, h, b)
     fade = f0
   else drawStack(lay, x, y, 0, b) end
 end
+-- Waves on the island: a crest runs in from the open sea every few seconds
+-- (shore = distance out from the waterline, from gen.lua), breaks as foam on the
+-- surf and washes a little way up the beach before draining away.
+local WAVE_SPEED, WAVE_LEN = 1.6, 1.3   -- radians/s, radians per tile of shore distance
+local function wave(shore, h, tm)
+  local ph = tm * WAVE_SPEED + shore * WAVE_LEN + (h % 5) * 0.02
+  return (0.5 + 0.5 * math.sin(ph)) ^ 2.5
+end
+local function sandy(biome) return Gen.sandy[biome] end
+local PYR_STEP = 0.42       -- height of each pyramid step, tiles
+
 -- returns true when the tile was drawn in the stacked style
 local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
   if not STK.floor[biome] then return false end
   local tm = R.time
   local gm = mem and 0 or 1
   if t == "floor" or t == "grass" then stackFloor(biome, x, y, h, b)
+  elseif t == "beach" then
+    stackFloor(biome, x, y, h, b, "beach")
+    local sh = G.map.shore and G.map.shore[Gen.idx(G.map, x, y)]
+    if sh and sh > -1.6 and not mem then -- the swash: foam sliding up the sand and back
+      local w = wave(sh, h, tm)
+      if w > 0.05 then drawStack(STK.terrain.foam, x, y, 0.08, b, { alpha = w * (1 + sh / 1.6) * 0.85, glowMul = 0 }) end
+    end
+  elseif t == "surf" or t == "sea" then
+    local sh = G.map.shore and G.map.shore[Gen.idx(G.map, x, y)] or 3
+    local bob = math.sin(tm * 1.2 + x * 0.7 + y * 0.5) * 0.08
+    local w = mem and 0 or wave(sh, h, tm)
+    local lift = t == "surf" and w * 0.35 or 0          -- the swell brightens as it shoals
+    drawStack(STK.terrain[t], x + bob, y, lift * 0.3, b * (1 + lift), { glowMul = gm })
+    if not mem then
+      local a = t == "surf" and math.min(1, w * 1.3) or w * 0.3 * math.max(0, 1 - (sh - 3) / 6) -- whitecaps fade out to sea
+      if a > 0.05 then drawStack(STK.terrain.foam, x - bob, y, t == "surf" and -0.05 or -0.25, b, { alpha = a, glowMul = 0 }) end
+    end
+  elseif t == "dune" then
+    drawStack(STK.dune[h % #STK.dune + 1], x, y, 0, b)
+  elseif t == "pyramid" then
+    -- solid body, then a pale terrace on top; each ring steps up PYR_STEP
+    local k = G.map.ph and G.map.ph[Gen.idx(G.map, x, y)] or 1
+    local top = k * PYR_STEP
+    local blk = STK.terrain.pyramid_block
+    for z = 0, top - 0.2, 0.25 do drawStack(blk, x, y, z, b * (0.45 + 0.4 * z / top)) end
+    drawStack(STK.terrain.pyramid_cap, x, y, top, b * (0.8 + 0.04 * k))
+    if k >= 5 then drawStack(STK.terrain.pyramid_tip, x, y, top + 0.1, math.max(b, 0.6), { glowMul = gm }) end
   elseif t == "wall" or t == "torch" then
     local v = STK.wall[biome]
     drawStack(v[h % #v + 1], x, y, 0, b, { glowMul = gm })
     if t == "torch" then
       local fl = 0.8 + 0.2 * math.sin(tm * 11 + h)
-      drawStack(STK.torch, x, y, 0, mem and b or fl, { glowMul = gm })
+      drawStack(sandy(biome) and STK.torchSand or STK.torch, x, y, 0, mem and b or fl, { glowMul = gm })
     end
-  elseif t == "tree" then
+  elseif t == "tree" or t == "palm" then
     stackFloor(biome, x, y, h, b)
     local hi = 1
     if pdist < 3.2 then hi = 0.25 + 0.75 * math.max(0, (pdist - 1.2) / 2) end
-    drawStack(STK.tree[h % #STK.tree + 1], x + math.sin(tm * 0.8 + h) * 0.04, y, 0, b, { hiAlpha = hi })
+    local set = t == "palm" and STK.palm or STK.tree
+    drawStack(set[h % #set + 1], x + math.sin(tm * 0.8 + h) * 0.04, y, 0, b, { hiAlpha = hi })
+  elseif t == "brazier" then
+    stackFloor(biome, x, y, h, b)
+    drawStack(STK.terrain.brazier, x, y, 0, mem and b or (0.8 + 0.2 * math.sin(tm * 9 + h)), { glowMul = gm })
   elseif t == "stairs" then
     local pulse = mem and 1 or (0.85 + 0.15 * math.sin(tm * 3))
-    drawStack(D.outdoor[biome] and STK.terrain.cavemouth or STK.terrain.stairs, x, y, 0, math.max(b, 0.5) * pulse, { glowMul = gm })
+    local lay = biome == "desert" and STK.terrain.tombdoor or (D.outdoor[biome] and STK.terrain.cavemouth or STK.terrain.stairs)
+    drawStack(lay, x, y, 0, math.max(b, 0.5) * pulse, { glowMul = gm })
   elseif t == "water" or t == "lava" then
     local w = math.sin(tm * (t == "lava" and 1.1 or 1.5) + x * 0.9 + y * 0.6) * 0.08
     drawStack(STK.terrain[t], x + w, y, 0, b, { glowMul = gm })
@@ -357,7 +415,7 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
     drawStack(STK.terrain.mushroom, x, y, 0, mem and b or (0.75 + 0.25 * math.sin(tm * 1.7 + h)), { glowMul = gm })
   elseif STK.terrain[t] then
     if FLOORED[t] then stackFloor(biome, x, y, h, b) end
-    drawStack(STK.terrain[t], x, y, 0, b, { glowMul = gm })
+    drawStack(sandy(biome) and STK.terrain[t .. "_sand"] or STK.terrain[t], x, y, 0, b, { glowMul = gm })
   else
     return false
   end
@@ -370,6 +428,36 @@ local function drawTile(G, t, x, y, b, mem, pdist)
   if R.detailed and drawTileStacked(G, t, x, y, b, mem, pdist, biome, h) then return end
   local tm = R.time
   if t == "floor" or t == "grass" then drawFloor(biome, x, y, h, b)
+  elseif t == "beach" then drawFloor(biome, x, y, h, b, "beach")
+  elseif t == "sea" or t == "surf" then
+    local w = math.sin(tm * 1.3 + x * 0.8 + y * 0.6) * 0.12
+    local sh = G.map.shore and G.map.shore[Gen.idx(G.map, x, y)] or 3
+    put("~", x + w, y, -0.4, t == "sea" and C.blue or C.cyan, b * (t == "sea" and 0.6 or 0.9))
+    if t == "surf" and not mem then put("~", x - w, y, -0.1, C.white, b, 1, wave(sh, h, tm)) end
+  elseif t == "dune" then
+    put("~", x, y, 0.2, C.dsand, b * 0.7)
+    put(GL.BLOCK, x, y, 0.35, C.dsand, b * 0.35)
+    put("~", x, y, 0.7 + (h % 4) * 0.08, C.sand, b)
+  elseif t == "pyramid" then
+    local k = G.map.ph and G.map.ph[Gen.idx(G.map, x, y)] or 1
+    for z = 0, k * 0.6 - 0.3, 0.3 do put(GL.BRICK, x, y, z, C.sand, b * (0.4 + 0.1 * z)) end
+    put(k >= 5 and "^" or "=", x, y, k * 0.6, k >= 5 and C.yellow or C.cream, b)
+  elseif t == "palm" then
+    drawFloor(biome, x, y, h, b)
+    for i = 0, 2 do put("|", x, y, 0.3 + i * 0.5, C.brown, b * (0.6 + i * 0.12)) end
+    put("*", x, y, 1.9, C.green, b, 1.6, pdist < 3.2 and 0.4 or 1)
+  elseif t == "obelisk" then
+    drawFloor(biome, x, y, h, b)
+    for i = 0, 3 do put("|", x, y, 0.2 + i * 0.55, C.sand, b * (0.55 + i * 0.12)) end
+    put("^", x, y, 2.4, C.yellow, b)
+  elseif t == "statue" then
+    drawFloor(biome, x, y, h, b)
+    put("&", x, y, 0.4, C.dsand, b * 0.7)
+    put("&", x, y, 0.95, C.sand, b)
+  elseif t == "brazier" then
+    drawFloor(biome, x, y, h, b)
+    put("u", x, y, 0.4, C.gold, b)
+    if not mem then put(GL.FLAME, x, y, 0.85 + 0.05 * math.sin(tm * 7 + h), C.ember, 0.8 + 0.2 * math.sin(tm * 11 + h), 0.8, 1, 0.7) end
   elseif t == "wall" or t == "torch" then
     local wc = wallCol[biome]
     local tex = wallTex[biome]
@@ -865,6 +953,7 @@ end
 local MS = 2                -- canvas px per map tile
 local mmData, mmImg, mmKey
 local MM_FLOOR = { 0.44, 0.40, 0.35 }
+local MM_WATER = { sea = { 0.10, 0.20, 0.36 }, surf = { 0.20, 0.38, 0.52 }, beach = { 0.58, 0.52, 0.38 } }
 local MM_MARK = {
   chest = C.orange, gchest = C.yellow, door = C.cyan, stairs = C.white,
 }
@@ -876,11 +965,11 @@ local function mmRebuild(G)
     mmImg = love.graphics.newImage(mmData)
     mmImg:setFilter("nearest", "nearest")
   end
-  local f = MM_FLOOR
   for y = 1, m.h do for x = 1, m.w do
     local i = (y - 1) * m.w + x
     local t = m.t[i]
     if G.seen[i] and (Gen.walk[t] or not Gen.opaque[t]) and t ~= "void" then
+      local f = MM_WATER[t] or MM_FLOOR
       mmData:setPixel(x - 1, y - 1, f[1], f[2], f[3], 1)
     else
       mmData:setPixel(x - 1, y - 1, 0, 0, 0, 0)

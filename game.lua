@@ -92,7 +92,7 @@ local function dropNear(x, y, it)
     for dy = -r, r do for dx = -r, r do
       local nx, ny = x + dx, y + dy
       local t = tile(nx, ny)
-      if (t == "floor" or t == "grass" or t == "rubble" or t == "dooropen") and not G.items[idx(nx, ny)] then
+      if (t == "floor" or t == "grass" or t == "rubble" or t == "dooropen" or t == "beach") and not G.items[idx(nx, ny)] then
         G.items[idx(nx, ny)] = it; return true
       end
     end end
@@ -143,6 +143,20 @@ function Game.computeFOV()
   G.vis = {}
   local i0 = idx(p.x, p.y); G.vis[i0] = true; G.seen[i0] = true
   for oct = 1, 8 do castLight(p.x, p.y, 1, 1.0, 0.0, 11, mult[1][oct], mult[2][oct], mult[3][oct], mult[4][oct]) end
+  -- a pyramid towers over its own faces: seeing any block shows the whole thing
+  if G.map.ph then
+    local q = {}
+    for i in pairs(G.vis) do if G.map.t[i] == "pyramid" then q[#q + 1] = i end end
+    local h = 1
+    while q[h] do
+      local i = q[h]; h = h + 1
+      local x, y = (i - 1) % G.map.w + 1, math.floor((i - 1) / G.map.w) + 1
+      for dy = -1, 1 do for dx = -1, 1 do
+        local j = idx(x + dx, y + dy)
+        if tile(x + dx, y + dy) == "pyramid" and not G.vis[j] then G.vis[j] = true; G.seen[j] = true; q[#q + 1] = j end
+      end end
+    end
+  end
   -- light
   local L = {}
   local pr = Game.lightRadius()
@@ -164,7 +178,7 @@ function Game.computeFOV()
   for _, s in ipairs(G.sources) do
     if math.abs(s.x - p.x) < 20 and math.abs(s.y - p.y) < 14 then addSource(s.x, s.y, s.r, s.p) end
   end
-  if G.map.biome == "forest" then -- pale daylight under the canopy
+  if D.outdoor[G.map.biome] then -- pale daylight under the canopy, moonlight on the sand
     for i in pairs(G.vis) do L[i] = math.max(L[i] or 0, 0.3) end
   end
   G.light = L
@@ -190,9 +204,11 @@ local function spawnMon(def, x, y, plus)
   return m
 end
 
+function Game.level() return D.levels[G.level or 1] end
+
 function Game.enter(depth)
   G.depth = depth
-  local m = Gen.make(depth)
+  local m = Gen.make(depth, G.level)
   G.map = m
   G.mons, G.monAt, G.items, G.seen, G.vis, G.light, G.trapSeen, G.shops, G.used = {}, {}, {}, {}, {}, {}, {}, {}, {}
   G.sources = {}
@@ -201,6 +217,7 @@ function Game.enter(depth)
     if t == "torch" then G.sources[#G.sources + 1] = { x = x, y = y, r = 6, p = 0.95 }
     elseif t == "mushroom" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.6 }
     elseif t == "lava" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.8 }
+    elseif t == "brazier" then G.sources[#G.sources + 1] = { x = x, y = y, r = 5, p = 0.9 }
     elseif t == "shrine" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.7 } end
   end end
   local p = G.p
@@ -214,14 +231,18 @@ function Game.enter(depth)
       if d and d >= minD and not G.monAt[idx(c.x, c.y)] and not G.items[idx(c.x, c.y)] then return c end
     end
   end
-  if m.biome == "vault" then
-    spawnMon(D.monById.warden, m.boss.x, m.boss.y).awake = false
+  local lvl = G.level or 1
+  if m.boss then
+    spawnMon(D.monById[Game.level().boss], m.boss.x, m.boss.y).awake = false
+    local guards = lvl == 2 and { "mummy", "ushabti" } or { "imp", "ghoul" }
     for _ = 1, 6 do
-      local c = nextFree(8); if c then spawnMon(D.monById[rnd() < 0.5 and "imp" or "ghoul"], c.x, c.y) end
+      local c = nextFree(8); if c then spawnMon(D.monById[guards[rnd(2)]], c.x, c.y) end
     end
   else
     local pool = {}
-    for _, d in ipairs(D.monsters) do if d.d[1] <= depth and depth <= d.d[2] then pool[#pool + 1] = d end end
+    for _, d in ipairs(D.monsters) do
+      if (d.lv or 1) == lvl and d.d[1] <= depth and depth <= d.d[2] then pool[#pool + 1] = d end
+    end
     for _ = 1, 9 + depth * 2 do
       local c = nextFree(9)
       if c then
@@ -239,9 +260,9 @@ function Game.enter(depth)
   Game.fx.sfx("stairs")
 end
 
-function Game.newRun(save)
+function Game.newRun(save, level)
   local lg = save.legacy
-  G = { save = save, legacy = lg, turn = 0, log = {}, message = "", msgT = 0, kills = 0 }
+  G = { save = save, legacy = lg, turn = 0, log = {}, message = "", msgT = 0, kills = 0, level = level or 1 }
   local p = { hp = 20 + 4 * (lg.vigor or 0), en = 3 + (lg.stamina or 0), lv = 1, xp = 0, gold = 0, hunger = 0,
     bag = {}, poison = 0, slow = 0, regen = 0, burn = 0, enTick = 0, brace = false, flash = 0, hop = 0 }
   p.maxhp, p.maxen = p.hp, p.en
@@ -280,8 +301,8 @@ local function killMon(m)
   gainXP(math.floor(m.def.xp * (1 + 0.5 * m.plus)))
   if has("fang") then G.p.hp = math.min(G.p.maxhp, G.p.hp + 1) end
   if m.def.ai == "boss" then
-    dropNear(m.x, m.y, Game.newItem("sunstone"))
-    msg("The Warden falls. Something gleams")
+    dropNear(m.x, m.y, Game.newItem(m.def.drop or "sunstone"))
+    msg(m.def.fallMsg or "Something gleams")
     Game.fx.shake(8)
   else
     local r = rnd()
@@ -396,6 +417,7 @@ local function monFree(x, y, m)
   else
     if not Gen.walk[t] then return false end
     if t == "lava" and m.def.id ~= "imp" and m.def.ai ~= "boss" then return false end
+    if t == "surf" and (m.def.id == "mummy" or m.def.id == "colossus") then return false end
   end
   if G.monAt[idx(x, y)] then return false end
   if x == G.p.x and y == G.p.y then return false end
@@ -457,6 +479,12 @@ local function monAct(m)
   if ai == "erratic" and rnd() < 0.45 then monWander(m) return end
   if (ai == "ranged" or ai == "boss") and sees and d <= 6 and rnd() < (ai == "boss" and 0.35 or 0.65) then
     Game.fx.shot(m.x, m.y, p.x, p.y, ai == "ranged" and m.def.id == "archer" and "-" or "*", m.def.col)
+    if m.def.id == "cobra" and rnd() < 0.35 then -- venom in the eyes
+      local hp0 = p.hp
+      if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]), Game.monName(m)) end
+      if p.hp < hp0 and not G.dead then p.poison = p.poison + 4; msg("Venom burns") end
+      return
+    end
     if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0), Game.monName(m))
     else msg(Game.monName(m) .. " misses") end
     return
@@ -468,10 +496,11 @@ local function monAct(m)
       local n = 0
       for dy = -2, 2 do for dx = -2, 2 do
         if n < 2 and rnd() < 0.2 and monFree(m.x + dx, m.y + dy, m) and tile(m.x + dx, m.y + dy) == "floor" then
-          spawnMon(D.monById[rnd() < 0.5 and "imp" or "skel"], m.x + dx, m.y + dy).awake = true; n = n + 1
+          local sm = m.def.summon or { "imp", "skel" }
+          spawnMon(D.monById[sm[rnd(#sm)]], m.x + dx, m.y + dy).awake = true; n = n + 1
         end
       end end
-      if n > 0 then msg("The Warden calls its servants"); Game.fx.shake(4) end
+      if n > 0 then msg(m.def.callMsg or "Servants answer the call"); Game.fx.shake(4) end
       return
     end
   end
@@ -548,7 +577,7 @@ local function pickup()
   local i = idx(p.x, p.y)
   local it = G.items[i]
   if not it then return end
-  if it.id == "sunstone" then
+  if D.items[it.id] and D.items[it.id].kind == "quest" then
     G.items[i] = nil; G.won = true
     Game.fx.sfx("level"); return
   end
@@ -642,16 +671,20 @@ function Game.act(dx, dy)
   if t == "gchest" then if openChest(nx, ny, true) then endTurn() end return end
   if t == "shrine" then shrine(nx, ny) return end
   if t == "merchant" then merchant(nx, ny) return end
-  if t == "tablet" then msg(D.lore[(nx * 7 + ny * 13 + G.depth) % #D.lore + 1]) return end
+  if t == "tablet" then local lore = Game.level().lore; msg(lore[(nx * 7 + ny * 13 + G.depth) % #lore + 1]) return end
   if t == "coffin" then
     if not G.used[idx(nx, ny)] then
       G.used[idx(nx, ny)] = true
       if rnd() < 0.4 then
-        setTile(nx, ny, "rubble"); msg("Something stirs in the coffin")
-        spawnMon(D.monById[G.depth >= 4 and "ghoul" or "skel"], nx, ny).awake = true
-      else msg("Dust and old bones"); if rnd() < 0.5 then dropNear(p.x, p.y, { id = "gold", n = rnd(8, 20) }) end end
+        local sandy = Gen.sandy[G.map.biome]
+        setTile(nx, ny, "rubble"); msg(sandy and "The lid grinds aside. Linen stirs" or "Something stirs in the coffin")
+        spawnMon(D.monById[sandy and (rnd() < 0.7 and "mummy" or "scarab") or (G.depth >= 4 and "ghoul" or "skel")], nx, ny).awake = true
+      else
+        msg(Gen.sandy[G.map.biome] and "Dry linen and a gilded mask" or "Dust and old bones")
+        if rnd() < 0.5 then dropNear(p.x, p.y, { id = "gold", n = rnd(8, 20) }) end
+      end
       endTurn()
-    else msg("An empty coffin") end
+    else msg(Gen.sandy[G.map.biome] and "An empty sarcophagus" or "An empty coffin") end
     return
   end
   if not Gen.walk[t] then return end
@@ -676,8 +709,9 @@ function Game.act(dx, dy)
       elseif r == 2 then msg("A dart! Poisoned"); p.poison = p.poison + 8; hurtPlayer(1, "a dart trap", true)
       else msg("An alarm rings through the dark"); G.alarm = true end
     end
-  elseif t == "stairs" then msg("Stairs down. Press E to descend")
-  elseif t == "water" and rnd() < 0.3 then msg("You wade through cold water") end
+  elseif t == "stairs" then msg(G.map.biome == "desert" and "The pyramid's door. Press E to enter" or "Stairs down. Press E to descend")
+  elseif t == "water" and rnd() < 0.3 then msg(G.map.biome == "desert" and "Cool oasis water" or "You wade through cold water")
+  elseif t == "surf" and rnd() < 0.25 then msg("Waves wash around your ankles") end
   pickup()
   endTurn()
 end
@@ -800,7 +834,7 @@ function Game.useItem(it)
   elseif id == "dew" then p.regen = p.regen + 20; msg("A cool calm settles in")
   elseif id == "serum" then p.poison, p.slow, p.en = 0, 0, p.maxen; msg("Clarity returns")
   elseif id == "map" then
-    for i = 1, G.map.w * G.map.h do if G.map.t[i] ~= "wall" and G.map.t[i] ~= "tree" then G.seen[i] = true end end
+    for i = 1, G.map.w * G.map.h do local t = G.map.t[i]; if t ~= "wall" and t ~= "tree" and t ~= "sea" then G.seen[i] = true end end
     for y = 2, G.map.h - 1 do for x = 2, G.map.w - 1 do
       if Gen.walk[tile(x, y)] then for dy = -1, 1 do for dx = -1, 1 do G.seen[idx(x + dx, y + dy)] = true end end end
     end end
@@ -853,7 +887,13 @@ local featName = { tree = { "Tree", D.G.CHECK, C.green }, bush = { "Bush", D.G.C
   gchest = { "Gilded Chest", D.G.CHEST, C.yellow }, stairs = { "Stairs", ">", C.yellow }, shrine = { "Shrine", "_", C.cyan },
   merchant = { "Pedlar", "@", C.cyan }, tablet = { "Tablet", "n", C.stone }, door = { "Door", "+", C.brown },
   mushroom = { "Glowcap", "\"", C.cyan }, lava = { "Lava", "~", C.ember }, water = { "Water", "~", C.blue },
-  coffin = { "Coffin", "=", C.bone }, torch = { "Torch", "i", C.ember }, trap = { "Trap", "^", C.red } }
+  coffin = { "Coffin", "=", C.bone }, torch = { "Torch", "i", C.ember }, trap = { "Trap", "^", C.red },
+  dune = { "Dune", "~", C.sand }, palm = { "Palm", "Y", C.green }, pyramid = { "Pyramid", "A", C.sand },
+  obelisk = { "Obelisk", "|", C.sand }, statue = { "Statue", "&", C.sand }, brazier = { "Brazier", "u", C.ember },
+  surf = { "Surf", "~", C.cyan }, sea = { "Sea", "~", C.blue } }
+-- the sandstone level renames a few familiar things
+local sandName = { coffin = { "Sarcophagus", "=", C.gold }, torch = { "Sconce", "i", C.ember }, pillar = { "Column", "0", C.sand },
+  tablet = { "Stele", "n", C.sand }, stairs = { "Stairs", ">", C.yellow }, door = { "Stone Door", "+", C.sand } }
 
 function Game.nearby()
   local p = G.p
@@ -871,8 +911,10 @@ function Game.nearby()
         local it = G.items[i]
         if it then local g, col = Game.itemGlyph(it); cand[#cand + 1] = { d = d - 50, name = Game.itemName(it), g = g, col = col } end
         local t = G.map.t[i]
-        local f = featName[t]
-        if f and (t ~= "trap" or G.trapSeen[i]) then cand[#cand + 1] = { d = d + ((t == "tree" or t == "torch") and 20 or 0), name = f[1], g = f[2], col = f[3] } end
+        local f = (Gen.sandy[G.map.biome] and sandName[t]) or featName[t]
+        if t == "stairs" and G.map.biome == "desert" then f = { "Tomb Door", ">", C.yellow } end
+        local common = t == "tree" or t == "torch" or t == "dune" or t == "surf" or t == "sea" or t == "palm"
+        if f and (t ~= "trap" or G.trapSeen[i]) then cand[#cand + 1] = { d = d + (common and 20 or 0), name = f[1], g = f[2], col = f[3] } end
       end
     end
   end end

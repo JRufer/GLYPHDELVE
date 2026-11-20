@@ -45,9 +45,18 @@ uninstall first (your Legacy progress lives in app data and goes with it) or add
 
 ## Play
 
-Eight depths lie between you and the Sunstone: forest verge, sunken ruins, crypts,
-fungal caverns and the Ember Vault. Death is permanent, but every run earns **embers**
-that buy permanent Legacy upgrades from the title screen.
+Pick a level from **Level select** on the title screen (**Start** begins Level I). Each level
+is its own eight-depth run:
+
+- **I. The Thornwood**: forest verge, sunken ruins, crypts, fungal caverns and the Ember Vault,
+  where the Vault Warden keeps the Sunstone.
+- **II. The Isle of Sands**: a desert island ringed by beaches and rolling surf, where sand dunes
+  cut off your view and pyramids, obelisks, sphinxes and a ruined temple dot the dunes. The great
+  pyramid's door leads down into painted sandstone tombs, a necropolis of sarcophagi and carved
+  caverns, ending at the Sun Throne of the Hollow Pharaoh.
+
+Death is permanent, but every run earns **embers** that buy permanent Legacy upgrades from the
+title screen.
 
 | Key | Action |
 | --- | --- |
@@ -74,10 +83,11 @@ Things worth knowing:
 | --- | --- |
 | `render.lua` | Glyph atlas, perspective projection, lighting, particles, HUD |
 | `game.lua` | Turn loop, combat, items, monster AI, field of view |
-| `gen.lua` | Level generators (rooms, caves, forest, vault) |
+| `gen.lua` | Level generators (rooms, caves, forest, vault, desert island, tombs, sandstone caves) |
 | `data.lua` | Items, monsters, biomes, custom glyph bitmaps, legacy upgrades |
 | `glyphs.lua` | Stacked-glyph art: every creature, item and tile as up to 8 layered glyphs (generated) |
 | `tools/glyph_designs.py` | Source of the stacked-glyph designs; `python3 tools/export_glyphs.py` regenerates `glyphs.lua` |
+| `tools/subset_fonts.py` | Rebuilds the two subset fonts in `fonts/` after a design uses a new glyph |
 | `fonts/` | Subsets of Noto Sans CJK and DejaVu Sans used by the stacked glyphs, with their licences |
 | `sfx.lua` | Synthesised sound effects and ambience |
 | `main.lua` | States, menus, input, save file |

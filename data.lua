@@ -3,7 +3,7 @@ local D = {}
 
 D.BG = {0, 0, 0}  -- jet black
 -- biomes open to the sky; everywhere else always gets the night view
-D.outdoor = { forest = true }
+D.outdoor = { forest = true, desert = true }
 
 D.C = {
   stone = {0.56, 0.56, 0.57}, dstone = {0.40, 0.40, 0.42}, white = {0.92, 0.92, 0.90},
@@ -14,6 +14,7 @@ D.C = {
   pink = {0.90, 0.50, 0.65}, cream = {0.96, 0.86, 0.62}, bone = {0.82, 0.80, 0.70},
   ember = {1.0, 0.45, 0.12}, grey = {0.62, 0.62, 0.62}, dgrey = {0.36, 0.36, 0.37},
   teal = {0.25, 0.60, 0.55}, moss = {0.45, 0.55, 0.30},
+  sand = {0.86, 0.72, 0.46}, dsand = {0.62, 0.50, 0.30}, lapis = {0.25, 0.42, 0.80},
 }
 
 -- custom 8x8 glyphs, stored in the atlas at byte codes 128+
@@ -69,6 +70,7 @@ D.items = {
   whet     = {name="Whetstone", g="=", col=C.grey,  kind="use", stack=true, desc="Restores and hones your weapon"},
   key      = {name="Key",      g="f", col=C.yellow, kind="key", stack=true, desc="Opens a gilded chest"},
   sunstone = {name="Sunstone", g=G.GEM, col=C.yellow, kind="quest", desc="It hums with stolen daylight"},
+  sundisk  = {name="Sun Disk", g="o", col=C.gold, kind="quest", desc="The island's stolen noon, cast in gold"},
 }
 for id, it in pairs(D.items) do it.id = id end
 
@@ -97,7 +99,20 @@ D.monsters = {
   {id="wraith",   name="Wraith",    g="W", col=C.cyan,   hp=14, dmg={3,5}, xp=28, d={5,8}, ai="phase",  drain=true, desc="Walks through walls. Drinks vigor"},
   {id="imp",      name="Cinder Imp",g="i", col=C.ember,  hp=12, dmg={3,5}, xp=26, d={6,8}, ai="ranged", fast=false, desc="Spits fire from afar"},
   {id="ogre",     name="Ogre",      g="O", col=C.moss,   hp=36, dmg={5,9}, xp=40, d={6,8}, ai="slow",   desc="A wall with fists"},
-  {id="warden",   name="Vault Warden", g="V", col=C.ember, hp=95, dmg={5,9}, xp=200, d={99,99}, ai="boss", desc="Keeper of the Sunstone"},
+  {id="warden",   name="Vault Warden", g="V", col=C.ember, hp=95, dmg={5,9}, xp=200, d={99,99}, ai="boss", desc="Keeper of the Sunstone",
+    summon={"imp","skel"}, drop="sunstone", callMsg="The Warden calls its servants", fallMsg="The Warden falls. Something gleams"},
+  -- Level 2, the Isle of Sands (lv=2: only spawn there)
+  {id="scarab",   name="Scarab",    g="c", col=C.teal,   hp=5,  dmg={1,2}, xp=6,  d={1,3}, lv=2, ai="melee",  desc="A beetle the size of a fist, all jaw"},
+  {id="jackal",   name="Jackal",    g="j", col=C.dsand,  hp=6,  dmg={1,3}, xp=8,  d={1,4}, lv=2, ai="erratic", fast=true, desc="Circles, then darts in"},
+  {id="scorpion", name="Scorpion",  g="x", col=C.orange, hp=8,  dmg={1,3}, xp=10, d={1,5}, lv=2, ai="melee",  poison=true, desc="The tail finds the gap in any armor"},
+  {id="cobra",    name="Spitting Cobra", g="S", col=C.lime, hp=9, dmg={2,4}, xp=15, d={2,6}, lv=2, ai="ranged", desc="Spits venom from afar"},
+  {id="ushabti",  name="Ushabti",   g="u", col=C.lapis,  hp=13, dmg={2,5}, xp=16, d={2,6}, lv=2, ai="melee",  desc="A clay servant, still working"},
+  {id="mummy",    name="Mummy",     g="m", col=C.bone,   hp=22, dmg={3,6}, xp=22, d={3,7}, lv=2, ai="slow",   desc="Slow. Its grip is not"},
+  {id="locusts",  name="Locust Swarm", g="y", col=C.lime, hp=8, dmg={2,3}, xp=18, d={4,8}, lv=2, ai="erratic", fast=true, desc="A buzzing cloud of mouths"},
+  {id="sandwraith", name="Sand Wraith", g="W", col=C.sand, hp=14, dmg={3,5}, xp=28, d={5,8}, lv=2, ai="phase", drain=true, desc="Blows through stone like wind"},
+  {id="colossus", name="Colossus",  g="K", col=C.sand,   hp=36, dmg={5,9}, xp=40, d={6,8}, lv=2, ai="slow",   desc="A temple statue that stood up"},
+  {id="pharaoh",  name="Hollow Pharaoh", g="P", col=C.gold, hp=100, dmg={5,9}, xp=200, d={99,99}, lv=2, ai="boss", desc="Keeper of the Sun Disk",
+    summon={"mummy","scarab"}, drop="sundisk", callMsg="The Pharaoh raises its servants", fallMsg="The Pharaoh crumbles to dust. Gold gleams"},
 }
 D.monById = {}
 for _, m in ipairs(D.monsters) do D.monById[m.id] = m end
@@ -115,6 +130,31 @@ D.depths = {
 }
 D.MAXDEPTH = #D.depths
 
+-- Level 2: a desert island of dunes and pyramids above sandstone tombs
+D.sandDepths = {
+  {biome="desert",   names={"Shore of Lost Kings","Sunscorch Isle","The Shifting Strand"}},
+  {biome="tomb",     names={"Hall of the Ibis","Antechamber of Reeds","The Painted Passage"}},
+  {biome="tomb",     names={"Corridor of Ra","Gallery of Jackals","The Gilded Way"}},
+  {biome="necropolis", names={"Chamber of Canopics","The Sleeping Court","Hall of Sarcophagi"}},
+  {biome="necropolis", names={"The Embalmers' Rest","Tomb of the Nameless Queen","Vault of Linen"}},
+  {biome="sandcave", names={"Sandstone Deep","The Buried River","Hollow of Scarabs"}},
+  {biome="sandcave", names={"Well of Dust","The Sunless Oasis","Roots of the Pyramid"}},
+  {biome="sunvault", names={"The Sun Throne"}},
+}
+
+D.sandLore = {
+  "Painted reeds and a boat: THE KING SAILED WEST AND THE SUN WENT WITH HIM",
+  "A scratched warning: the clay ones do not sleep",
+  "Rows of jackals, each with a lamp",
+  "The glyphs read: EIGHT HALLS DOWN SITS THE NOON THAT WAS TAKEN",
+  "A robber's tally, then nothing",
+  "The glyphs read: WATER BELOW THE SAND. DRINK AND LIVE",
+  "A painted scale: a heart against a feather",
+  "Carved in haste: fire keeps the wrapped ones back",
+  "A mural of the island ringed by gold waves",
+  "The glyphs read: THE PHARAOH IS HOLLOW. WHAT FILLS HIM IS STOLEN",
+}
+
 D.lore = {
   "The stone reads: THE SUN WAS NOT LOST. IT WAS LOCKED AWAY",
   "Scratched low on the wall: do not wait for the slow ones",
@@ -126,6 +166,16 @@ D.lore = {
   "Carved in haste: webs burn",
   "A child's drawing of a door with a sun behind it",
   "The stone reads: REST IS A WEAPON",
+}
+
+-- LEVELS: each is its own run, chosen from the title screen
+D.levels = {
+  { name = "The Thornwood", short = "I", desc = "Forest, ruins, crypts and caves. Eight depths",
+    depths = D.depths, lore = D.lore, boss = "warden",
+    winTitle = "THE SUN RETURNS", winLine = "You carried the Sunstone out of the dark" },
+  { name = "The Isle of Sands", short = "II", desc = "A desert island of dunes, pyramids and sandstone tombs",
+    depths = D.sandDepths, lore = D.sandLore, boss = "pharaoh",
+    winTitle = "NOON RETURNS", winLine = "You carried the Sun Disk up into the light" },
 }
 
 -- LEGACY (meta progression) -------------------------------------------
