@@ -316,9 +316,9 @@ Sarcophagi use the coffin rules, but what climbs out is a **Mummy** (70%) or a *
 | `scarab` | Scarab | 1–3 | 5 | 1–2 | 6 | `melee` | Basic rusher. |
 | `jackal` | Jackal | 1–4 | 6 | 1–3 | 8 | `erratic` | `fast` (acts twice). |
 | `scorpion` | Scorpion | 1–5 | 8 | 1–3 | 10 | `melee` | `poison`. |
-| `cobra` | Spitting Cobra | 2–6 | 9 | 2–4 | 15 | `ranged` | 35% of its shots are venom: +4 Poison on a hit. |
+| `cobra` | Spitting Cobra | 1–6 | 9 | 2–4 | 15 | `ranged` | 35% of its shots are venom: +4 Poison on a hit. |
 | `ushabti` | Ushabti | 2–6 | 13 | 2–5 | 16 | `melee` | Clay servant. |
-| `mummy` | Mummy | 3–7 | 22 | 3–6 | 22 | `slow` | Acts every other turn. |
+| `mummy` | Mummy | 1–7 | 22 | 3–6 | 22 | `slow` | Acts every other turn. |
 | `locusts` | Locust Swarm | 4–8 | 8 | 2–3 | 18 | `erratic` | `fast`. |
 | `sandwraith` | Sand Wraith | 5–8 | 14 | 3–5 | 28 | `phase` | Passes through walls; `drain`. |
 | `colossus` | Colossus | 6–8 | 36 | 5–9 | 40 | `slow` | Massive statue. |
