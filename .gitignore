@@ -3,3 +3,4 @@ dist/
 *.love
 buildinfo.lua
 __pycache__/
+node_modules/
