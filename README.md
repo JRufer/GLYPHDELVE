@@ -87,6 +87,7 @@ Things worth knowing:
 | `data.lua` | Items, monsters, biomes, custom glyph bitmaps, legacy upgrades |
 | `glyphs.lua` | Stacked-glyph art: every creature, item and tile as up to 8 layered glyphs (generated) |
 | `tools/glyph_designs.py` | Source of the stacked-glyph designs; `python3 tools/export_glyphs.py` regenerates `glyphs.lua` |
+| `portrait.lua` | Large papercraft portraits of creatures and items for the codex and bag; also a PNG export tool (`GD_PORTRAIT`) |
 | `tools/subset_fonts.py` | Rebuilds the two subset fonts in `fonts/` after a design uses a new glyph |
 | `fonts/` | Subsets of Noto Sans CJK and DejaVu Sans used by the stacked glyphs, with their licences |
 | `sfx.lua` | Synthesised sound effects and ambience |
