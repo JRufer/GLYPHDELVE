@@ -132,8 +132,8 @@ function S.update(dt, sc)
   birdT = birdT - dt
   if birdT <= 0 then
     local day = sc.day or 1
-    birdT = (4 + love.math.random() * 8) * (day > 0.5 and 1 or 3)   -- far fewer at night
-    local b, vol, pan = S.birds[love.math.random(#S.birds)], 0.08 + love.math.random() * 0.1, love.math.random() * 1.6 - 0.8
+    birdT = (1.5 + love.math.random() * 3) * (day > 0.5 and 1 or 3)   -- far fewer at night
+    local b, vol, pan = S.birds[love.math.random(#S.birds)], 0.025 + love.math.random() * 0.025, love.math.random() * 1.6 - 0.8
     chirp(b, vol, pan)
     if love.math.random() < 0.35 then echoT, echoBird = 0.4 + love.math.random() * 0.8, { b, vol * 0.8, pan } end
   end
