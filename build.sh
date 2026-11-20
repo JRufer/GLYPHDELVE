@@ -12,6 +12,13 @@ fi
 V=11.5
 mkdir -p dist .cache
 rm -rf dist/*
+# Stamp the build: CI passes its run number as VERSION_CODE (the same number as the
+# release tag, v0.1-build.N); a local build is stamped with the commit instead.
+# main.lua shows it on the title screen. buildinfo.lua is generated, not committed.
+if [ -n "${VERSION_CODE:-}" ]; then STAMP="build $VERSION_CODE"
+else STAMP="local $(git rev-parse --short HEAD 2>/dev/null || echo build)"; fi
+printf 'return "%s"\n' "$STAMP" > buildinfo.lua
+trap 'rm -f buildinfo.lua' EXIT
 # every Lua module in the repo root, so a new file can never be left out of a build
 zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt fonts/*
 

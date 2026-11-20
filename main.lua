@@ -11,6 +11,9 @@ local C, GL = D.C, D.G
 local Portrait = require "portrait"
 local drawCodexPortrait
 local VERSION = "v0.1"
+-- build.sh writes buildinfo.lua ("build 61") into packaged builds; running from source has none
+local okB, BUILD = pcall(require, "buildinfo")
+local VERSION_LINE = VERSION .. "  " .. (okB and type(BUILD) == "string" and BUILD or "dev")
 local state = "title"
 local G            -- active run
 local menu         -- active overlay menu
@@ -525,7 +528,7 @@ function love.draw()
         end
       end
       R.textC(GL.FLAME .. " " .. save.embers .. " embers", R.W / 2, oy + 286, C.ember)
-      R.textC(VERSION, R.W / 2, oy + 310, C.dgrey)
+      R.textC(VERSION_LINE, R.W / 2, oy + 310, C.grey)
     end
   else
     R.drawWorld(G, 1)

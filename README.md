@@ -38,6 +38,9 @@ Back/Select opens the codex. In menus: A confirm, B back, X drop.
 To build locally: JDK 17, the Android SDK with `ndk;25.2.9519653`, `platforms;android-34` and a
 `build-tools` version, then `ANDROID_SDK_ROOT=... ./build.sh` (or `./android/build-apk.sh` after a build).
 
+The title screen shows the build under the version ("v0.1  build 61", matching the release tag
+`v0.1-build.61`; "dev" when run from source), so you can tell which build is installed.
+
 Signing: CI signs with a throwaway key unless the repo has the secrets `ANDROID_KEYSTORE_BASE64`
 (`base64 -w0 my.keystore`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and optionally
 `ANDROID_KEY_PASSWORD`. With a throwaway key Android refuses to update over a previous install, so
