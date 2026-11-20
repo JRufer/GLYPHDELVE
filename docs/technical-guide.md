@@ -92,7 +92,7 @@ When a glyph has `glow > 0`:
 ### 2.4 Codex & Bag Portraits
 The codex and the bag show the selected entry as a large **papercraft** portrait in the space left of the list ([`portrait.lua`](../portrait.lua)). Each layer of the stacked design is drawn as a cut-paper piece: a soft shadow cast on the layers below (further for higher pieces), a pale cut edge, a matte fibrous texture, on a dark card. Undiscovered codex entries show as a dark silhouette.
 - Drawn **after** `R.finish()` at the screen's real resolution, not into the 640x360 game canvas, so the detail survives.
-- Rendered on demand when a row is selected (one blur pair per layer; ~0.1 s on a software renderer, much less on a GPU) and kept in an 8-entry cache. The glyph fonts are loaded at 256 px the first time a portrait is needed.
+- Rendered on demand when a row is selected (one blur pair per layer; ~0.1 s on a software renderer, much less on a GPU) and kept in a 4-entry cache. The glyph fonts are loaded at 256 px the first time a portrait is needed.
 - Same camera as play, seen from 4 tiles off-centre so the layers fan out. Only drawn in the stacked glyph style.
 - **Tilts with the phone**: each paper piece is kept as its own cropped canvas, so every frame the card is re-composed with the pieces sliding by height (`PARALLAX`) and drawn through an 8x8 mesh that turns it in 3D (up to `MAX_TURN`, 14 degrees). It follows the same smoothed tilt as the world (`R.tiltNorm()`), so the Tilt setting scales it and 0 turns it off. `GD_TILT=sweep` circles the tilt for testing.
 
