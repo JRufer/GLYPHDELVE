@@ -95,17 +95,18 @@ return function(save)
     assert(#G.mons == 0, "foe would not die")
   end
   assert(#D.heroes == 3)
-  -- Mage: 3 charges, one per bolt, one back every 3 turns (2 with the Focus Crystal), Mana Vessel adds one
+  -- Mage: 3 charges, one per bolt, one back every 7 turns (5 with the Focus Crystal), Mana Vessel adds one
   local m = duel("mage")
   assert(p.wand and p.weapon and p.maxMana == 3 and p.mana == 3, "mage kit")
   Game.fire(); assert(p.mana == 2 and m.hp < 9999, "a bolt costs one charge and always hits")
   p.mana, p.manaTick = 0, 0
-  Game.wait(); Game.wait(); assert(p.mana == 0); Game.wait(); assert(p.mana == 1, "a charge every 3 turns")
+  for _ = 1, 5 do Game.wait() end; Game.act(-1, 0); assert(p.mana == 0, "attacking counts as a turn")
+  Game.wait(); assert(p.mana == 1, "a charge every 7 turns")
   p.mana, p.manaTick = 0, 0; local hp = m.hp
   Game.fire(); assert(m.hp == hp, "no charge, no bolt")
   assert(Game.addItem(Game.newItem("focus")))
   p.mana, p.manaTick = 0, 0
-  Game.wait(); assert(p.mana == 0); Game.wait(); assert(p.mana == 1, "Focus Crystal: every 2 turns")
+  for _ = 1, 4 do Game.wait() end; assert(p.mana == 0); Game.wait(); assert(p.mana == 1, "Focus Crystal: every 5 turns")
   assert(Game.addItem(Game.newItem("vessel")) and p.maxMana == 4 and #p.bag == 4, "Mana Vessel adds a charge, no bag slot")
   Game.throw(); assert(p.weapon, "the Mage does not throw daggers")
   -- Amazon: bow and 6 arrows; arrows stay in the foe; the Huntress Knife recovers them (75% each)
