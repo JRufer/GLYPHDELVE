@@ -10,6 +10,8 @@ Data lives in `D.heroes` and `D.items` ([`data.lua`](../data.lua)); the rules ar
 
 **Start** (or **Level select**, then a level) opens **Choose your hero**. The last hero played is preselected (`save.hero`). The choice lasts the run: `Game.newRun(save, level, hero)` stores it as `G.hero` / `G.p.hero`.
 
+When `SHOW_HERO_STATS = true` in [`main.lua`](../main.lua), the **Choose your hero** screen displays each hero's starting HP on their row and renders a live stat block below the hero list (**Health**, **Energy**, **Melee** damage range, **Ranged** damage/resource/recovery, and **Starting Kit**, including any active Legacy bonuses). Set `SHOW_HERO_STATS = false` in [`main.lua`](../main.lua) to disable the stat readout.
+
 Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max health per rank, Stamina +1 max energy per rank, Armory swaps the starting Dagger for a Sword, and so on).
 
 ## 2. At a glance
@@ -22,8 +24,10 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 | Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
 | Melee bonus | none | none | +1 damage on every melee hit |
 | **F** does | Throws the readied dagger | Casts a magic bolt | Looses an arrow |
-| Ranged resource | The daggers themselves | Mana charges (3) | Arrows |
-| Signature relic | **Bandolier**: thrown daggers always recovered | **Focus Crystal**: a charge every 5 turns; **Mana Vessel**: +1 charge | **Huntress Knife**: 75% of arrows recovered |
+| Ranged damage (base) | 5–9 (`2.25x` dagger roll, always hits) | 3–6 (wand roll, always hits) | 3–6 (bow roll, 85% hit chance) |
+| Ranged resource | The daggers themselves | Mana charges (3, 1 every 7 turns) | Arrows (starts with 2) |
+| Innate projectile recovery | **100%** of thrown daggers drop on kill | N/A (mana recharges over time) | **90%** chance per arrow shot to drop on kill |
+| Signature relic(s) | *(Innate 100% dagger recovery)* | **Focus Crystal**: 1 charge every 5 turns; **Mana Vessel**: +1 max charge | *(Innate 90% arrow recovery)* |
 
 ## 3. The F key
 
@@ -140,7 +144,7 @@ Relics are items of `kind = "relic"`:
 | Recovery on death | `killMon` (`m.stuck` daggers, `m.arrows` count) |
 | Equipment slots | `Game.slotOf(item)`: `weapon`, `bow`, `shield`, `armor`, `wand` |
 | Hero art | `PLAYER_BODY`, `HERO_BODIES`, `HERO_SPLIT`, `GEAR` in `tools/glyph_designs.py`; `playerStack` in `render.lua` |
-| Hero select | `openHeroes(level)` in `main.lua` |
+| Hero select & stats toggle | `openHeroes(level)`, `heroStatLines(h)`, `SHOW_HERO_STATS` in `main.lua` |
 | Test hooks | `GD_HERO=warrior\|mage\|amazon` (with `GD_TEST`), `GD_TITLE=heroes` |
 
 ### Adding a hero

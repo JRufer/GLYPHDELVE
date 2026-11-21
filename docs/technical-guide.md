@@ -58,16 +58,16 @@ flowchart TD
 
 ## 2. 3D Glyph Rendering Pipeline (`render.lua`)
 
-### 2.1 Glyph Atlas Construction
+### 2.1 High-Resolution Vector Glyph Atlas & Direct Backbuffer Rendering
 At startup (`R.load()`):
-1. Loads `font.ttf` at `8px` mono with nearest-neighbor filtering.
-2. Renders printable ASCII characters (`33..126`) onto a `160x160` temporary canvas (`16x16` grid of `10x10` cells, each holding an `8x8` glyph).
-3. Downloads the canvas to `ImageData` and writes custom 8x8 bitmaps (`D.custom[128..140]`) pixel-by-pixel.
-4. Binarizes all pixels (`alpha > 0.5 -> 1,1,1,1`, else `0,0,0,0`) so glyphs remain razor-sharp at any scale.
-5. Creates `Quad`s for byte codes `32..143` and initializes three streaming `SpriteBatch`es:
-   - `batch` (capacity 14,000) for world glyphs & knockout outlines
+1. Loads the vector monospace font subset `fonts/glyphs-mono.ttf` (**DejaVu Sans Mono Bold**, `21px` in `24x24` cells with `30px` pitch) and the stacked-glyph vector font subsets `fonts/glyphs-cjk.otf` (**Noto Sans CJK JP Bold**, `64px` em size in `80x80` cells) and `fonts/glyphs-sym.ttf` (**DejaVu Sans Bold**, `64px` em size) with smooth `linear` filtering.
+2. Renders printable ASCII characters (`33..126`), custom 8x8 bitmaps (`D.custom[128..141]`, scaled 3x to `24x24`), and all 91 stacked-glyph characters (`GL.glyphs`) onto a single `1080x800` texture atlas while preserving smooth vector anti-aliasing.
+3. Scans the inked bounding box (`alpha > 0.05`) of every stacked glyph to compute its exact ink center `(ox, oy)` and **tight-crops its `Quad`** (`+1px` border) so the GPU never rasterizes empty transparent padding around overlapping layers and drop shadows.
+4. Initializes three streaming `SpriteBatch`es:
+   - `batch` (capacity 40,000) for world glyphs, drop shadows, & knockout outlines
    - `glowBatch` (capacity 2,000) for bloom sources
    - `hudBatch` (capacity 3,000) for UI & menu text
+5. During `R.begin()` / `R.finish()`, `love.graphics.scale(R.view.s, R.view.s)` scales logical game coordinates (at least `640x360`, expanding to match any aspect ratio) directly to the native window backbuffer (`640x360` up to `3840x2160`), while keeping the bloom buffers (`glowA`, `glowB`) at fixed half-logical resolution (`~320x180`) for constant-cost shader performance.
 
 ### 2.2 Perspective Projection & Z-Bucketing
 Every world glyph is submitted through:

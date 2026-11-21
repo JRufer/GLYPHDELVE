@@ -23,13 +23,14 @@ At the start of a run (`Game.newRun` in [`game.lua`](../game.lua)):
 
 | Stat | Base Value | Legacy / Level Modifier | Notes |
 | :--- | :--- | :--- | :--- |
-| **Health (`hp` / `maxhp`)** | `20` | `+4` per rank of **Vigor**; `+4` per character level | Reaching `0` ends the run. |
-| **Energy (`en` / `maxen`)** | `3` | `+1` per rank of **Stamina**; `+1` from Shrine *Breath* | Spent on melee attacks; recovers when not attacking or when waiting. |
-| **Level (`lv`) & XP (`xp`)** | Level `1`, `0` XP | Threshold: `40 * lv` XP to level up | Leveling up grants `+4 maxhp`, heals `floor(maxhp / 2)`, and increases weapon/bow damage by `+floor((lv - 1) / 2)`. |
+| **Health (`hp` / `maxhp`)** | `20` (Warrior), `12` (Mage), `24` (Amazon) | `+4` per rank of **Vigor**; `+4` per character level | Reaching `0` ends the run. |
+| **Energy (`en` / `maxen`)** | `3` | `+1` per rank of **Stamina**; `+1` from Shrine *Breath* | Spent on melee attacks and thrown daggers; recovers when not attacking or when waiting. |
+| **Mana Charges (`mana` / `maxMana`)** | `3` (Mage only) | `+1` per **Mana Vessel** relic found; recharges 1 charge every `7` turns (`5` with **Focus Crystal**) | Consumed by casting magic bolts with the Mage's Wand (`F`). |
+| **Level (`lv`) & XP (`xp`)** | Level `1`, `0` XP | Threshold: `40 * lv` XP to level up | Leveling up grants `+4 maxhp`, heals `floor(maxhp / 2)`, and increases weapon/bow/wand/thrown damage by `+floor((lv - 1) / 2)`. |
 | **Armor (`Game.armor()`)** | `0` | Equipped armor (`+1` Cloak, `+2` Mail) + `Scale` charm (`+1`) | Subtracted from incoming physical attacks (minimum 1 damage taken unless blocked). |
-| **Bag Capacity (`Game.bagCap()`)** | `10` slots | `+2` slots per rank of **Packrat** (up to 16) | Stackable items (`stack = true`) share a single slot per item ID; coins (`gold`) do not use a slot. |
+| **Bag Capacity (`Game.bagCap()`)** | `10` slots | `+2` slots per rank of **Packrat** (up to 16) | Stackable items (`stack = true`) share a single slot per item ID; coins (`gold`) and relics (`kind = "relic"`) do not use a slot. |
 | **Light Radius (`Game.lightRadius()`)** | `6` tiles | `+1` per rank of **Lantern**; `+2` if carrying **Cinder** charm | Controls personal illumination falloff inside the 11-tile FOV radius. |
-| **Starting Gear** | Dagger (or Sword / Sword +1 with **Armory**), 2 Food, 1 Medicine | **Larder** adds `+1` Food & `+1` Medicine per rank | Starting weapon is automatically equipped in slot 1. |
+| **Starting Gear** | Hero kit (`Dagger` for Warrior; `Wand + Dagger` for Mage; `Bow + 2 Arrows + Dagger` for Amazon) + 2 Food, 1 Medicine | **Armory** upgrades starting Dagger to Sword / Sword +1; **Larder** adds `+1` Food & `+1` Medicine per rank | Starting gear is automatically equipped. |
 
 ---
 
@@ -83,13 +84,24 @@ Every player action that consumes time calls `endTurn()` in [`game.lua`](../game
   - At `dur == 8`, a warning (`"<Item> is about to break"`) is logged.
   - At `dur <= 0`, the item breaks and is removed from the bag/equipment slot.
 
-### Ranged Combat (`Game.fire` in [`game.lua`](../game.lua))
-- Requires an equipped **Bow** and at least 1 **Arrow** in the bag.
-- Automatically targets the nearest visible monster within a Euclidean radius of **9 tiles**.
-- Consumes `1` arrow and `1` bow durability, marks `p.attacked = true`, and has an **85% hit chance**:
-  - Damage: `random(3, 6) + bow.plus + floor((lv - 1) / 2)`.
-  - **Unaware Bonus**: Deals **2x damage** if the target monster is asleep (`not m.awake`).
-  - Misses still wake the target monster.
+### Ranged & Magic Combat (`Game.fire`, `Game.cast`, `Game.throw` in [`game.lua`](../game.lua))
+Pressing **F** (or the `FIRE` button) dispatches based on the hero's readied equipment:
+1. **Magic Bolts (`Game.cast`, Mage with Wand)**:
+   - Targets the nearest visible monster within **8 tiles** (`Game.CAST_RANGE`).
+   - Costs **1 mana charge** (`p.mana`), **always hits**, deals `random(3, 6) + wand.plus + floor((lv - 1) / 2)` (doubled on a sleeping target), and never wears out.
+   - Mana recharges at `+1` charge every **7 turns** (`Game.MANA_RECHARGE = 7`), or every **5 turns** (`Game.MANA_FOCUS = 5`) with the **Focus Crystal** relic.
+2. **Bow & Arrows (`Game.fire`, Amazon or any hero with an equipped Bow)**:
+   - Requires an equipped **Bow** and at least 1 **Arrow** in the bag.
+   - Automatically targets the nearest visible monster within **9 tiles**.
+   - Consumes `1` arrow and `1` bow durability, marks `p.attacked = true`, and has an **85% hit chance**:
+     - Damage: `random(3, 6) + bow.plus + floor((lv - 1) / 2)` (doubled on a sleeping target).
+     - **Arrow Recovery**: The Amazon starts with **2 arrows** and innately recovers **90% of arrows** (`Game.AMAZON_ARROW_RECOVER = 0.90`) shot at an enemy when that enemy dies (other heroes recover 75% per hit arrow if holding the **Huntress Knife** relic).
+3. **Thrown Daggers (`Game.throw`, Warrior with an equipped Dagger)**:
+   - Requires the **Warrior** (`throws = true`) and a readied **Dagger** (also triggered directly by **T**).
+   - Targets the nearest visible monster within **7 tiles** (`Game.THROW_RANGE`), costs **1 Energy**, and **always hits**.
+   - Deals **`2.25x`** a dagger roll (`Game.THROW_MULT = 2.25`, giving **5–9 base damage** — stronger than an arrow's 3–6), doubled again (`2x`) on a sleeping target.
+   - Consumes `1` dagger durability, automatically readies the next dagger in the bag, and sticks the thrown dagger into the enemy (`m.stuck`).
+   - **100% Dagger Recovery**: When the enemy dies, every thrown dagger stuck in it **always drops** (`100%` chance) beside its body. Walking over a dropped dagger with an empty main hand automatically re-equips it.
 
 ### Defense, Blocking & Damage Reduction (`hurtPlayer` in [`game.lua`](../game.lua))
 - **Piercing Damage** (`pierce = true`, used by starvation, poison, lava, and traps): Bypasses shield blocking and armor completely.
