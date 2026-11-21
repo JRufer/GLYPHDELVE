@@ -107,6 +107,16 @@ Behind it, `toTitle` builds level 1's first floor as before, then `startBackdrop
 
 `fonts/logo-stone.ttf` is **Metamorphous** by Sorkin Type Co (SIL OFL 1.1), converted to TrueType and renamed "Glyphdelve Logo" because "Metamorphous" is a Reserved Font Name; see `fonts/LICENSE-Metamorphous.txt`.
 
+### 2.5b Moving Light (shots and fire)
+
+Torches and the hero's own light are game state (`G.light`, recomputed each turn). Things that fly or flare for a moment light the scene in `render.lua` alone, never in `G`:
+
+- A particle (or the kill cam's `R.cineProj`) carrying `light = { r, p, c, flick, rise }` is a moving light: radius in tiles, power 0..1, colour, fire flicker 0..1, and fade-in seconds. It fades out with the particle's `fadeT`. The presets live in `R.LIGHT`: `bolt` / `boltHit` (blue), `flask`, `fire`, `fireball`, `fireHit` (warm).
+- `drawWorld` gathers up to 12 lights a frame (`gatherLights`). `put()` brightens every glyph inside one with the torches' falloff and tints it toward the light's colour (glowing glyphs are left alone). A soft additive pool (`litPool`) lights the floor between the glyphs. Under a kill cam grade the pool dims rather than turning grey.
+- `R.shot(x1, y1, x2, y2, g, col, kind)`: `kind = "bolt"` is the Mage's orb (`drawBolt`: white core, blue orb, halo, turning star; blue light; a spark trail; a burst of blue sparks and light where it lands; about 18 tiles/s), `"oil"` is the flask (arcs, spins, carries its lit wick, and the fire it sets waits until it lands), and `"fire"` is spat fire (the Cinder Imp and the Vault Warden). Game logic passes the kind as the last argument of `Game.fx.shot`.
+- Every fire burst (`R.burst` with the flame glyph) lights its surroundings with one shared flickering light per blaze; `Gibs.flames` does the same in the oil kill cam. Bursts where a bolt or flask is about to land wait for it (`pending`), so a felled foe bursts when the bolt arrives.
+- `R.lightPart(x, y, L, life, fadeT)` adds a light with no glyph (a flash).
+
 ### 2.6 Stacked-Glyph Art & Fonts
 Designs live in [`tools/glyph_designs.py`](../tools/glyph_designs.py). After editing them:
 ```bash
@@ -233,6 +243,9 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_PORTRAIT=<name>` | Writes portrait PNGs to `portraits/` in the save folder and quits (no game). `player`, `mon:<id>`, `item:<id>`, `terrain:<id>` or `all`. `GD_PORTRAIT_STYLE=paper` for the papercraft look (as in the codex), `GD_PORTRAIT_VIEW=top\|angle`, `GD_PORTRAIT_SIZE=<px>` (default 1024), `GD_GEAR` for the hero's loadout. | `GD_PORTRAIT=all GD_PORTRAIT_STYLE=paper love .` |
 | `GD_GEAR=<ids>` | Used with `GD_TEST`: equips the listed items at the start of the run (comma-separated, e.g. `axe,shield,bow`; `none` leaves the hands empty) so each loadout's look can be screenshotted. | `GD_TEST=1 GD_GEAR=spear,bow love .` |
 | `GD_KILLCAM=<style>` | Used with `GD_TEST`: every kill plays a kill cam (`executioner`, `vertigo`, `impact` or `any`). Clears the area, puts a 1 HP foe (`GD_KCMON=<id>`, default `skel`) beside the hero (3 tiles away for ranged), strikes with `GD_KCACT=melee\|fire\|throw\|oil`, saves stills `kc01.png...` at fixed cine times (`GD_KCTIMES="-0.6,0.2,1.0"` to choose) and quits. Pick the weapon with `GD_GEAR` and the hero with `GD_HERO`. | `GD_TEST=5 GD_KILLCAM=impact GD_GEAR=mace love .` |
+| `GD_NOCAM=<n>` | With `GD_KILLCAM`: the same strike without a kill cam; `n` frames of plain play, then quit (for checking a shot and its light). `GD_KCACT=wait` lets the foe act instead. | `GD_TEST=5 GD_KILLCAM=any GD_NOCAM=26 GD_HERO=mage GD_GEAR=wand GD_KCACT=fire love .` |
+| `GD_DEATHCAM=<name>` | Used with `GD_TEST`: a foe deals the hero a fatal blow; stills through the death cam (`fallen`, `kneel`, `spin`) and of the end screen. | `GD_TEST=5 GD_DEATHCAM=spin love .` |
+| `GD_REC=1` | With `GD_KILLCAM` or `GD_DEATHCAM`: the clock steps at a fixed 1/30 s and every frame is saved (`rec0001.png`...) for a smooth 30 fps video. | `GD_TEST=5 GD_REC=1 GD_KCTIMES=99 GD_KILLCAM=impact love .` |
 | `GD_CINE=<name>` | Used with `GD_TEST`: plays the registered sequence `A.sequences[name]` (e.g. `intro`) about a second into the run, saves stills `kc01.png...` at `GD_KCTIMES` and quits. | `GD_TEST=5 GD_CINE=intro GD_KCTIMES="0.2,1.0,2.2" love .` |
 | `GD_TILT="<x>,<y>"` | Forces a fixed sensor tilt offset (`ox, oy`) on desktop to test or screenshot 3D tilt parallax without a physical accelerometer. | `GD_TILT="0.5,-0.3" love .` |
 

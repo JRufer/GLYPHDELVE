@@ -55,6 +55,16 @@ local bgk = 1               -- how much of the background colour put() blends fr
 -- black and the world gets brighter and more saturated, fading out with distance.
 local NEAR_R = 9
 local pool                  -- radial gradient image for the dark pool under the player
+local litPool               -- radial gradient image for the pool of light under a moving light
+-- MOVING LIGHTS (render only, never game state): the Mage's bolt, the oil
+-- flask, fire and fireballs carry q.light = { r = radius in tiles, p = power
+-- 0..1, c = colour, flick = fire flicker 0..1 }. Each frame drawWorld gathers
+-- them; put() brightens every glyph inside a light and tints it toward the
+-- light's colour (the same falloff as the game's torches), and a soft additive
+-- pool lights the floor between the glyphs, like a carried lamp.
+local lights, nLights = {}, 0
+local drawBolt
+local MAX_LIGHTS = 12
 
 -- Footstep ripples: a faint ring that runs out from each step across the ground,
 -- barely lifting floor brightness and saturation. Crosses the screen in ~0.5 s.
@@ -226,6 +236,13 @@ function R.load()
   end)
   pool = love.graphics.newImage(pd)
   pool:setFilter("linear", "linear")
+  local ld = love.image.newImageData(128, 128)
+  ld:mapPixel(function(x, y)
+    local t = math.min(1, math.sqrt((x - 63.5) ^ 2 + (y - 63.5) ^ 2) / 63.5)
+    return 1, 1, 1, (1 - t) ^ 2.2
+  end)
+  litPool = love.graphics.newImage(ld)
+  litPool:setFilter("linear", "linear")
   for i = 1, NB do buckets[i] = { n = 0 } end
   for i = 1, 70 do
     motes[i] = { x = love.math.random() * 40 - 20, y = love.math.random() * 26 - 13, z = love.math.random() * 6 + 0.3,
@@ -272,6 +289,28 @@ local function put(ch, wx, wy, z, col, b, scale, alpha, glow, rot, flip, sh, act
   local n = bk.n
   bk[n + 1], bk[n + 2], bk[n + 3], bk[n + 4] = ch, sx, sy, s
   local r, g, bl = col[1], col[2], col[3]
+  if nLights > 0 and (not glow or glow < 0.5) then   -- moving lights: brighter, and tinted to their colour
+    local lv, lr, lg, lb = 0, 0, 0, 0
+    for li = 1, nLights do
+      local L = lights[li]
+      local dx, dy = wx - L.x, wy - L.y
+      local d2 = dx * dx + dy * dy
+      if d2 < L.r2 then
+        local v = L.p * (1 - math.sqrt(d2) / L.r) ^ 1.2
+        lv, lr, lg, lb = lv + v, lr + L.c[1] * v, lg + L.c[2] * v, lb + L.c[3] * v
+      end
+    end
+    if lv > 0.002 then
+      lr, lg, lb = lr / lv, lg / lv, lb / lv
+      lv = math.min(1, lv)
+      local lum = math.max(0.35, (r + g + bl) / 3) * 1.35
+      local k = 0.62 * lv
+      r = math.min(1, r + (lr * lum - r) * k)
+      g = math.min(1, g + (lg * lum - g) * k)
+      bl = math.min(1, bl + (lb * lum - bl) * k)
+      b = b + (1.1 - b) * lv
+    end
+  end
   if not actor and (not glow or glow == 0) then
     b = b * envMul
     if envSat ~= 1 then
@@ -793,17 +832,89 @@ end
 function R.float(x, y, text, col)
   parts[#parts + 1] = { x = x, y = y - 0.2, z = 1.2, vx = 0, vy = -0.4, vz = 1.6, text = text, col = col, life = 0.9, max = 0.9, grav = 0 }
 end
+-- light colours and the lights each kind of shot carries
+R.BLUE_LIGHT = { 0.32, 0.58, 1.0 }
+R.FIRE_LIGHT = { 1.0, 0.56, 0.22 }
+R.LIGHT = {
+  bolt = { r = 4.5, p = 0.95, c = R.BLUE_LIGHT },                      -- the Mage's bolt: a carried lamp, blue
+  boltHit = { r = 4.0, p = 1.0, c = R.BLUE_LIGHT, rise = 0.03 },
+  flask = { r = 3.0, p = 0.55, c = R.FIRE_LIGHT, flick = 0.3 },        -- the lit wick of the oil flask
+  fire = { r = 5.0, p = 1.0, c = R.FIRE_LIGHT, flick = 0.35, rise = 0.06 },   -- a burst of flame
+  fireball = { r = 3.5, p = 0.75, c = R.FIRE_LIGHT, flick = 0.25 },    -- a Cinder Imp's (or the Warden's) spat fire
+  fireHit = { r = 3.0, p = 0.8, c = R.FIRE_LIGHT, flick = 0.3, rise = 0.03 },
+}
+local pending = {}   -- shots in flight: bursts where they land (the oil's fire, a felled foe) wait for them
+-- a light with no glyph (a flash of light, the glow of a fire), fading out
+local function lightPart(x, y, L, life, fadeT, delay)
+  parts[#parts + 1] = { x = x, y = y, z = 0, vx = 0, vy = 0, vz = 0, grav = 0, life = life, max = life, fadeT = fadeT,
+    light = L, lightOnly = true, delay = delay }
+end
+R.lightPart = function(x, y, L, life, fadeT) lightPart(x, y, L, life, fadeT) end
 function R.burst(x, y, g, col, n)
   local frag = { g, ".", ",", "'", GL.DOTS, "*" }
+  local delay
+  for i = #pending, 1, -1 do
+    local h = pending[i]
+    if h.at <= R.time then table.remove(pending, i)
+    elseif math.abs(x - h.x) <= h.r and math.abs(y - h.y) <= h.r then delay = math.max(delay or 0, h.at - R.time) end
+  end
   for i = 1, n or 9 do
     local a, sp = love.math.random() * 6.283, 1 + love.math.random() * 3
     parts[#parts + 1] = { x = x, y = y, z = 0.5, vx = math.cos(a) * sp, vy = math.sin(a) * sp, vz = 2 + love.math.random() * 5,
-      g = frag[(i - 1) % #frag + 1], col = col, life = 0.9, max = 0.9, grav = 12, scale = i == 1 and 1 or 0.6 }
+      g = frag[(i - 1) % #frag + 1], col = col, life = 0.9, max = 0.9, grav = 12, scale = i == 1 and 1 or 0.6, delay = delay }
+  end
+  if g == GL.FLAME then   -- fire lights its surroundings: one light per blaze (a 3x3 oil fire shares it)
+    for _, q in ipairs(parts) do
+      if q.fireLight and math.abs(q.x - x) <= 1.6 and math.abs(q.y - y) <= 1.6 and q.max - q.life < 0.05 then return end
+    end
+    lightPart(x, y, R.LIGHT.fire, 1.5, 1.0, delay)
+    parts[#parts].fireLight = true
   end
 end
-function R.shot(x1, y1, x2, y2, g, col)
-  local t = 0.14
-  parts[#parts + 1] = { x = x1, y = y1, z = 0.8, vx = (x2 - x1) / t, vy = (y2 - y1) / t, vz = 0, g = g, col = col, life = t, max = t, grav = 0, solid = true }
+-- kind (optional): "bolt" (the Mage's wand), "oil" (the flask), "fire" (spat fire)
+function R.shot(x1, y1, x2, y2, g, col, kind)
+  local dist = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+  if kind == "bolt" then
+    local t = math.max(0.22, dist / 18)
+    parts[#parts + 1] = { x = x1, y = y1, z = 0.8, vx = (x2 - x1) / t, vy = (y2 - y1) / t, vz = 0, grav = 0, life = t, max = t,
+      draw = "bolt", rot = 0, spin = 9, light = R.LIGHT.bolt, trail = "bolt", solid = true, hit = "bolt" }
+    pending[#pending + 1] = { x = x2, y = y2, r = 0.6, at = R.time + t }
+  elseif kind == "oil" then
+    local t, grav = math.max(0.32, dist / 14), 24
+    pending[#pending + 1] = { x = x2, y = y2, r = 1.5, at = R.time + t }
+    parts[#parts + 1] = { x = x1, y = y1, z = 0.8, vx = (x2 - x1) / t, vy = (y2 - y1) / t, vz = grav * t / 2, grav = grav,
+      floor = -9, life = t, max = t, g = g, col = col, glow = 0.8, spin = 10, rot = 0, scale = 0.9,
+      light = R.LIGHT.flask, trail = "ember", solid = true }
+  elseif kind == "fire" then
+    local t = math.max(0.16, dist / 22)
+    parts[#parts + 1] = { x = x1, y = y1, z = 0.8, vx = (x2 - x1) / t, vy = (y2 - y1) / t, vz = 0, grav = 0, life = t, max = t,
+      g = GL.FLAME, col = col, glow = 1, scale = 0.8, light = R.LIGHT.fireball, trail = "ember", solid = true, hit = "fire" }
+  else
+    local t = 0.14
+    parts[#parts + 1] = { x = x1, y = y1, z = 0.8, vx = (x2 - x1) / t, vy = (y2 - y1) / t, vz = 0, g = g, col = col, life = t, max = t, grav = 0, solid = true }
+  end
+end
+-- a trail spark behind a flying light, and the flash where it lands
+local function trailSpark(q, kind)
+  local blue = kind == "bolt"
+  local a = love.math.random() * 6.283
+  local life = 0.2 + love.math.random() * 0.2
+  parts[#parts + 1] = { x = q.x, y = q.y, z = q.z + (love.math.random() - 0.5) * 0.2,
+    vx = math.cos(a) * 0.6 - q.vx * 0.05, vy = math.sin(a) * 0.6 - q.vy * 0.05, vz = blue and 0.3 or 0.9, grav = 0,
+    g = love.math.random() < 0.5 and "." or (blue and "*" or GL.FLAME),
+    col = blue and (love.math.random() < 0.5 and { 0.55, 0.82, 1 } or { 0.85, 0.95, 1 }) or (love.math.random() < 0.5 and D.C.ember or D.C.yellow),
+    glow = 0.9, scale = 0.25 + love.math.random() * 0.25, life = life, max = life, fadeT = life, rot = a }
+end
+local function impact(q)
+  local blue = q.hit == "bolt"
+  for i = 1, blue and 12 or 7 do
+    local a, sp = love.math.random() * 6.283, 1 + love.math.random() * 3
+    local life = 0.3 + love.math.random() * 0.25
+    parts[#parts + 1] = { x = q.x, y = q.y, z = 0.8, vx = math.cos(a) * sp, vy = math.sin(a) * sp, vz = 1 + love.math.random() * 2, grav = 4,
+      g = i % 3 == 0 and "*" or ".", col = blue and { 0.6, 0.85, 1 } or D.C.ember, glow = 1, scale = 0.3 + love.math.random() * 0.3,
+      life = life, max = life, fadeT = life, rot = a }
+  end
+  lightPart(q.x, q.y, blue and R.LIGHT.boltHit or R.LIGHT.fireHit, 0.45, 0.4)
 end
 function R.shake(a) R.shakeAmt = math.min(10, R.shakeAmt + a) end
 -- Kill-cam particles (gibs.lua): any table with x, y, z, vx, vy, vz, life, max,
@@ -825,7 +936,7 @@ function R.addDecal(x, y, g, col, s, r)
   if #decals >= DECAL_MAX then table.remove(decals, 1) end
   decals[#decals + 1] = { x = x, y = y, g = g, col = col, s = s or 0.5, r = r or 0, turn = R.decalTurn }
 end
-function R.clearFx() parts = {}; ripples = {}; decals = {} end
+function R.clearFx() parts = {}; ripples = {}; decals = {}; pending = {} end
 
 -- The level intro (a close-up of the hero looking left and right, then a fast
 -- pull-back) is a cinematic in anims.lua, played by cine.lua like the kill cam.
@@ -913,7 +1024,12 @@ function R.update(dt, G, rdt)
   R.cam.y = R.cam.y + (p.ry - R.cam.y) * ck
   for i = #parts, 1, -1 do
     local q = parts[i]
+    if q.delay and q.delay > 0 then q.delay = q.delay - dt; goto continue end   -- not yet (the oil's fire)
     q.life = q.life - dt
+    if q.trail and q.life > 0 then
+      q.trailT = (q.trailT or 0) - dt
+      while q.trailT <= 0 do q.trailT = q.trailT + 0.018; trailSpark(q, q.trail) end
+    end
     q.x, q.y, q.z = q.x + q.vx * dt, q.y + q.vy * dt, q.z + q.vz * dt
     q.vz = q.vz - q.grav * dt
     if q.spin then q.rot = (q.rot or 0) + q.spin * dt end
@@ -928,7 +1044,11 @@ function R.update(dt, G, rdt)
         end
       end
     end
-    if q.life <= 0 then table.remove(parts, i) end
+    if q.life <= 0 then
+      if q.hit then impact(q) end
+      table.remove(parts, i)
+    end
+    ::continue::
   end
   for _, mt in ipairs(motes) do
     mt.x = mt.x + mt.vx * dt; mt.y = mt.y + mt.vy * dt
@@ -997,8 +1117,46 @@ local function drawGlow(gain)
   love.graphics.pop()
 end
 
+local function gatherLights()
+  nLights = 0
+  local function add(x, y, L, k)
+    if nLights >= MAX_LIGHTS or k <= 0.01 then return end
+    local f = L.flick and (1 - L.flick * (0.5 + 0.5 * math.sin(R.time * 23 + x * 7) * math.sin(R.time * 9.1 + y * 5))) or 1
+    nLights = nLights + 1
+    local e = lights[nLights] or {}
+    lights[nLights] = e
+    e.x, e.y, e.r, e.r2, e.p, e.c = x, y, L.r, L.r * L.r, L.p * k * f, L.c
+  end
+  local pj = R.cineProj
+  if pj and pj.light then add(pj.x, pj.y, pj.light, 1) end
+  for _, q in ipairs(parts) do
+    local L = q.light
+    if L and not (q.delay and q.delay > 0) then
+      -- a light fades out with its particle (fadeT), and in over L.rise seconds
+      local k = q.fadeT and math.min(1, q.life / q.fadeT) or 1
+      if L.rise then k = k * math.min(1, (q.max - q.life) / L.rise) end
+      add(q.x, q.y, L, k)
+    end
+  end
+end
+R.lightCount = function() return nLights end
+
+-- The Mage's bolt: a white-hot core in a blue orb inside a soft halo, with a
+-- turning star of sparks. Every layer glows (it feeds the bloom); its light
+-- (R.LIGHT.bolt) lights the walls and floor around it as it flies.
+local BOLT_HALO, BOLT_ORB, BOLT_CORE, BOLT_STAR = { 0.12, 0.3, 1.0 }, { 0.28, 0.58, 1.0 }, { 0.9, 0.97, 1.0 }, { 0.55, 0.85, 1.0 }
+drawBolt = function(x, y, z, s, rot, b)
+  local pulse = 1 + 0.08 * math.sin(R.time * 30)
+  put("cjk:●", x, y, z - 0.02, BOLT_HALO, b, 1.05 * s * pulse, 0.35, 1.0, 0, nil, 0, true)
+  put("*", x, y, z, BOLT_STAR, b, 1.0 * s, 0.85, 1.2, rot or 0, nil, 0, true)
+  put("*", x, y, z + 0.005, BOLT_STAR, b, 0.75 * s, 0.6, 1.2, -(rot or 0) * 0.7 + 0.4, nil, 0, true)
+  put("cjk:●", x, y, z + 0.01, BOLT_ORB, b, 0.58 * s * pulse, 1, 1.5, 0, nil, 0.35, true)
+  put("cjk:●", x, y, z + 0.02, BOLT_CORE, b, 0.28 * s, 1, 1.9, 0, nil, 0, true)
+end
+
 function R.drawWorld(G, dim)
   for i = 1, NB do buckets[i].n = 0 end
+  gatherLights()
   local map, p = G.map, G.p
   -- a cinematic rig (cine.lua) replaces the follow camera, height, zoom and lean
   local rig = R.rig
@@ -1158,7 +1316,9 @@ function R.drawWorld(G, dim)
   for _, q in ipairs(parts) do
     local a = q.solid and 1 or (q.fadeT and math.min(1, q.life / q.fadeT) or math.min(1, q.life / q.max * 1.6))
     a = a * (q.alpha or 1)
-    if q.text then
+    if q.lightOnly or (q.delay and q.delay > 0) then   -- a light with no glyph, or not started yet
+    elseif q.draw == "bolt" then drawBolt(q.x, q.y, q.z, 1, q.rot, dim)
+    elseif q.text then
       local n = #q.text
       for c = 1, n do put(q.text:sub(c, c), q.x + (c - (n + 1) / 2) * 0.36, q.y, q.z, q.col, dim, 0.5, a) end
     elseif q.th and R.solid then
@@ -1168,9 +1328,12 @@ function R.drawWorld(G, dim)
   local pj = R.cineProj
   if pj then
     for k = 3, 1, -1 do   -- a short fading trail behind it
+      if pj.kind == "bolt" then break end
       put(pj.g, pj.x - (pj.vx or 0) * k * 0.05, pj.y - (pj.vy or 0) * k * 0.05, pj.z, pj.col, dim, pj.s or 0.9, 0.5 - k * 0.12, (pj.glow or 0) * 0.5, pj.rot, nil, 0, true)
     end
-    if pj.lay and R.detailed then
+    if pj.kind == "bolt" then
+      drawBolt(pj.x, pj.y, pj.z, pj.s or 1, pj.rot, dim)
+    elseif pj.lay and R.detailed then
       drawStack(pj.lay, pj.x, pj.y, pj.z - 0.7, dim, { zoom = pj.s or 1, actor = true, solid = R.solid, pose = { rot = pj.rot or 0 } })
     else
       put(pj.g, pj.x, pj.y, pj.z, pj.col, dim, pj.s or 0.9, 1, pj.glow or 0.8, pj.rot, nil, 0.4, true)
@@ -1223,6 +1386,24 @@ function R.drawWorld(G, dim)
     local rad = NEAR_R * tsz * 1.7
     love.graphics.setColor(1, 1, 1, R.day * 0.85 * math.min(1, dim * 1.5))
     love.graphics.draw(pool, sx, sy, 0, rad * 2 / 128, rad * 2 / 128, 64, 64)
+  end
+  if nLights > 0 then   -- the pool each moving light throws on the floor between the glyphs
+    love.graphics.setBlendMode("add")
+    for li = 1, nLights do
+      local L = lights[li]
+      local k = 1   -- the pool lies on the floor (z = 0)
+      local sx = R.W / 2 + ((L.x - R.cam.x) * k - R.lean.x * (k - 1)) * tsz
+      local sy = R.H / 2 + ((L.y - R.cam.y) * k - R.lean.y * (k - 1)) * tsz
+      local rad = L.r * tsz * 0.8
+      local a = math.min(1, L.p) * 0.38 * (1 - 0.6 * day)
+      -- a drained or inked grade (kill cams) dims the pool rather than greying it
+      -- (a grey additive pool would read as a white blob)
+      if gradeOn then a = a * gr.bright * (0.2 + 0.8 * gr.sat) * (1 - gr.invert) end
+      local c = L.c
+      love.graphics.setColor(c[1], c[2], c[3], a)
+      love.graphics.draw(litPool, sx, sy, 0, rad * 2 / 128, rad * 2 / 128, 64, 64)
+    end
+    love.graphics.setBlendMode("alpha")
   end
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(batch)

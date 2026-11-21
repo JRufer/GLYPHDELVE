@@ -591,7 +591,8 @@ local function monAct(m)
   if d <= 1 then monAttack(m) return end
   if ai == "erratic" and rnd() < 0.45 then monWander(m) return end
   if (ai == "ranged" or ai == "boss") and sees and d <= 6 and rnd() < (ai == "boss" and 0.35 or 0.65) then
-    Game.fx.shot(m.x, m.y, p.x, p.y, ai == "ranged" and m.def.id == "archer" and "-" or "*", m.def.col)
+    Game.fx.shot(m.x, m.y, p.x, p.y, ai == "ranged" and m.def.id == "archer" and "-" or "*", m.def.col,
+      m.def.col == C.ember and "fire" or nil)   -- the Cinder Imp and the Warden spit fire
     if m.def.id == "cobra" and rnd() < 0.35 then -- venom in the eyes
       local hp0 = p.hp
       if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]), Game.monName(m), nil, m) end
@@ -919,7 +920,7 @@ function Game.cast()
   p.mana = p.mana - 1
   local d = D.items.wand
   hitCtx = { kind = "wand", weapon = "wand", dx = m.x - p.x, dy = m.y - p.y }
-  Game.fx.shot(p.x, p.y, m.x, m.y, "*", C.cyan)
+  Game.fx.shot(p.x, p.y, m.x, m.y, "*", C.cyan, "bolt")
   Game.fx.sfx("bow")
   local dmg = rnd(d.dmg[1], d.dmg[2]) + (p.wand.plus or 0) + math.floor((p.lv - 1) / 2)
   if not m.awake then dmg = dmg * 2; Game.fx.float(m.x, m.y - 0.6, "FIRST STRIKE", C.yellow) end
@@ -1061,7 +1062,7 @@ function Game.useItem(it)
     local m = nearestFoe(7)
     if not m then msg("No target in sight") return false end
     hitCtx = { kind = "oil", weapon = "oil", dx = m.x - p.x, dy = m.y - p.y }
-    Game.fx.shot(p.x, p.y, m.x, m.y, "o", C.ember)
+    Game.fx.shot(p.x, p.y, m.x, m.y, "o", C.ember, "oil")
     Game.fx.shake(4)
     local cx, cy = m.x, m.y
     for dy = -1, 1 do for dx = -1, 1 do

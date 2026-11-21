@@ -102,9 +102,11 @@ function Gibs.lines(R, x, y, rng)
   end
 end
 
--- Flames for the oil flask's kill.
+-- Flames for the oil flask's kill (they light the scene: R.LIGHT.fire).
 function Gibs.flames(R, x, y, rng)
   local rf = function(a, b) return a + (b - a) * rng:random() end
+  R.addPart { x = x, y = y, z = 0, vx = 0, vy = 0, vz = 0, grav = 0, life = 2.2, max = 2.2, fadeT = 1.2,
+    light = R.LIGHT.fire, lightOnly = true }
   for _ = 1, 26 do
     local a = rf(0, 6.283)
     local sp = rf(0.5, 3)

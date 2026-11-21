@@ -588,6 +588,9 @@ local kcShot, kcStarted = 1, false
 -- 1/30 s steps, so the frames make a smooth 30 fps video however slow the
 -- (software) renderer is
 local rec, recN = os.getenv("GD_REC") ~= nil, 0
+-- GD_NOCAM=n (with GD_KILLCAM): strike without a kill cam and film n frames of
+-- plain play (the shot, its light, the burst)
+local nocam = os.getenv("GD_NOCAM") ~= nil
 local function testDrive(dt)
   frame = frame + 1
   if rec and frame >= 22 then   -- GD_REC=1: every frame (fixed 1/30 s steps) as recNNNN.png
@@ -602,7 +605,9 @@ local function testDrive(dt)
   if kcPlan then   -- GD_KILLCAM / GD_CINE: strike (or play), then stills through the cinematic
     if frame % 70 == 40 and not Cine.active and not kcStarted and not cineName then
       local a = kcPlan.act
+      kcPlan.struck = frame
       if a == "die" then Game.hurt(G.p.hp, Game.monName(kcPlan.foe), true, kcPlan.foe)
+      elseif a == "wait" then Game.wait()   -- GD_KCACT=wait: let the foe act (a Cinder Imp spits fire)
       elseif a == "fire" then Game.fire() elseif a == "throw" then Game.throw()
       elseif a == "oil" then Game.useItem(kcPlan.oil) else Game.act(kcPlan.dx, kcPlan.dy) end
     end
@@ -614,6 +619,9 @@ local function testDrive(dt)
         print("KC", kcShot, Cine.current.name, Cine.current.strikeId, string.format("%.2f", t), "scale", Cine.scale)
         kcShot = kcShot + 1
       end
+    elseif nocam and kcPlan.struck and frame > kcPlan.struck + (tonumber(os.getenv("GD_NOCAM")) or 30) then
+      print("KC done (no cam)"); love.event.quit()
+    elseif nocam then
     elseif kcStarted and kcPlan.act == "die" and not kcPlan.over then   -- then the end screen
       kcPlan.over = frame
     elseif kcPlan.over and frame < kcPlan.over + (rec and 45 or 40) then

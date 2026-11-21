@@ -30,6 +30,7 @@ function Cine.init(deps)
   -- GD_KILLCAM=executioner|vertigo|impact|any: every kill plays one (testing)
   local f = os.getenv("GD_KILLCAM")
   if f and f ~= "" then Cine.force = (A.styleFn[f] and f) or true end
+  if os.getenv("GD_NOCAM") then Cine.force, Cine.enabled = nil, false end   -- the same strike, filmed as plain play
   -- GD_DEATHCAM=fallen|kneel|spin: always this death variation (testing)
   local d = os.getenv("GD_DEATHCAM")
   if d and A.deathFn[d] then Cine.forceDeath = d end
@@ -309,7 +310,10 @@ local function fire(c)
   end
   if c.flash then run.flash = { c.flash, run.t } end
   if c.shake then R.shake(c.shake) end
-  if c.gib then gib(c) end
+  if c.gib then
+    if run.seq.strikeId == "bolt" then R.lightPart(v.x, v.y, R.LIGHT.boltHit, 1.4, 1.1) end   -- the bolt bursts in blue light
+    gib(c)
+  end
   if c.reveal then R.hideItems = nil end
   if c.lines then Gibs.lines(R, v.x, v.y, rng) end
   if c.fire then Gibs.flames(R, v.x, v.y, rng) end
@@ -391,7 +395,13 @@ function Cine.update(dt)
     local x0, y0 = G.p.rx, G.p.ry
     R.cineProj = { g = pj.g, col = pj.col, s = pj.s, glow = pj.glow,
       x = x0 + (v1.x - x0) * u, y = y0 + (v1.y - y0) * u, z = 0.8 + (pj.arc or 0) * 4 * u * (1 - u),
-      rot = run.ang + (pj.spin or 0) * t, vx = run.dirx * 4, vy = run.diry * 4 }
+      rot = run.ang + (pj.spin or 0) * t, vx = run.dirx * 4, vy = run.diry * 4,
+      kind = pj.kind, light = pj.light and R.LIGHT[pj.light] }
+    if pj.kind == "bolt" and rng:random() < 0.6 then   -- sparks shed in its wake
+      R.addPart { g = rng:random() < 0.5 and "." or "*", col = { 0.6, 0.86, 1 }, x = R.cineProj.x, y = R.cineProj.y, z = R.cineProj.z,
+        vx = (rng:random() - 0.5) * 0.8, vy = (rng:random() - 0.5) * 0.8, vz = 0.3, grav = 0, glow = 0.9,
+        scale = 0.2 + rng:random() * 0.25, life = 0.35, max = 0.35, fadeT = 0.35, gib = true }
+    end
   else
     R.cineProj = nil
   end
