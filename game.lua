@@ -7,7 +7,7 @@ local C = D.C
 local Game = {}
 local G -- current run state
 Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
-  kill = function() return false end, levelup = function() end }
+  kill = function() return false end, die = function() return false end, levelup = function() end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -489,7 +489,7 @@ function Game.armor()
   return a
 end
 
-local function hurtPlayer(dmg, source, pierce)
+local function hurtPlayer(dmg, source, pierce, from)
   local p = G.p
   if not pierce then
     if p.shield and rnd() < (p.brace and 0.8 or 0.25) then
@@ -510,10 +510,17 @@ local function hurtPlayer(dmg, source, pierce)
     p.hp = 0
     G.dead = true
     G.cause = source
-    Game.fx.burst(p.x, p.y, "@", C.orange)
+    -- the death cinematic (cine.lua) films the fall; from = the attacker, when there is one
+    local dx, dy = 0, 0
+    if from then dx, dy = p.x - from.x, p.y - from.y end
+    if not Game.fx.die({ x = p.x, y = p.y, rx = p.rx, ry = p.ry, dx = dx, dy = dy, cause = source, dmg = dmg, turn = G.turn }) then
+      Game.fx.burst(p.x, p.y, "@", C.orange)
+    end
     Game.fx.sfx("death")
   end
 end
+
+Game.hurt = hurtPlayer   -- tests (GD_DEATHCAM): deal a fatal blow
 
 -- MONSTER AI -----------------------------------------------------------
 local function monFree(x, y, m)
@@ -568,7 +575,7 @@ local function monAttack(m)
   local dmg = rnd(m.def.dmg[1], m.def.dmg[2]) + m.plus + math.floor(G.depth / 3)
   m.lunge = { dx = p.x - m.x, dy = p.y - m.y, t = 0.12 }
   local hp0 = p.hp
-  hurtPlayer(dmg, Game.monName(m))
+  hurtPlayer(dmg, Game.monName(m), nil, m)
   if p.hp < hp0 and not G.dead then
     if m.def.poison and rnd() < 0.5 then p.poison = p.poison + 6; msg("Poisoned") end
     if m.def.slow and rnd() < 0.5 then p.slow = p.slow + 4; msg("Spores slow you") end
@@ -587,11 +594,11 @@ local function monAct(m)
     Game.fx.shot(m.x, m.y, p.x, p.y, ai == "ranged" and m.def.id == "archer" and "-" or "*", m.def.col)
     if m.def.id == "cobra" and rnd() < 0.35 then -- venom in the eyes
       local hp0 = p.hp
-      if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]), Game.monName(m)) end
+      if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]), Game.monName(m), nil, m) end
       if p.hp < hp0 and not G.dead then p.poison = p.poison + 4; msg("Venom burns") end
       return
     end
-    if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0), Game.monName(m))
+    if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0), Game.monName(m), nil, m)
     else msg(Game.monName(m) .. " misses") end
     return
   end

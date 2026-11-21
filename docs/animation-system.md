@@ -47,6 +47,8 @@ Where they are triggered today:
 | Level intro | `R.update` calls `R.onLevelStart()` when a new level's camera snaps into place (not on the title backdrop); `main.lua` answers `Cine.play("intro")`. Off in test runs unless `GD_INTRO=1`. |
 | Kill cams | `killMon` in `game.lua` calls `Game.fx.kill(ev)` = `Cine.onKill(ev)`. It returns `true` when it claims the kill (then the usual burst is skipped). Rules: critical (First Strike / Sneak) or boss kills roll `Cine.chance` (0.10); oil-flask kills roll `Cine.oilChance` (0.5); other kills never trigger. Kills in the same turn (a cleave) join the same cam. The cam starts on the next `Cine.update`, after the turn has fully resolved; if the hero died that turn it is dropped and plain bursts play. |
 
+| Death cams | `hurtPlayer` in `game.lua` calls `Game.fx.die(ev)` = `Cine.onDeath(ev)` when the hero's hp reaches 0 (`ev.dx, dy` point away from the attacker; 0, 0 for poison, hunger, lava or a trap). Always claimed (100%, even with Kill cam off); starts on the next `Cine.update`, ending any kill cam and bursting kills pending that turn. `main.lua` holds the end screen while `Cine.blocking()`. See 5.1. |
+
 `Cine.enabled` (Settings > Kill cam) gates kill cams only. `Cine.force` (`GD_KILLCAM`) makes every kill play one.
 
 ### Director API (`cine.lua`)
@@ -196,6 +198,34 @@ To pose the hero in a new sequence, set `seq.posing = A.pose.<clip>` and give `s
 The kill event (`ev`, built by `killEvent` in `game.lua`) carries: `id, g, col, x, y, rx, ry, boss, plus, name, dmg, kind (melee|bow|wand|throw|oil), weapon, dx, dy, sneak, turn, before` (loot already around, so only new drops are hidden).
 
 **Adding a fourth kill-cam style:** write `local function mystyle(o) ... return seq end` like the others, add it to `A.styleFn` and `A.styles`. Every weapon gets it automatically. **Adding a weapon strike:** add an `A.pose` clip and an `A.strike` entry, and map it in `A.strikeFor`.
+
+### 5.1 Death cams
+
+`A.deaths = { "fallen", "kneel", "spin" }`, built by `A.deathFn[name]({ side = ±1 })`. The director picks one at random, never the same twice in a row (`GD_DEATHCAM=<name>` forces one). Bloody, never gory: no `gib` cue, the hero stays whole.
+
+| Variation | Shot |
+| :--- | :--- |
+| `fallen` | Hitstop, red flash, blood along the blow; bullet time while the hero sways and topples backward (away from the attacker) with a small bounce; low side lens rising overhead; drained to red. |
+| `kneel` | Front three-quarter close-up: drops to the knees facing the killer, bows, slumps face down; grey with red only; slowing heartbeats; a small pool under the knees, then a larger one. |
+| `spin` | Inked impact frame from overhead with speed lines; the blow spins the hero ~155° as they fall sideways; lens splats; the camera rolls and drifts up and away. |
+
+Extra fields a death sequence carries:
+
+| Field | Meaning |
+| :--- | :--- |
+| `body` | Keys `{ t, fwd, side, dz, rot, sq, kneel, fall, fa, ease }` (unset fields hold, like `cam`): the whole hero's pose. `fwd`/`side` along the blow (away from the attacker) and to its left; `kneel` 0..1 folds the legs; `fall` = topple angle about the feet (1.52 is lying flat); `fa` = topple direction relative to the blow (0 backward, π forward onto the attacker). Rendered by `drawStack` via `pose.kneel/fall/fx/fy`. |
+| `corpse = true` | The last pose stays on the map (`R.corpse`) under the end screen until `Cine.reset`. |
+| `side` | ±1, mirrors the shot and the `bleed.turn` angle. |
+| `unlock` | When the end screen may start; it fades in over the hand-back. |
+
+Death cues: `bleed = { power, spread, arc, turn }` (`Gibs.bleed`: droplets and mist from the hero along the blow, `turn` degrees off it; droplets splat on the floor), `pool = { at, size }` (`Gibs.pool`: a dark pool spreading on the world clock, `at` tiles along the fallen body). `white` also flashes the hero. `lines` falls back to the hero when there is no proxy.
+
+Test hooks: `GD_TEST=5 GD_DEATHCAM=fallen|kneel|spin [GD_KCMON=<monster>] [GD_HERO=…]` puts a foe next to the hero and deals the fatal blow (stills at `GD_KCTIMES`, plus `kcover.png` of the end screen). `GD_REC=1` (with `GD_KILLCAM` or `GD_DEATHCAM`) steps the clock at a fixed 1/30 s and saves every frame as `recNNNN.png` for a smooth 30 fps video:
+
+```bash
+GD_TEST=5 GD_REC=1 GD_KCTIMES=99 GD_DEATHCAM=spin xvfb-run -a -s "-screen 0 1280x720x24" love .
+ffmpeg -framerate 30 -i ~/.local/share/love/glyphdelve/rec%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p death.mp4
+```
 
 ---
 

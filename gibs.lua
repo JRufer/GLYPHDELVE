@@ -114,4 +114,47 @@ function Gibs.flames(R, x, y, rng)
   end
 end
 
+-- The hero's death (anims.lua death cams): blood, never gore. No body chunks:
+-- only droplets sprayed along the blow, a thin red mist, and floor splats.
+-- o = { dx, dy (blow direction), power, spread (cone half-angle), arc (spurt
+-- height), rng }
+local DROPS = { ",", "'", ".", ".", "*", ";" }
+function Gibs.bleed(R, x, y, o)
+  local rng = o.rng
+  local rf = function(a, b) return a + (b - a) * rng:random() end
+  local power, spread = o.power or 1, o.spread or 0.7
+  local dl = math.sqrt((o.dx or 1) ^ 2 + (o.dy or 0) ^ 2)
+  local ang0 = math.atan2((o.dy or 0) / dl, (o.dx or 1) / dl)
+  for i = 1, math.floor(38 * power) do
+    local a = ang0 + rf(-spread, spread)
+    local sp = rf(1.2, 4.2) * power
+    local life = rf(1.2, 2.0)
+    R.addPart { g = DROPS[rng:random(#DROPS)], col = red(rf(0.2, 1)), x = x + rf(-0.1, 0.1), y = y + rf(-0.1, 0.1),
+      z = rf(0.7, 1.1), vx = math.cos(a) * sp, vy = math.sin(a) * sp, vz = rf(1, 4) * (o.arc or 1), grav = 12, bounce = 0.1,
+      rot = a, spin = rf(-4, 4), scale = rf(0.3, 0.6), life = life, max = life, fadeT = 0.4,
+      splat = 0.45, splatG = SPLAT[rng:random(#SPLAT)], splatCol = SPLAT_COL, gib = true }
+  end
+  for _ = 1, math.floor(4 * power) do
+    local a = ang0 + rf(-spread, spread)
+    R.addPart { g = "cjk:●", col = red(rf(0.4, 0.8)), x = x + math.cos(a) * 0.25, y = y + math.sin(a) * 0.25, z = rf(0.7, 1.0),
+      vx = math.cos(a) * 0.7, vy = math.sin(a) * 0.7, vz = 0.2, grav = 0, floor = 0.1,
+      scale = rf(0.4, 0.7), grow = 0.6, alpha = 0.12, glow = 0.1, life = 1.6, max = 1.6, fadeT = 1.1, gib = true }
+  end
+end
+
+-- A dark pool that spreads slowly under the fallen hero (world clock), a few
+-- overlapping blots so its edge is uneven. It lasts under the end screen.
+function Gibs.pool(R, x, y, o)
+  local rng = o.rng
+  local rf = function(a, b) return a + (b - a) * rng:random() end
+  local size = o.size or 1
+  for i = 1, 5 do
+    local a, r = rf(0, 6.283), i == 1 and 0 or rf(0.1, 0.32) * size
+    R.addPart { g = "cjk:●", col = i == 1 and { 0.36, 0.01, 0.03 } or { 0.45, 0.02, 0.04 },
+      x = x + math.cos(a) * r, y = y + math.sin(a) * r, z = 0.012 + i * 0.001, vx = 0, vy = 0, vz = 0, grav = 0, floor = 0,
+      scale = 0.15, grow = rf(0.35, 0.55) * size, maxScale = rf(0.9, 1.35) * size, alpha = 0.85,
+      life = 90, max = 90, fadeT = 2, gib = true }
+  end
+end
+
 return Gibs

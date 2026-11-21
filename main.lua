@@ -63,7 +63,12 @@ Game.fx.sfx = S.play
 Game.fx.levelup = Edge.pulse   -- screen edges pulse gold (edge.lua)
 -- kill cam (cine.lua): some kills replay in slow motion; never under the headless self-test
 Cine.init { R = R, S = S, Game = Game }
-if not os.getenv("GD_LOGIC") then Game.fx.kill = Cine.onKill end
+local deathFilmed = false
+if not os.getenv("GD_LOGIC") then
+  Game.fx.kill = Cine.onKill
+  -- every death is filmed (anims.lua: fallen, kneel, spin); the end screen waits for it
+  Game.fx.die = function(ev) deathFilmed = Cine.onDeath(ev); return deathFilmed end
+end
 Game.locked = Cine.blocking
 -- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
 local introOn = true
@@ -280,6 +285,7 @@ local titleItems = T.mobile and { "Start", "Level select", "Legacy", "Codex", "S
 
 local function startRun(level, hero)
   R.clearFx(); Cine.reset(); Edge.reset()
+  deathFilmed = false
   closeMenu()
   G = Game.newRun(save, level, hero)
   R.snapCam(G)
@@ -525,6 +531,23 @@ function love.load()
     -- GD_KILLCAM=executioner|vertigo|impact|any: put a foe (GD_KCMON, default a
     -- skeleton) next to the hero, kill it with GD_KCACT (melee | fire | throw |
     -- oil) and save kcNN.png stills through the kill cam, then quit
+    -- GD_DEATHCAM=fallen|kneel|spin|any: a foe (GD_KCMON) next to the hero deals
+    -- a fatal blow; stills through the death cam, then one of the end screen
+    if os.getenv("GD_DEATHCAM") then
+      local p = G.p
+      local def = D.monById[os.getenv("GD_KCMON") or "skel"] or D.monsters[1]
+      for _, m in ipairs(G.mons) do if math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) <= 6 then m.hp = -1 end end
+      for i = #G.mons, 1, -1 do local m = G.mons[i]; if m.hp < 0 then G.monAt[(m.y - 1) * G.map.w + m.x] = nil; table.remove(G.mons, i) end end
+      for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, -1 } } do
+        local x, y = p.x + d[1], p.y + d[2]
+        if Gen.walk[Gen.get(G.map, x, y)] and not G.monAt[(y - 1) * G.map.w + x] then
+          local m = Game.spawnMon(def, x, y); m.awake = true
+          kcPlan = { act = "die", foe = m }
+          break
+        end
+      end
+      Game.computeFOV(); R.snapCam(G)
+    end
     if os.getenv("GD_KILLCAM") then
       local p, ranged = G.p, (os.getenv("GD_KCACT") or "melee") ~= "melee"
       local def = D.monById[os.getenv("GD_KCMON") or "skel"] or D.monsters[1]
@@ -561,8 +584,16 @@ if os.getenv("GD_KCTIMES") then   -- override the still times: GD_KCTIMES="0.02,
   for v in os.getenv("GD_KCTIMES"):gmatch("[^,]+") do KC_TIMES[#KC_TIMES + 1] = tonumber(v) end
 end
 local kcShot, kcStarted = 1, false
+-- GD_REC=1 (with GD_KILLCAM or GD_DEATHCAM): film it. The clock runs in fixed
+-- 1/30 s steps, so the frames make a smooth 30 fps video however slow the
+-- (software) renderer is
+local rec, recN = os.getenv("GD_REC") ~= nil, 0
 local function testDrive(dt)
   frame = frame + 1
+  if rec and frame >= 22 then   -- GD_REC=1: every frame (fixed 1/30 s steps) as recNNNN.png
+    recN = recN + 1
+    love.graphics.captureScreenshot(string.format("rec%04d.png", recN))
+  end
   local cineName = os.getenv("GD_CINE")
   if cineName and state == "play" and not kcStarted and frame == 40 then   -- GD_CINE=<name>: play a named sequence
     kcPlan = kcPlan or {}
@@ -571,7 +602,8 @@ local function testDrive(dt)
   if kcPlan then   -- GD_KILLCAM / GD_CINE: strike (or play), then stills through the cinematic
     if frame % 70 == 40 and not Cine.active and not kcStarted and not cineName then
       local a = kcPlan.act
-      if a == "fire" then Game.fire() elseif a == "throw" then Game.throw()
+      if a == "die" then Game.hurt(G.p.hp, Game.monName(kcPlan.foe), true, kcPlan.foe)
+      elseif a == "fire" then Game.fire() elseif a == "throw" then Game.throw()
       elseif a == "oil" then Game.useItem(kcPlan.oil) else Game.act(kcPlan.dx, kcPlan.dy) end
     end
     if Cine.active then
@@ -582,6 +614,12 @@ local function testDrive(dt)
         print("KC", kcShot, Cine.current.name, Cine.current.strikeId, string.format("%.2f", t), "scale", Cine.scale)
         kcShot = kcShot + 1
       end
+    elseif kcStarted and kcPlan.act == "die" and not kcPlan.over then   -- then the end screen
+      kcPlan.over = frame
+    elseif kcPlan.over and frame < kcPlan.over + (rec and 45 or 40) then
+      if frame == kcPlan.over + 39 then love.graphics.captureScreenshot("kcover.png"); print("KC over", state) end
+    elseif kcStarted and rec and not kcPlan.tail then kcPlan.tail = frame   -- a short tail of live play after the cam
+    elseif kcPlan.tail and frame < kcPlan.tail + 18 then
     elseif kcStarted or frame > 900 then
       print("KC done", kcStarted); love.event.quit()
     end
@@ -679,7 +717,7 @@ local function ambience()
 end
 
 function love.update(dt)
-  dt = math.min(dt, 0.05)
+  dt = rec and 1 / 30 or math.min(dt, 0.05)
   Tilt.update(dt)
   if test then testDrive(dt) end
   T.update(dt, touchCtx())
@@ -694,8 +732,8 @@ function love.update(dt)
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
     if G.areaT > 0 and not Cine.blocking() then G.areaT = G.areaT - dt end
     if state == "play" and (G.dead or G.won) then
-      endT = endT + dt
-      if endT > (G.won and 0.6 or 1.3) then closeMenu(); finishRun(G.won) end
+      if not Cine.blocking() then endT = endT + dt end   -- the death cam plays out first
+      if endT > (G.won and 0.6 or deathFilmed and 0.1 or 1.3) then closeMenu(); finishRun(G.won) end
     end
   end
   if state == "over" then endT = endT + dt end
