@@ -118,14 +118,13 @@ return function(save)
   assert(stuck == 20, "arrows shot by the Amazon stay with the foe")
   Game.AMAZON_ARROW_RECOVER = 1; finish(m); Game.AMAZON_ARROW_RECOVER = 0.90
   assert(ground("arrows") == stuck, "Amazon recovers arrows from fallen foes (90% each)")
-  -- Warrior: throws daggers; they come back (always) only with the Bandolier
-  for _, belt in ipairs { false, true } do
-    m = duel("warrior")
-    assert(p.weapon.id == "dagger" and p.maxMana == 0, "warrior kit")
-    if belt then assert(Game.addItem(Game.newItem("bandolier"))) end
-    Game.fire(); assert(not p.weapon and m.stuck and #m.stuck == 1, "the dagger is thrown and sticks")
-    finish(m)
-    assert(ground("dagger") == (belt and 1 or 0), "daggers recovered only with the Bandolier")
-  end
+  -- Warrior: throws daggers; they always drop (100% recovery) when the foe falls, and hit harder than arrows
+  m = duel("warrior")
+  assert(p.weapon.id == "dagger" and p.maxMana == 0, "warrior kit")
+  assert(math.floor(D.items.dagger.dmg[1] * Game.THROW_MULT + 0.5) > D.items.bow.dmg[1]
+     and math.floor(D.items.dagger.dmg[2] * Game.THROW_MULT + 0.5) > D.items.bow.dmg[2], "thrown dagger does more damage than an arrow")
+  Game.fire(); assert(not p.weapon and m.stuck and #m.stuck == 1, "the dagger is thrown and sticks")
+  finish(m)
+  assert(ground("dagger") == 1, "thrown daggers are always recovered (100% chance) on kill")
   print("SELFTEST OK", "menus", menus)
 end

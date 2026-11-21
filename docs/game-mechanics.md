@@ -47,17 +47,13 @@ The original hero: no resource to manage beyond energy, and the only one who can
 | Starting kit | Dagger (readied), 2 Food, 1 Medicine |
 | `D.heroes` flags | `throws = true` |
 
-### Signature: thrown daggers
+### Signature: thrown daggers & 100% recovery
 - **F** with a Dagger readied throws it at the nearest visible monster within **7** tiles (`Game.THROW_RANGE`).
 - Costs **1 energy** (the dagger's swing cost). Always hits.
-- Damage: a dagger roll (2–4) + the dagger's plus + half the hero's level, times **1.5** (`Game.THROW_MULT`); doubled on a sleeping target.
+- Damage: a dagger roll (2–4) + the dagger's plus + half the hero's level, times **2.25** (`Game.THROW_MULT`, giving **5–9** base damage — stronger than an arrow's 3–6); doubled on a sleeping target.
 - The next Dagger in the bag is readied automatically. With none left: "Out of daggers".
 - The thrown dagger loses 1 durability and **sticks in the monster** (`m.stuck`).
-
-### Relic: Bandolier
-- Without it, a dagger thrown into a monster is **lost** when the monster dies.
-- With it, every dagger stuck in a monster drops beside it when it dies: **100%** recovery. Walking over a recovered dagger with an empty hand readies it.
-- One per run.
+- **Innate 100% Dagger Retrieval**: When the monster dies, every dagger stuck in it **always** drops beside its body (`100%` recovery, without needing any relic). Walking over a recovered dagger with an empty hand readies it automatically.
 
 > **To be detailed later.** The Warrior is due a fuller mechanic of his own, on a par with mana and arrows. Thrown daggers plus the Bandolier are the placeholder for it.
 

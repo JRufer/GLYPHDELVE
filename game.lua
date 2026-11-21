@@ -323,9 +323,9 @@ end
 local function killMon(m)
   for i, o in ipairs(G.mons) do if o == m then table.remove(G.mons, i) break end end
   G.monAt[idx(m.x, m.y)] = nil
-  -- thrown daggers come back only with the Bandolier; arrows with the Huntress Knife, each 75%
+  -- thrown daggers always drop when the foe falls (100% chance); arrows recover 90% for the Amazon (75% with Huntress Knife)
   if m.stuck then
-    if Game.relic("bandolier") then for _, it in ipairs(m.stuck) do dropNear(m.x, m.y, it) end end
+    for _, it in ipairs(m.stuck) do dropNear(m.x, m.y, it) end
     m.stuck = nil
   end
   if m.arrows then
@@ -853,12 +853,12 @@ function Game.cast()
 end
 
 -- THROWN DAGGERS ------------------------------------------------------------
--- Throw the equipped dagger at the nearest visible foe for 1.5x a dagger roll
--- (x2 again on a sleeper). The next dagger in the bag is readied. Each thrown
--- dagger sticks in its target; with the Bandolier it drops when that monster
--- dies, otherwise it is lost. Only the Warrior throws.
+-- Throw the equipped dagger at the nearest visible foe for 2.25x a dagger roll
+-- (5-9 base, stronger than an arrow's 3-6; x2 again on a sleeper). The next
+-- dagger in the bag is readied. Each thrown dagger sticks in its target and
+-- always drops (100% chance) when that monster dies. Only the Warrior throws.
 Game.THROW_RANGE = 7
-Game.THROW_MULT = 1.5
+Game.THROW_MULT = 2.25
 function Game.throw()
   if G.dead or G.won then return end
   local p = G.p
