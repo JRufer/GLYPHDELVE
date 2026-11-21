@@ -11,7 +11,7 @@
 local A = require "anims"
 local Gibs = require "gibs"
 
-local Cine = { active = false, scale = 1, chance = 0.10, enabled = true }
+local Cine = { active = false, scale = 1, chance = 0.10, oilChance = 0.5, enabled = true }
 local R, S, Game
 local rng = love.math.newRandomGenerator(os.time())
 local pending, run = nil, nil
@@ -134,12 +134,13 @@ function Cine.onKill(ev)
     return false
   end
   if run then return false end
-  -- only kills that land as a critical (a First Strike / Sneak hit on an
-  -- unaware foe: double damage, triple with a dagger) or that fell a boss can
-  -- roll for a kill cam; the oil flask has no critical bonus, so never counts
-  local critical = ev.sneak and ev.kind ~= "oil"
-  if not Cine.force and not (critical or ev.boss) then return false end
-  if Cine.force or rng:random() < Cine.chance then
+  -- who gets a roll: an oil-flask kill (Cine.oilChance), or a kill that lands
+  -- as a critical (a First Strike / Sneak hit on an unaware foe: double damage,
+  -- triple with a dagger) or fells a boss (Cine.chance). Other kills never.
+  local oil = ev.kind == "oil"
+  local critical = ev.sneak and not oil
+  if not Cine.force and not (oil or critical or ev.boss) then return false end
+  if Cine.force or rng:random() < (oil and Cine.oilChance or Cine.chance) then
     pending = { G = G, turn = ev.turn, evs = { ev } }
     return true
   end

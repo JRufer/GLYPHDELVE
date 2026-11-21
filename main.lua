@@ -204,7 +204,7 @@ local function openSettings()
         it.right = save.glyphStyle; applySettings(); saveGame()
       end },
     { label = "Kill cam", right = save.killcam ~= false and "on" or "off",
-      desc = "1 in 10 critical (First Strike / Sneak) or boss kills replays up close in slow motion. Any key skips",
+      desc = "Critical (First Strike / Sneak) and boss kills: 1 in 10 replay up close in slow motion; oil kills: 1 in 2. Any key skips",
       act = function(it)
         save.killcam = save.killcam == false
         it.right = save.killcam and "on" or "off"; applySettings(); saveGame()
