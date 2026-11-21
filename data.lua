@@ -47,10 +47,15 @@ D.items = {
   sword  = {name="Sword",  g="/", col=C.white, kind="weapon", dmg={3,6}, en=1, dur=60, desc="Reliable blade"},
   axe    = {name="Axe",    g="P", col=C.gold,  kind="weapon", dmg={4,7}, en=2, dur=50, cleave=true, desc="Cleaves every adjacent foe"},
   spear  = {name="Spear",  g="|", col=C.brown, kind="weapon", dmg={3,5}, en=1, dur=55, reach=true, desc="Strikes two tiles in a line"},
+  maul   = {name="Maul",   g="Y", col=C.stone, kind="weapon", dmg={4,8}, en=2, dur=55, knock=true, desc="Heavy. Knocks foes back into walls and worse"},
   mace   = {name="Mace",   g="T", col=C.grey,  kind="weapon", dmg={5,9}, en=2, dur=65, stun=true, desc="Heavy. May stun"},
   bow    = {name="Bow",    g=")", col=C.brown, kind="bow", dmg={3,6}, dur=45, desc="Press F to loose an arrow"},
   arrows = {name="Arrows", g="-", col=C.cream, kind="ammo", stack=true, desc="Ammunition for a bow"},
-  shield = {name="Shield", g="]", col=C.brown, kind="shield", dur=40, desc="Blocks blows. Waiting braces it"},
+  shield = {name="Shield", g="]", col=C.brown, kind="shield", dur=40, block=0.25, brace=0.8, desc="Blocks blows. Waiting braces it"},
+  -- Level 2 only (lv=2): a polished bronze disc. Braced, it sends shots back
+  mirror = {name="Bronze Mirror", g="[", col=C.gold, kind="shield", dur=35, block=0.15, brace=0.5, reflect=true, lv=2, desc="Weak guard, but braced it reflects arrows, spit and fire"},
+  -- the off hand: open for light, shut for stealth; set it down to light a room
+  lantern = {name="Hooded Lantern", g="q", col=C.ember, kind="lantern", desc="Use to open or shut the hood. Open: +4 light, foes wake easier. Shut: quieter. Drop it to light a room"},
   -- the Mage's wand: held in the off hand (instead of a shield), fires magic bolts
   wand   = {name="Wand",   g="/", col=C.cyan, kind="wand", dmg={3,6}, hero="mage", desc="Press F to cast a bolt. One mana charge each"},
   cloak  = {name="Cloak",  g="n", col=C.orange, kind="armor", armor=1, desc="Armor 1"},
@@ -61,6 +66,7 @@ D.items = {
   moss    = {name="Moss",    g="*", col=C.moss,   kind="charm", desc="Slowly mends wounds"},
   leaf    = {name="Leaf",    g="*", col=C.green,  kind="charm", desc="Hunger grows slower"},
   cinder  = {name="Cinder",  g="*", col=C.ember,  kind="charm", desc="Your light reaches further"},
+  ankh    = {name="Ankh",    g="t", col=C.gold,   kind="charm", lv=2, desc="Survive one killing blow at 1 health. Then it crumbles"},
   fang    = {name="Fang",    g="v", col=C.bone,   kind="charm", desc="Kills restore 1 health"},
   -- relics: hero power-ups. Taken on pickup (no bag slot), last the whole run,
   -- and only ever found by the hero they belong to (hero=)
@@ -74,9 +80,17 @@ D.items = {
   dew      = {name="Dew",      g="u", col=C.cyan,   kind="use", stack=true, desc="Makes health regenerate"},
   serum    = {name="Serum",    g="j", col=C.gold,   kind="use", stack=true, desc="Cures ailments, restores energy"},
   oil      = {name="Oil",      g="o", col=C.ember,  kind="use", stack=true, desc="Hurl at the nearest foe. Burns"},
+  bolas    = {name="Bolas",    g=":", col=C.brown, kind="use", stack=true, desc="Hurl at the nearest foe. Roots it for 3 turns"},
+  smoke    = {name="Smoke Bomb", g="\"", col=C.grey, kind="use", stack=true, desc="A cloud that blocks sight. Foes who lose you forget you"},
+  salt     = {name="Grave Salt", g=",", col=C.white, kind="use", stack=true, desc="A ring wraiths cannot cross. Inside it they are solid"},
+  snare_spike = {name="Spike Snare", g="^", col=C.red,    kind="use", stack=true, desc="Set beside you. Spikes the next foe to step on it"},
+  snare_dart  = {name="Dart Snare",  g="^", col=C.lime,   kind="use", stack=true, desc="Set beside you. Stuns the next foe to step on it"},
+  snare_alarm = {name="Alarm Snare", g="^", col=C.yellow, kind="use", stack=true, desc="Set beside you. Its bell draws nearby foes to it"},
   map      = {name="Chart",    g="?", col=C.cream,  kind="use", stack=true, desc="Reveals this floor"},
   blink    = {name="Blink Rune", g="?", col=C.purple, kind="use", stack=true, desc="Whisks you elsewhere"},
   -- tools: used from the bag (or a hotkey), wear down with use
+  pick     = {name="Pickaxe", g="(", col=C.grey, kind="tool", dur=5, desc="Use it, then move into a wall to dig through"},
+  snarekit = {name="Snare Kit", g="+", col=C.bone, kind="tool", dur=10, desc="Step into a spotted trap to disarm it and keep it as a snare"},
   hook     = {name="Grappling Hook", g="J", col=C.grey, kind="tool", dur=20, en=1, desc="Press G (or use it) to yank the nearest foe to you. Heavy foes pull you to them"},
   -- packs: taken on pickup, no bag slot; one per run
   pack     = {name="Delver's Pack", g="8", col=C.brown, kind="pack", desc="+4 bag slots for the rest of the run. Uses no slot"},
@@ -90,7 +104,8 @@ for id, it in pairs(D.items) do it.id = id end
 -- loot tables: {id, weight, minDepth}
 D.loot = {
   {"food",10,1},{"medicine",9,1},{"dew",4,1},{"serum",4,2},{"oil",5,2},{"map",3,1},{"blink",3,2},
-  {"whet",3,2},{"hook",2,2},{"pack",2,2},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
+  {"whet",3,2},{"hook",2,2},{"pack",2,2},{"pick",2,2},{"snarekit",2,2},{"bolas",4,1},{"smoke",3,2},{"salt",3,4},
+  {"maul",2,3},{"lantern",2,1},{"mirror",2,2},{"ankh",1,3},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
   {"mace",2,4},{"bow",3,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
   {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
   -- relics (each hero only rolls its own; Focus and the retrieval relics once per run)

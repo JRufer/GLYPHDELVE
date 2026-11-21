@@ -4,7 +4,12 @@ local Game = require "game"
 local Gen = require "gen"
 return function(save)
   local menus = 0
-  Game.ui.menu = function(m) menus = menus + 1; for _, it in ipairs(m.items) do assert(it.label) end; m.items[1].act() end
+  -- the stub "clicks" the first row; a menu that reopens itself (the Pedlar with a full bag) stops after a few
+  local depth = 0
+  Game.ui.menu = function(m)
+    menus = menus + 1; for _, it in ipairs(m.items) do assert(it.label) end
+    if depth < 3 then depth = depth + 1; m.items[1].act(); depth = depth - 1 end
+  end
   Game.ui.close = function() end
   for level, lv in ipairs(D.levels) do
     for depth = 1, #lv.depths do
@@ -127,7 +132,7 @@ return function(save)
   Game.fire()
   assert(p.weapon and p.weapon.id == "sword" and not p.dagger and Game.daggerCount() == 0 and m.stuck and #m.stuck == 1, "throwing dagger keeps sword equipped")
   finish(m)
-  assert(ground("dagger") == 1, "thrown daggers are always recovered (100% chance) on kill")
+  assert(ground("dagger") >= 1, "thrown daggers are always recovered (100% chance) on kill (the kill may also drop one)")
   -- Picking up a dagger when no dagger is equipped auto-equips it (even while a sword is equipped)
   for _, it in pairs(G.items) do
     if it.id == "dagger" then assert(Game.addItem(it)) break end
@@ -141,7 +146,7 @@ return function(save)
   Game.fire()
   assert(not p.weapon and not p.dagger and m.stuck and #m.stuck == 1, "solo equipped dagger can also be thrown")
   finish(m)
-  assert(ground("dagger") == 1, "solo thrown dagger recovered on kill")
+  assert(ground("dagger") >= 1, "solo thrown dagger recovered on kill (the kill may also drop one)")
   -- GRAPPLING HOOK: pulls a foe beside you (dazed a turn); heavy foes pull you to them instead
   m = duel("warrior")
   local hx, hy
@@ -188,6 +193,138 @@ return function(save)
   for _ = 1, 3000 do assert(Game.rollLoot(true).id ~= "pack", "one pack per run") end
   local oldPack = save.legacy.pack
   save.legacy.pack = 3; assert(Game.bagCap() == 20, "max bag is 20 with Packrat 3 and the pack"); save.legacy.pack = oldPack
+  -- BATCH 2 ITEMS ------------------------------------------------------------
+  local function cheb(a, b, c, d) return math.max(math.abs(a - c), math.abs(b - d)) end
+  local function strip(n)   -- an open row n tiles long, open above and below too
+    for y = 3, G.map.h - 2 do for x = 3, G.map.w - n - 1 do
+      local ok = true
+      for k = 0, n - 1 do for dy = -1, 1 do
+        local t = Gen.get(G.map, x + k, y + dy)
+        if not (t == "floor" or t == "grass" or t == "rubble" or t == "beach") then ok = false end
+      end end
+      if ok then return x, y end
+    end end
+  end
+  local function fresh(level, hero)   -- a run with no monsters, items or snares about
+    G = Game.newRun(save, level or 1, hero or "warrior"); p = G.p
+    G.mons, G.monAt, G.items = {}, {}, {}
+    p.bag = {}; p.weapon, p.dagger, p.bow, p.shield, p.armor, p.wand, p.lantern = nil, nil, nil, nil, nil, nil, nil
+    p.en, p.maxen = 9, 9
+    local x, y = strip(7); assert(x, "no open strip")
+    p.x, p.y, p.rx, p.ry = x + 6, y, x + 6, y
+    return x, y
+  end
+  local function foe(id, x, y)
+    local m = Game.spawnMon(D.monById[id], x, y); m.hp, m.maxhp, m.awake = 999, 999, true
+    return m
+  end
+  local function equip(id) local it = Game.newItem(id); assert(Game.addItem(it)); Game.useItem(it); return it end
+  -- Maul: knocks a foe 2 tiles back; a body in the way stops it (slam); lava sears; heavy foes don't budge
+  local sx, sy = fresh()
+  equip("maul"); assert(p.weapon and p.weapon.id == "maul")
+  local m = foe("rat", sx + 5, sy); m.stun = 9; p.en = 9; Game.computeFOV()
+  Game.act(-1, 0)
+  assert(m.x == sx + 3 and m.y == sy, "maul knocks a foe back 2 tiles")
+  local o = foe("rat", sx + 2, sy); o.stun = 9
+  p.x = m.x + 1; p.en = 9; local hp0 = o.hp
+  Game.act(-1, 0)
+  assert(m.x == sx + 3 and o.hp == hp0 - Game.KNOCK_SLAM, "a body in the way: both slam, nobody moves")
+  G.mons, G.monAt = {}, {}
+  sx, sy = fresh(); equip("maul")
+  Gen.set(G.map, sx + 3, sy, "lava")
+  m = foe("rat", sx + 5, sy); m.stun = 9; p.en = 9; Game.computeFOV(); hp0 = m.hp
+  Game.act(-1, 0)
+  assert(m.x == sx + 3 and hp0 - m.hp >= D.items.maul.dmg[1] + 6 + G.depth, "knocked into lava, it sears")
+  G.mons, G.monAt = {}, {}
+  m = foe("ogre", sx + 5, sy); m.stun = 9; p.x = sx + 6; p.en = 9
+  Game.act(-1, 0); assert(m.x == sx + 5, "an ogre doesn't budge")
+  -- Bolas: roots a foe in place for 3 turns; bosses snap the cords
+  sx, sy = fresh()
+  m = foe("rat", sx + 2, sy); Game.computeFOV()
+  local b = Game.newItem("bolas", 2); assert(Game.addItem(b))
+  assert(Game.useItem(b) and (m.root or 0) > 0, "bolas root")
+  Game.wait(); Game.wait()
+  assert(m.x == sx + 2 and m.y == sy, "a rooted foe stays put")
+  for _ = 1, 3 do Game.wait() end
+  assert(m.root == 0, "the cords come loose")
+  -- Smoke Bomb: blocks sight; foes who lose the hero forget them
+  sx, sy = fresh()
+  m = foe("rat", sx + 1, sy); m.hp = 999; Game.computeFOV()
+  assert(G.vis[Gen.idx(G.map, m.x, m.y)], "foe in sight before the smoke")
+  local sm = Game.newItem("smoke"); assert(Game.addItem(sm)); assert(Game.useItem(sm))
+  assert(not G.vis[Gen.idx(G.map, m.x, m.y)], "smoke blocks sight")
+  local forgot = false
+  for _ = 1, 4 do Game.wait(); if not m.awake then forgot = true end end
+  assert(forgot, "a foe that lost the hero in the smoke forgets them")
+  for _ = 1, Game.SMOKE_TURNS do Game.wait() end
+  assert(not next(G.smoke), "the smoke clears")
+  -- Hooded Lantern: +4 light open, -1 shut; shares the off hand; set down lit
+  sx, sy = fresh()
+  local base = Game.lightRadius()
+  local lan = equip("lantern")
+  assert(p.lantern == lan and Game.lightRadius() == base + Game.LANTERN_OPEN, "open lantern lights further")
+  Game.useItem(lan); assert(lan.closed and Game.lightRadius() == base + Game.LANTERN_CLOSED, "shut lantern dims")
+  equip("shield"); assert(p.shield and not p.lantern and not lan.eq, "a shield takes the lantern's hand")
+  Game.useItem(lan); assert(p.lantern == lan and not p.shield, "and back")
+  Game.dropItem(lan); Game.computeFOV()
+  assert(not p.lantern and not lan.closed and G.items[Gen.idx(G.map, p.x, p.y)] == lan, "set down, hood open")
+  p.x = p.x - 4; Game.computeFOV(); assert((G.light[Gen.idx(G.map, p.x + 4, p.y)] or 0) > 0.8, "a lantern on the floor lights it")
+  -- Pickaxe: use it, move into a wall: rubble, 2 energy, 1 wear
+  sx, sy = fresh()
+  local wx, wy, fx, fy
+  for y = 3, G.map.h - 2 do for x = 3, G.map.w - 2 do
+    if not wx and Gen.get(G.map, x, y) == "wall" and Gen.get(G.map, x + 1, y) == "floor" then wx, wy, fx, fy = x, y, x + 1, y end
+  end end
+  if wx then
+    p.x, p.y = fx, fy; p.en = 9
+    Game.act(-1, 0); assert(Gen.get(G.map, wx, wy) == "wall" and p.x == fx, "no digging without the pick")
+    local pk = Game.newItem("pick"); assert(Game.addItem(pk)); assert(Game.useItem(pk))
+    Game.act(-1, 0)
+    assert(Gen.get(G.map, wx, wy) == "rubble" and pk.dur == D.items.pick.dur - 1 and p.en == 9 - Game.DIG_EN, "pickaxe digs a wall")
+  end
+  -- Snare Kit: disarm a spotted trap into a snare; set it; it springs on a foe; an alarm snare lures
+  sx, sy = fresh()
+  Gen.set(G.map, sx + 5, sy, "trap"); G.trapSeen[Gen.idx(G.map, sx + 5, sy)] = true
+  local kit = Game.newItem("snarekit"); assert(Game.addItem(kit))
+  local oldD = Game.SNARE_DISARM; Game.SNARE_DISARM = 1
+  Game.act(-1, 0); Game.SNARE_DISARM = oldD
+  assert(Gen.get(G.map, sx + 5, sy) == "floor" and p.x == sx + 6 and kit.dur == D.items.snarekit.dur - 1, "trap disarmed in place")
+  local got; for _, it in ipairs(p.bag) do if it.id:sub(1, 6) == "snare_" then got = it end end
+  assert(got, "the trap is kept as a snare")
+  local sp = Game.newItem("snare_spike"); assert(Game.addItem(sp))
+  m = foe("rat", sx + 3, sy); m.awake = false; Game.computeFOV()
+  assert(Game.useItem(sp))
+  local si; for i, k in pairs(G.snares) do if k == "spike" then si = i end end
+  assert(si, "a spike snare is set")
+  hp0 = m.hp; Game.springSnare(m, si); assert(m.hp < hp0 and not G.snares[si], "it springs on a foe")
+  G.monAt[Gen.idx(G.map, m.x, m.y)] = nil; m.x, m.y, m.awake = sx, sy, false; G.monAt[Gen.idx(G.map, m.x, m.y)] = m
+  local al = Game.newItem("snare_alarm"); assert(Game.addItem(al)); assert(Game.useItem(al))
+  assert(G.lure and m.awake and m.lured, "an alarm snare rings and lures")
+  -- Grave Salt: wraiths can't cross the ring
+  sx, sy = fresh()
+  m = foe("wraith", sx + 2, sy); m.hp = 999; Game.computeFOV()
+  local salt = Game.newItem("salt"); assert(Game.addItem(salt)); assert(Game.useItem(salt) and G.salt)
+  local sxc, syc = G.salt.x, G.salt.y
+  -- the wraith starts inside the ring? push it out first
+  G.monAt[Gen.idx(G.map, m.x, m.y)] = nil; m.x = sxc - 4; G.monAt[Gen.idx(G.map, m.x, m.y)] = m
+  for _ = 1, 6 do p.hp = p.maxhp; Game.wait(); assert(cheb(m.x, m.y, sxc, syc) > Game.SALT_R, "a wraith can't cross the salt") end
+  -- Bronze Mirror (Level II): braced, a shot goes back to the shooter; level-locked loot
+  sx, sy = fresh(2)
+  equip("mirror"); assert(p.shield and p.shield.id == "mirror")
+  m = foe("cobra", sx + 3, sy); hp0, p.hp = m.hp, p.maxhp
+  p.brace = true; Game.hurt(5, "test", nil, m)
+  assert(p.hp == p.maxhp and m.hp == hp0 - 5, "the braced mirror reflects a shot")
+  G.depth = 6; local seenL2 = {}
+  for _ = 1, 3000 do local it = Game.rollLoot(true); seenL2[it.id] = true end
+  assert(seenL2.mirror and seenL2.ankh, "level II rolls the mirror and the ankh")
+  fresh(1); G.depth = 6
+  for _ = 1, 3000 do local id = Game.rollLoot(true).id; assert(id ~= "mirror" and id ~= "ankh", "level I never rolls level II items") end
+  -- Ankh: survives one killing blow at 1 HP, then crumbles
+  fresh(2)
+  assert(Game.addItem(Game.newItem("ankh")))
+  p.hp = 3; Game.hurt(99, "test", true)
+  assert(p.hp == 1 and not G.dead and not Game.has("ankh"), "the Ankh takes a killing blow")
+  Game.hurt(99, "test", true); assert(G.dead, "but only one")
   -- kill cams: every weapon's strike composes with all three styles, and the
   -- director's tracks are well formed (cine.lua never touches game state)
   local kc = require("cine").selfCheck()

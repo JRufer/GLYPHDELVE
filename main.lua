@@ -68,6 +68,7 @@ if not os.getenv("GD_LOGIC") then
   Game.fx.kill = Cine.onKill
   -- every death is filmed (anims.lua: fallen, kneel, spin); the end screen waits for it
   Game.fx.die = function(ev) deathFilmed = Cine.onDeath(ev); return deathFilmed end
+  Game.fx.ankh = Cine.onAnkh   -- the Ankh saves the hero: A.notyet
 end
 Game.locked = Cine.blocking
 -- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
@@ -535,6 +536,8 @@ function love.load()
     -- a fatal blow; stills through the death cam, then one of the end screen
     if os.getenv("GD_DEATHCAM") then
       local p = G.p
+      -- GD_DEATHCAM=notyet: the hero carries an Ankh, so the blow films A.notyet instead
+      if os.getenv("GD_DEATHCAM") == "notyet" then Game.addItem(Game.newItem("ankh")) end
       local def = D.monById[os.getenv("GD_KCMON") or "skel"] or D.monsters[1]
       for _, m in ipairs(G.mons) do if math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) <= 6 then m.hp = -1 end end
       for i = #G.mons, 1, -1 do local m = G.mons[i]; if m.hp < 0 then G.monAt[(m.y - 1) * G.map.w + m.x] = nil; table.remove(G.mons, i) end end
