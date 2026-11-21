@@ -16,7 +16,7 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 
 | | **Warrior** | **Mage** | **Amazon** |
 | :--- | :--- | :--- | :--- |
-| Max health | 20 | 16 | 24 |
+| Max health | 20 | 12 | 24 |
 | Max energy | 3 | 3 | 3 |
 | Starting kit | Dagger | Wand (off hand), Dagger (main hand) | Bow, 2 Arrows, Dagger |
 | Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
@@ -69,7 +69,7 @@ Frail, with a ranged attack that costs nothing to carry but has to recharge.
 
 | Stat | Value |
 | :--- | :--- |
-| Max health / energy | 16 / 3 |
+| Max health / energy | 12 / 3 |
 | Mana charges | 3 (`mana = 3`) |
 | Recharge | 1 charge every 7 turns (`recharge = 7`, `Game.MANA_RECHARGE`) |
 | Starting kit | Wand (readied, off hand), Dagger (readied, main hand), 2 Food, 1 Medicine |

@@ -97,7 +97,7 @@ return function(save)
   assert(#D.heroes == 3)
   -- Mage: 3 charges, one per bolt, one back every 7 turns (5 with the Focus Crystal), Mana Vessel adds one
   local m = duel("mage")
-  assert(p.wand and p.weapon and p.maxMana == 3 and p.mana == 3, "mage kit")
+  assert(p.wand and p.weapon and p.maxMana == 3 and p.mana == 3 and p.maxhp == 12 + 4 * (save.legacy.vigor or 0), "mage kit")
   Game.fire(); assert(p.mana == 2 and m.hp < 9999, "a bolt costs one charge and always hits")
   p.mana, p.manaTick = 0, 0
   for _ = 1, 5 do Game.wait() end; Game.act(-1, 0); assert(p.mana == 0, "attacking counts as a turn")
