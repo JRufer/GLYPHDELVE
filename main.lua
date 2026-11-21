@@ -561,8 +561,13 @@ end
 local kcShot, kcStarted = 1, false
 local function testDrive(dt)
   frame = frame + 1
-  if kcPlan then   -- GD_KILLCAM: strike, then stills through the kill cam
-    if frame % 70 == 40 and not Cine.active and not kcStarted then
+  local cineName = os.getenv("GD_CINE")
+  if cineName and state == "play" and not kcStarted and frame == 40 then   -- GD_CINE=<name>: play a named sequence
+    kcPlan = kcPlan or {}
+    Cine.play(cineName)
+  end
+  if kcPlan then   -- GD_KILLCAM / GD_CINE: strike (or play), then stills through the cinematic
+    if frame % 70 == 40 and not Cine.active and not kcStarted and not cineName then
       local a = kcPlan.act
       if a == "fire" then Game.fire() elseif a == "throw" then Game.throw()
       elseif a == "oil" then Game.useItem(kcPlan.oil) else Game.act(kcPlan.dx, kcPlan.dy) end

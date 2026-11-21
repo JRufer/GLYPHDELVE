@@ -326,6 +326,7 @@ function Cine.late()
   local G = run.G
   local function point(name)
     local v = run.proxies[1]
+    if name == "at" and run.at then return run.at[1], run.at[2] end   -- Cine.play(seq, { at = { x, y } })
     if name == "hero" or not v then return G.p.rx, G.p.ry
     elseif name == "victim" then return v.x, v.y
     elseif name == "proj" then
@@ -479,10 +480,21 @@ function Cine.selfCheck()
       end
     end
   end
+  -- every registered sequence (Cine.play by name)
+  for name, make in pairs(A.sequences) do
+    local seq = make()
+    assert(seq.pre and seq.post and seq.unlock and seq.cam and seq.time and seq.grade and seq.cues, name .. ": missing fields")
+    assert(seq.unlock <= seq.post, name .. ": unlock after the end")
+    assert(not seq.skipTo or (seq.skipTo >= -seq.pre and seq.skipTo <= seq.post), name .. ": skipTo outside the sequence")
+    for i = 2, #seq.cam do assert(seq.cam[i].t > seq.cam[i - 1].t, name .. ": camera keys out of order") end
+    assert(seq.cam[#seq.cam].w == 0, name .. ": must end on the live camera (w = 0)")
+    assert(seq.time[#seq.time][2] == 1, name .. ": time must return to normal")
+    for _, c in ipairs(seq.cues) do assert(c.t >= -seq.pre and c.t <= seq.post, name .. ": cue outside the sequence") end
+    n = n + 1
+  end
   local intro = A.sequences.intro()
-  assert(intro.skipTo and intro.unlock and intro.post > intro.unlock and intro.look, "intro sequence")
-  assert(intro.cam[1].w == 1 and intro.cam[#intro.cam].w == 0, "intro must hand back to the live camera")
-  return n + 1
+  assert(intro.skipTo and intro.look and intro.hud == "hold", "intro sequence")
+  return n
 end
 
 return Cine

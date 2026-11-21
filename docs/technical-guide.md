@@ -125,6 +125,8 @@ A separate three.js toolkit renders the same designs in a real 3D scene: terrain
 
 ### 2.7 Cinematics: Level Intro & Kill Cam ([`cine.lua`](../cine.lua), [`anims.lua`](../anims.lua), [`gibs.lua`](../gibs.lua))
 
+> Full reference and how-to for new cinematics: [`animation-system.md`](animation-system.md).
+
 A critical kill (a First Strike / Sneak hit on an unaware foe, by melee, bow, wand or thrown dagger; `ev.sneak`) or a boss kill has a one-in-ten chance (`Cine.chance = 0.10`), and any oil-flask kill a one-in-two chance (`Cine.oilChance = 0.5`), to replay as a slow-motion close-up (Settings > Kill cam on/off, saved as `killcam`). Other kills never do: the hero winds up and strikes (or the camera rides the arrow, bolt, dagger or flask), the world freezes on the hit, the enemy bursts into its own layers and red gibs in bullet time, and the camera hands back to play. The full design is in the "Kill Cam & Cinematic System" plan.
 
 **Pure presentation.** `killMon` resolves the kill as before and calls `Game.fx.kill(ev)` with a snapshot (monster, position, damage, weapon, attack kind, strike direction, loot already nearby). If the director claims it, the usual burst is skipped. The dead monster is drawn as a *proxy* (`R.proxies`) until the gib cue, loot it dropped is hidden (`R.hideItems`) until then, and nothing in `G` is touched. Under `GD_LOGIC` the hook is never wired.
@@ -231,6 +233,7 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_PORTRAIT=<name>` | Writes portrait PNGs to `portraits/` in the save folder and quits (no game). `player`, `mon:<id>`, `item:<id>`, `terrain:<id>` or `all`. `GD_PORTRAIT_STYLE=paper` for the papercraft look (as in the codex), `GD_PORTRAIT_VIEW=top\|angle`, `GD_PORTRAIT_SIZE=<px>` (default 1024), `GD_GEAR` for the hero's loadout. | `GD_PORTRAIT=all GD_PORTRAIT_STYLE=paper love .` |
 | `GD_GEAR=<ids>` | Used with `GD_TEST`: equips the listed items at the start of the run (comma-separated, e.g. `axe,shield,bow`; `none` leaves the hands empty) so each loadout's look can be screenshotted. | `GD_TEST=1 GD_GEAR=spear,bow love .` |
 | `GD_KILLCAM=<style>` | Used with `GD_TEST`: every kill plays a kill cam (`executioner`, `vertigo`, `impact` or `any`). Clears the area, puts a 1 HP foe (`GD_KCMON=<id>`, default `skel`) beside the hero (3 tiles away for ranged), strikes with `GD_KCACT=melee\|fire\|throw\|oil`, saves stills `kc01.png...` at fixed cine times (`GD_KCTIMES="-0.6,0.2,1.0"` to choose) and quits. Pick the weapon with `GD_GEAR` and the hero with `GD_HERO`. | `GD_TEST=5 GD_KILLCAM=impact GD_GEAR=mace love .` |
+| `GD_CINE=<name>` | Used with `GD_TEST`: plays the registered sequence `A.sequences[name]` (e.g. `intro`) about a second into the run, saves stills `kc01.png...` at `GD_KCTIMES` and quits. | `GD_TEST=5 GD_CINE=intro GD_KCTIMES="0.2,1.0,2.2" love .` |
 | `GD_TILT="<x>,<y>"` | Forces a fixed sensor tilt offset (`ox, oy`) on desktop to test or screenshot 3D tilt parallax without a physical accelerometer. | `GD_TILT="0.5,-0.3" love .` |
 
 ---

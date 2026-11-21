@@ -12,3 +12,6 @@ Welcome to the developer and design documentation for **GLYPHDELVE**, a turn-bas
 
 3. [**Technical & Developer Guide (`technical-guide.md`)**](technical-guide.md)
    Technical reference for working on the codebase: module architecture, the 3D glyph rendering and shader pipeline, LuaJIT FFI SDL2 sensor integration, save serialization format, running and testing on Linux (including headless self-tests and automated test-drive modes), building packages locally, serving APKs to mobile devices, and the GitHub Actions CI/CD release pipeline.
+
+4. [**Animation System (`animation-system.md`)**](animation-system.md)
+   Full reference for the cinematic engine behind the level intro and kill cams: the director (`cine.lua`), sequence format (camera, time, grade, cue and look tracks), hero pose clips, kill-cam strikes and styles, render hooks, gibs, a recipe for new cinematics, preview hooks (`GD_CINE`, `GD_KILLCAM`) and pitfalls.
