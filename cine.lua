@@ -134,6 +134,11 @@ function Cine.onKill(ev)
     return false
   end
   if run then return false end
+  -- only kills that land as a critical (a First Strike / Sneak hit on an
+  -- unaware foe: double damage, triple with a dagger) or that fell a boss can
+  -- roll for a kill cam; the oil flask has no critical bonus, so never counts
+  local critical = ev.sneak and ev.kind ~= "oil"
+  if not Cine.force and not (critical or ev.boss) then return false end
   if Cine.force or rng:random() < Cine.chance then
     pending = { G = G, turn = ev.turn, evs = { ev } }
     return true

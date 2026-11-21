@@ -125,7 +125,7 @@ A separate three.js toolkit renders the same designs in a real 3D scene: terrain
 
 ### 2.7 Cinematics: Level Intro & Kill Cam ([`cine.lua`](../cine.lua), [`anims.lua`](../anims.lua), [`gibs.lua`](../gibs.lua))
 
-One kill in ten (`Cine.chance = 0.10`, Settings > Kill cam on/off, saved as `killcam`) replays as a slow-motion close-up: the hero winds up and strikes (or the camera rides the arrow, bolt, dagger or flask), the world freezes on the hit, the enemy bursts into its own layers and red gibs in bullet time, and the camera hands back to play. The full design is in the "Kill Cam & Cinematic System" plan.
+A critical kill (a First Strike / Sneak hit on an unaware foe, by melee, bow, wand or thrown dagger; `ev.sneak`) or a boss kill has a one-in-ten chance (`Cine.chance = 0.10`; Settings > Kill cam on/off, saved as `killcam`) to replay as a slow-motion close-up. Other kills never do: the hero winds up and strikes (or the camera rides the arrow, bolt, dagger or flask), the world freezes on the hit, the enemy bursts into its own layers and red gibs in bullet time, and the camera hands back to play. The full design is in the "Kill Cam & Cinematic System" plan.
 
 **Pure presentation.** `killMon` resolves the kill as before and calls `Game.fx.kill(ev)` with a snapshot (monster, position, damage, weapon, attack kind, strike direction, loot already nearby). If the director claims it, the usual burst is skipped. The dead monster is drawn as a *proxy* (`R.proxies`) until the gib cue, loot it dropped is hidden (`R.hideItems`) until then, and nothing in `G` is touched. Under `GD_LOGIC` the hook is never wired.
 
