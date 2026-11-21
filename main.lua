@@ -275,7 +275,7 @@ local function openPause()
   openMenu { title = "Paused", hint = "", items = items,
     foot = P.active and "Stick move  A act/wait  X bag  Y fire  Back codex"
       or T.enabled and "Pad move  ACT interact  hold WAIT rest  tap map to walk"
-      or "Arrows/WASD move  Space wait  E interact  I bag  F fire  T throw  C codex" }
+      or "Arrows/WASD move  Space wait  E interact  I bag  F fire  T throw  G hook  C codex" }
 end
 
 local titleSel = 1
@@ -933,6 +933,7 @@ local function handleKey(key, isrepeat)
     elseif key == "i" or key == "tab" then openInventory()
     elseif key == "f" then Game.fire()
     elseif key == "t" then Game.throw()
+    elseif key == "g" then Game.grapple()
     elseif key == "c" then openCodex()
     elseif key == "escape" then openPause() end
   elseif state == "over" then

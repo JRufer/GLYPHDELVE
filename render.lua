@@ -459,7 +459,8 @@ local gearCache = {}
 local function playerStack(p)
   local w, sh, bow, wand = p.weapon and p.weapon.id, p.shield ~= nil, p.bow ~= nil, p.wand ~= nil
   local hero = p.hero or "warrior"
-  local key = hero .. (w or "-") .. (sh and "S" or "") .. (bow and "B" or "") .. (wand and "W" or "")
+  local pack = p.pack and true or false
+  local key = hero .. (w or "-") .. (sh and "S" or "") .. (bow and "B" or "") .. (wand and "W" or "") .. (pack and "K" or "")
   local lay = gearCache[key]
   if lay then return lay end
   local body, gear, split = STK.heroes[hero] or STK.player, STK.gear, STK.heroSplit[hero] or STK.playerSplit
@@ -476,6 +477,7 @@ local function playerStack(p)
   end
   for i = 1, split do
     add({ body[i] }, "body")
+    if i == 2 and pack then add(gear.pack, "body") end             -- the Delver's Pack, worn on the back
     if i == 2 and bow and sh then add(gear.bow_back, "body") end   -- behind the mail and arms
   end
   add(w and gear[w], "weapon")

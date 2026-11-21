@@ -76,6 +76,10 @@ D.items = {
   oil      = {name="Oil",      g="o", col=C.ember,  kind="use", stack=true, desc="Hurl at the nearest foe. Burns"},
   map      = {name="Chart",    g="?", col=C.cream,  kind="use", stack=true, desc="Reveals this floor"},
   blink    = {name="Blink Rune", g="?", col=C.purple, kind="use", stack=true, desc="Whisks you elsewhere"},
+  -- tools: used from the bag (or a hotkey), wear down with use
+  hook     = {name="Grappling Hook", g="J", col=C.grey, kind="tool", dur=20, en=1, desc="Press G (or use it) to yank the nearest foe to you. Heavy foes pull you to them"},
+  -- packs: taken on pickup, no bag slot; one per run
+  pack     = {name="Delver's Pack", g="8", col=C.brown, kind="pack", desc="+4 bag slots for the rest of the run. Uses no slot"},
   whet     = {name="Whetstone", g="=", col=C.grey,  kind="use", stack=true, desc="Restores and hones your weapon"},
   key      = {name="Key",      g="f", col=C.yellow, kind="key", stack=true, desc="Opens a gilded chest"},
   sunstone = {name="Sunstone", g=G.GEM, col=C.yellow, kind="quest", desc="It hums with stolen daylight"},
@@ -86,7 +90,7 @@ for id, it in pairs(D.items) do it.id = id end
 -- loot tables: {id, weight, minDepth}
 D.loot = {
   {"food",10,1},{"medicine",9,1},{"dew",4,1},{"serum",4,2},{"oil",5,2},{"map",3,1},{"blink",3,2},
-  {"whet",3,2},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
+  {"whet",3,2},{"hook",2,2},{"pack",2,2},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
   {"mace",2,4},{"bow",3,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
   {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
   -- relics (each hero only rolls its own; Focus and the retrieval relics once per run)
