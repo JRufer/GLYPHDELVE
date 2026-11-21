@@ -114,6 +114,10 @@ Pressing **F** (or the `FIRE` button) dispatches based on the hero's readied equ
 
 ---
 
+### Kill Cam
+
+A critical kill (a First Strike or Sneak hit on an unaware foe with melee, bow, wand or a thrown dagger) or a boss kill has a 1-in-10 chance, and any kill by the oil flask a 1-in-2 chance, to replay as a slow-motion close-up before play continues; other kills never do. It is purely visual and never changes the outcome. Each weapon type has three versions (Executioner, Crimson Vertigo, Impact Frame), picked at random, never the same twice in a row. Any key, tap or button skips it. Settings > Kill cam turns it off. See the technical guide, section 2.7.
+
 ## 5. Items, Equipment, Charms & Consumables
 
 Defined in [`data.lua`](../data.lua) (`D.items` and `D.loot`):

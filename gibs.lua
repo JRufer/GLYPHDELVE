@@ -1,0 +1,117 @@
+-- Kill-cam gibs: a slain monster comes apart into its own stacked-glyph layers
+-- (thick paper chunks that spin, bounce and settle), a spray of red glyph
+-- debris that can leave splats on the floor, and a slow red mist. Everything is
+-- pushed into render.lua's particle list, so it runs on the world clock and
+-- slows with bullet time. Purely visual: never touches game state.
+local D = require "data"
+local GL = D.G
+
+local Gibs = {}
+
+-- dark clotted red .. bright arterial red
+local RAMP = { { 0.35, 0.0, 0.02 }, { 0.55, 0.02, 0.04 }, { 0.75, 0.06, 0.06 }, { 0.95, 0.12, 0.08 } }
+local DEBRIS = { "*", ",", "'", ".", ";", "%", "o", ":", GL.DOTS, GL.RUBBLE }
+local SPLAT = { "*", ".", ",", GL.DOTS, "o", ";" }
+local SPLAT_COL = { 0.42, 0.02, 0.04 }
+local function lerp3(a, b, t) return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t } end
+local function red(u)
+  local f = u * (#RAMP - 1)
+  local i = math.min(#RAMP - 1, math.floor(f))
+  return lerp3(RAMP[i + 1], RAMP[i + 2], f - i)
+end
+
+-- v = { id, g, col, x, y, boss }  (a proxy from cine.lua)
+-- o = { style = "burst"|"spiral"|"upward", dx, dy = strike direction, power, rng, prewarm }
+function Gibs.burst(R, v, o)
+  local rng = o.rng
+  local rf = function(a, b) return a + (b - a) * rng:random() end
+  local power = (o.power or 1) * (v.boss and 1.6 or 1)
+  local style = o.style or "burst"
+  local dl = math.sqrt((o.dx or 1) ^ 2 + (o.dy or 0) ^ 2)
+  local fx, fy = (o.dx or 1) / dl, (o.dy or 0) / dl
+  local ang0 = math.atan2(fy, fx)
+  local up = style == "upward"
+  local made = {}
+  local function add(q) made[#made + 1] = R.addPart(q) end
+
+  -- 1. chunks: the monster's own layers, thick and spinning
+  local lay = R.detailed and R.STK.mon[v.id]
+  local zoom = 1.4 * ((R.STK.monZoom or {})[v.id] or 1)
+  if lay then
+    for i, L in ipairs(lay) do
+      local lx, ly = (L.dx or 0) * zoom, (L.dy or 0) * zoom
+      local ll = math.sqrt(lx * lx + ly * ly)
+      local rx, ry
+      if ll > 0.05 then rx, ry = lx / ll, ly / ll else local a = rf(0, 6.283); rx, ry = math.cos(a), math.sin(a) end
+      local sp = rf(1.5, 3.6) * (0.8 + 0.4 * power)
+      local push = rf(1.5, 4.0)
+      local vx, vy = rx * sp + fx * push, ry * sp + fy * push
+      if style == "spiral" then vx, vy = vx - ry * 4.5, vy + rx * 4.5 end
+      add { g = L.g, col = L.c, x = v.x + lx, y = v.y + ly, z = 0.1 + (L.z or 0),
+        vx = vx, vy = vy, vz = up and rf(8, 13) or (2 + (L.z or 0) * 3 + rf(0, 2)),
+        grav = up and 9 or 12, bounce = 0.35, rot = L.r or 0, spin = rf(-9, 9), flip = L.flip,
+        scale = (L.s or 1) * zoom, th = math.min(0.26, 0.08 + (L.s or 1) * zoom * 0.12),
+        glow = L.glow, life = 2.8, max = 2.8, fadeT = 0.7, sh = 0.35, gib = true }
+    end
+  else
+    add { g = v.g, col = v.col, x = v.x, y = v.y, z = 0.5, vx = fx * 3, vy = fy * 3, vz = up and 10 or 5,
+      grav = 12, bounce = 0.35, spin = rf(-8, 8), scale = 1.1, th = 0.2, life = 2.6, max = 2.6, fadeT = 0.7, gib = true }
+  end
+
+  -- 2. red debris: mostly a cone along the blow, the rest all round
+  local n = math.floor(70 * power)
+  for i = 1, n do
+    local a = (i % 10 < 7) and (ang0 + rf(-1.2, 1.2)) or rf(0, 6.283)
+    local sp = rf(2, 7) * (0.8 + 0.3 * power)
+    if style == "spiral" then sp = sp * 0.8 end
+    local vx, vy = math.cos(a) * sp, math.sin(a) * sp
+    if style == "spiral" then vx, vy = vx - math.sin(a) * 5, vy + math.cos(a) * 5 end
+    local life = rf(1.4, 2.3)
+    add { g = DEBRIS[rng:random(#DEBRIS)], col = red(rng:random()), x = v.x + rf(-0.2, 0.2), y = v.y + rf(-0.2, 0.2),
+      z = rf(0.2, 0.8), vx = vx, vy = vy, vz = up and rf(6, 13) or rf(1.5, 7), grav = up and 10 or 13, bounce = 0.25,
+      rot = rf(0, 6.28), spin = rf(-12, 12), scale = rf(0.4, 0.9), glow = rng:random() < 0.12 and 0.5 or 0,
+      life = life, max = life, fadeT = 0.5, splat = 0.3, splatG = SPLAT[rng:random(#SPLAT)], splatCol = SPLAT_COL, gib = true }
+  end
+
+  -- 3. blood mist: soft swelling red haze around the burst
+  for _ = 1, math.floor(7 * power) do
+    local a = rf(0, 6.283)
+    add { g = "cjk:●", col = red(rf(0.3, 0.8)), x = v.x + math.cos(a) * 0.3, y = v.y + math.sin(a) * 0.3, z = rf(0.3, 0.9),
+      vx = math.cos(a) * 0.6 + fx * 0.8, vy = math.sin(a) * 0.6 + fy * 0.8, vz = 0.3, grav = 0, floor = 0.1,
+      scale = rf(0.6, 1.0), grow = 0.7, alpha = 0.13, glow = 0.15, life = 1.8, max = 1.8, fadeT = 1.2, gib = true }
+  end
+
+  -- the burst can start already open (the frozen explosion of the impact frame)
+  if o.prewarm then
+    for _, q in ipairs(made) do
+      q.x, q.y, q.z = q.x + q.vx * o.prewarm, q.y + q.vy * o.prewarm, q.z + q.vz * o.prewarm
+      q.vz = q.vz - q.grav * o.prewarm
+    end
+  end
+end
+
+-- Radial speed lines around an impact (the impact frame): frozen with the world.
+function Gibs.lines(R, x, y, rng)
+  local rf = function(a, b) return a + (b - a) * rng:random() end
+  for i = 1, 24 do
+    local a = (i / 24) * 6.283 + rf(-0.08, 0.08)
+    local r = rf(1.3, 2.4)
+    R.addPart { g = "-", col = i % 3 == 0 and { 0.95, 0.15, 0.1 } or { 0.98, 0.94, 0.86 }, x = x + math.cos(a) * r, y = y + math.sin(a) * r,
+      z = 0.25, vx = math.cos(a) * 3, vy = math.sin(a) * 3, vz = 0, grav = 0, rot = a, scale = rf(1.6, 2.6),
+      glow = 0.9, life = 0.16, max = 0.16, fadeT = 0.08, gib = true }
+  end
+end
+
+-- Flames for the oil flask's kill.
+function Gibs.flames(R, x, y, rng)
+  local rf = function(a, b) return a + (b - a) * rng:random() end
+  for _ = 1, 26 do
+    local a = rf(0, 6.283)
+    local sp = rf(0.5, 3)
+    R.addPart { g = GL.FLAME, col = rng:random() < 0.5 and D.C.ember or D.C.yellow, x = x, y = y, z = rf(0.2, 0.6),
+      vx = math.cos(a) * sp, vy = math.sin(a) * sp, vz = rf(1, 4), grav = -1, scale = rf(0.6, 1.1), glow = 1,
+      life = rf(0.8, 1.4), max = 1.4, fadeT = 0.6, gib = true }
+  end
+end
+
+return Gibs

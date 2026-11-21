@@ -142,5 +142,9 @@ return function(save)
   assert(not p.weapon and not p.dagger and m.stuck and #m.stuck == 1, "solo equipped dagger can also be thrown")
   finish(m)
   assert(ground("dagger") == 1, "solo thrown dagger recovered on kill")
-  print("SELFTEST OK", "menus", menus)
+  -- kill cams: every weapon's strike composes with all three styles, and the
+  -- director's tracks are well formed (cine.lua never touches game state)
+  local kc = require("cine").selfCheck()
+  assert(kc >= 8 * 3 * 2, "kill cam variants")
+  print("SELFTEST OK", "menus", menus, "killcams", kc)
 end

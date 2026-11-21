@@ -8,6 +8,7 @@ local P = require "pad"
 local Tilt = require "tilt"
 local C, GL = D.C, D.G
 
+local Cine = require "cine"
 local Portrait = require "portrait"
 local Logo = require "logo"
 local Gen = require "gen"
@@ -23,6 +24,7 @@ local save
 local endT, endInfo = 0, nil
 local test = os.getenv("GD_TEST")
 local touchCtx     -- defined with the touch handlers below
+local kcPlan       -- GD_KILLCAM test: the strike to make
 
 -- SAVE -----------------------------------------------------------------
 local function ser(v, ind)
@@ -57,6 +59,13 @@ local function closeMenu() menu = nil end
 Game.ui.menu, Game.ui.close = openMenu, closeMenu
 Game.fx.float, Game.fx.burst, Game.fx.shake, Game.fx.shot = R.float, R.burst, R.shake, R.shot
 Game.fx.sfx = S.play
+-- kill cam (cine.lua): some kills replay in slow motion; never under the headless self-test
+Cine.init { R = R, S = S, Game = Game }
+if not os.getenv("GD_LOGIC") then Game.fx.kill = Cine.onKill end
+Game.locked = Cine.blocking
+-- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
+local introOn = true
+R.onLevelStart = function() if introOn then Cine.play("intro") end end
 -- footsteps: a tiny sound and a ripple across the ground; sneaking steps are softer
 Game.fx.step = function(x, y, sneak)
   S.play("step", sneak and 0.25 or 0.6)
@@ -174,6 +183,7 @@ local function applySettings()
   R.setConfig { tilt = save.tiltStrength or 2.0, contrast = save.enemyContrast or 0.5, saturation = save.enemySaturation or 0.5,
     zoom = save.cameraZoom or 1.25 }
   R.detailed = save.glyphStyle ~= "classic"
+  Cine.enabled = save.killcam ~= false
 end
 local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
 local function openSettings()
@@ -192,6 +202,12 @@ local function openSettings()
       act = function(it)
         save.glyphStyle = save.glyphStyle == "classic" and "detailed" or "classic"
         it.right = save.glyphStyle; applySettings(); saveGame()
+      end },
+    { label = "Kill cam", right = save.killcam ~= false and "on" or "off",
+      desc = "Critical (First Strike / Sneak) and boss kills: 1 in 10 replay up close in slow motion; oil kills: 1 in 2. Any key skips",
+      act = function(it)
+        save.killcam = save.killcam == false
+        it.right = save.killcam and "on" or "off"; applySettings(); saveGame()
       end },
     { label = "Sound", right = save.sound and "on" or "off",
       act = function(it) save.sound = not save.sound; S.set(save.sound); it.right = save.sound and "on" or "off"; saveGame() end },
@@ -261,7 +277,7 @@ local titleItems = T.mobile and { "Start", "Level select", "Legacy", "Codex", "S
   or { "Start", "Level select", "Legacy", "Codex", "Settings", "Fullscreen", "Quit" }
 
 local function startRun(level, hero)
-  R.clearFx()
+  R.clearFx(); Cine.reset()
   closeMenu()
   G = Game.newRun(save, level, hero)
   R.snapCam(G)
@@ -324,7 +340,7 @@ local function panBackdrop(dt)
 end
 
 toTitle = function()
-  R.clearFx()
+  R.clearFx(); Cine.reset()
   G = Game.newRun(save) -- backdrop
   startBackdrop()
   R.snapCam(G)
@@ -456,7 +472,7 @@ function love.load()
     return
   end
   if test then
-    R.introEnabled = os.getenv("GD_INTRO") ~= nil   -- GD_INTRO=1: play the level intro in test runs
+    introOn = os.getenv("GD_INTRO") ~= nil   -- GD_INTRO=1: play the level intro in test runs
     love.math.setRandomSeed(tonumber(test) or 1)
     if os.getenv("GD_HOUR") then Game.START_HOUR = tonumber(os.getenv("GD_HOUR")) end
     if os.getenv("GD_TITLE") then
@@ -504,12 +520,71 @@ function love.load()
         end
       end
     end
+    -- GD_KILLCAM=executioner|vertigo|impact|any: put a foe (GD_KCMON, default a
+    -- skeleton) next to the hero, kill it with GD_KCACT (melee | fire | throw |
+    -- oil) and save kcNN.png stills through the kill cam, then quit
+    if os.getenv("GD_KILLCAM") then
+      local p, ranged = G.p, (os.getenv("GD_KCACT") or "melee") ~= "melee"
+      local def = D.monById[os.getenv("GD_KCMON") or "skel"] or D.monsters[1]
+      local best
+      for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 } } do
+        local r = ranged and 3 or 1
+        local x, y = p.x + d[1] * r, p.y + d[2] * r
+        local ok = Gen.walk[Gen.get(G.map, x, y)] and not G.monAt[(y - 1) * G.map.w + x]
+        if ok and ranged then   -- a clear line for the shot
+          for k = 1, r - 1 do if not Gen.walk[Gen.get(G.map, p.x + d[1] * k, p.y + d[2] * k)] then ok = false end end
+        end
+        if ok then best = { x, y, d[1], d[2] } break end
+      end
+      for _, m in ipairs(G.mons) do   -- clear the stage
+        if math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) <= 6 then m.hp = -1 end
+      end
+      for i = #G.mons, 1, -1 do local m = G.mons[i]; if m.hp < 0 then G.monAt[(m.y - 1) * G.map.w + m.x] = nil; table.remove(G.mons, i) end end
+      if best then
+        local m = Game.spawnMon(def, best[1], best[2])
+        m.hp, m.awake = 1, true
+        kcPlan = { act = os.getenv("GD_KCACT") or "melee", dx = best[3], dy = best[4] }
+      end
+      if (os.getenv("GD_KCACT") or "") == "oil" then local it = Game.newItem("oil"); p.bag[#p.bag + 1] = it; kcPlan.oil = it end
+      if p.bow then p.bag[#p.bag + 1] = Game.newItem("arrows", 6) end
+      Game.computeFOV(); R.snapCam(G)
+    end
   end
 end
 
 local shots, frame, tstep = 0, 0, 0
+local KC_TIMES = { -0.9, -0.6, -0.4, -0.2, -0.08, 0.01, 0.06, 0.15, 0.45, 0.9, 1.4, 1.8, 2.1 }
+if os.getenv("GD_KCTIMES") then   -- override the still times: GD_KCTIMES="0.02,0.3"
+  KC_TIMES = {}
+  for v in os.getenv("GD_KCTIMES"):gmatch("[^,]+") do KC_TIMES[#KC_TIMES + 1] = tonumber(v) end
+end
+local kcShot, kcStarted = 1, false
 local function testDrive(dt)
   frame = frame + 1
+  local cineName = os.getenv("GD_CINE")
+  if cineName and state == "play" and not kcStarted and frame == 40 then   -- GD_CINE=<name>: play a named sequence
+    kcPlan = kcPlan or {}
+    Cine.play(cineName)
+  end
+  if kcPlan then   -- GD_KILLCAM / GD_CINE: strike (or play), then stills through the cinematic
+    if frame % 70 == 40 and not Cine.active and not kcStarted and not cineName then
+      local a = kcPlan.act
+      if a == "fire" then Game.fire() elseif a == "throw" then Game.throw()
+      elseif a == "oil" then Game.useItem(kcPlan.oil) else Game.act(kcPlan.dx, kcPlan.dy) end
+    end
+    if Cine.active then
+      kcStarted = true
+      local t = Cine.time()
+      if t and KC_TIMES[kcShot] and t >= KC_TIMES[kcShot] then
+        love.graphics.captureScreenshot(string.format("kc%02d.png", kcShot))
+        print("KC", kcShot, Cine.current.name, Cine.current.strikeId, string.format("%.2f", t), "scale", Cine.scale)
+        kcShot = kcShot + 1
+      end
+    elseif kcStarted or frame > 900 then
+      print("KC done", kcStarted); love.event.quit()
+    end
+    return
+  end
   if state == "play" and not menu and frame % 3 == 0 and tstep < (os.getenv("GD_PEEK") and 0 or 400) then
     tstep = tstep + 1
     local r = love.math.random(10)
@@ -595,11 +670,13 @@ function love.update(dt)
   T.update(dt, touchCtx())
   P.update(dt, touchCtx())
   if state == "title" and G and G.backdrop then panBackdrop(dt) end
-  R.update(dt, G)
+  local wdt = Cine.update(dt)       -- world time: slowed or frozen by a kill cam
+  R.update(wdt, G, dt)
+  Cine.late()
   S.update(dt, ambience())
   if G then
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
-    if G.areaT > 0 and not R.introHolding() then G.areaT = G.areaT - dt end
+    if G.areaT > 0 and not Cine.blocking() then G.areaT = G.areaT - dt end
     if state == "play" and (G.dead or G.won) then
       endT = endT + dt
       if endT > (G.won and 0.6 or 1.3) then closeMenu(); finishRun(G.won) end
@@ -724,7 +801,7 @@ function love.draw()
     end
   else
     R.drawWorld(G, 1)
-    if state == "play" and not R.introHolding() then R.drawHud(G) end
+    if state == "play" and not Cine.hudHidden() then R.drawHud(G) end
     if state == "over" then
       R.veil(math.min(0.8, endT * 0.8))
       local e = endInfo
@@ -744,7 +821,8 @@ function love.draw()
   R.finish()
   if state == "title" and not menu then local _, oy = origin(); Logo.draw(R.W / 2, oy + 24, LOGO_W) end
   if menu and menu.portraits then drawCodexPortrait() end
-  T.draw()
+  Cine.draw()
+  if not Cine.hudHidden() then T.draw() end
 end
 
 local moves = {
@@ -787,7 +865,12 @@ local function handleKey(key, isrepeat)
     elseif key == "escape" then love.event.quit() end
   elseif state == "play" then
     if G.dead or G.won then return end
-    if R.introHolding() then R.skipIntro() return end   -- any key cuts the level intro to its pull-back
+    -- a cinematic (level intro, kill cam): a fresh press skips it (the intro cuts
+    -- straight to its pull-back); once it has let go, the press also plays on
+    if Cine.active then
+      if Cine.blocking() then if not isrepeat then Cine.skip() end return end
+      Cine.skip()
+    end
     local mv = moves[key]
     if mv then Game.act(mv[1], mv[2])
     elseif key == "space" or key == "." or key == "kp5" or key == "e" or key == "return" then if not isrepeat or key == "space" then Game.wait() end

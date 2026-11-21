@@ -1,0 +1,293 @@
+-- Cinematic data: hero pose clips, strike types per weapon, and the three
+-- kill-cam styles. cine.lua plays them. Times are cine-clock seconds (real
+-- time) relative to the moment of impact (t = 0); negative = before the blow.
+--
+-- A kill cam = a STRIKE (how this weapon delivers the blow: a pose clip for a
+-- melee hit, or a projectile the camera rides) x a STYLE (the camera language
+-- around the impact). Every weapon type has all three styles, so each weapon
+-- gets three distinct kill cams; small random choices (orbit side, roll
+-- direction, gib seed) keep repeats of the same one from looking identical.
+local A = {}
+
+A.ease = {
+  linear = function(u) return u end,
+  inQuad = function(u) return u * u end,
+  outQuad = function(u) return 1 - (1 - u) ^ 2 end,
+  inOutQuad = function(u) return u < 0.5 and 2 * u * u or 1 - (-2 * u + 2) ^ 2 / 2 end,
+  inCubic = function(u) return u ^ 3 end,
+  outCubic = function(u) return 1 - (1 - u) ^ 3 end,
+  inOutCubic = function(u) return u < 0.5 and 4 * u ^ 3 or 1 - (-2 * u + 2) ^ 3 / 2 end,
+  outExpo = function(u) return u >= 1 and 1 or 1 - 2 ^ (-10 * u) end,
+  inOutSine = function(u) return -(math.cos(math.pi * u) - 1) / 2 end,
+  outBack = function(u) local c = 1.70158; return 1 + (c + 1) * (u - 1) ^ 3 + c * (u - 1) ^ 2 end,
+  smooth = function(u) return u * u * (3 - 2 * u) end,
+}
+
+-- POSES ------------------------------------------------------------------
+-- Authored facing +x (fwd = toward the target, side = to its left), as four
+-- poses: rest -> windup -> strike (contact, reached sd seconds after the windup
+-- ends) -> follow (ft seconds later). p = the part (the hand-held item) turning
+-- around its pivot (px, py in layer units). face = 1 turns the whole figure so
+-- its layer "up" points at the target (the spear). cine.lua maps fwd/side onto
+-- the real strike direction and mirrors the swing when striking leftward.
+A.pivot = { weapon = { 0.46, 0.22 }, wand = { -0.46, 0.1 }, bow = { -0.5, 0 } }
+A.pose = {
+  slash = { part = "weapon", sd = 0.12, ft = 0.3,
+    windup = { fwd = -0.12, rot = -0.10, dz = 0.05, p = { rot = -1.7 } },
+    strike = { fwd = 0.32, rot = 0.14, p = { rot = 1.35 } },
+    follow = { fwd = 0.26, rot = 0.10, p = { rot = 1.5 } } },
+  chop = { part = "weapon", sd = 0.1, ft = 0.3,
+    windup = { fwd = -0.18, dz = 0.32, sq = 1.06, p = { rot = -2.5, dz = 0.25 } },
+    strike = { fwd = 0.38, dz = -0.04, sq = 0.96, p = { rot = 0.95 } },
+    follow = { fwd = 0.30, p = { rot = 1.05 } } },
+  thrust = { part = "weapon", sd = 0.08, ft = 0.3, face = 1,
+    windup = { fwd = -0.30, p = { dy = 0.35 } },
+    strike = { fwd = 0.45, p = { dy = -0.55 } },
+    follow = { fwd = 0.35, p = { dy = -0.45 } } },
+  punch = { sd = 0.08, ft = 0.25,
+    windup = { fwd = -0.18, rot = -0.25 },
+    strike = { fwd = 0.50, rot = 0.10, sq = 1.08 },
+    follow = { fwd = 0.35 } },
+  loose = { part = "bow", sd = 0.06, ft = 0.3,
+    windup = { fwd = -0.08, p = { rot = -0.25, dx = 0.05 } },
+    strike = { fwd = -0.16, p = { rot = 0.10 } },
+    follow = { fwd = -0.05 } },
+  cast = { part = "wand", sd = 0.08, ft = 0.35,
+    windup = { dz = 0.12, p = { rot = -0.7 } },
+    strike = { fwd = 0.10, p = { rot = 0.5 } },
+    follow = { fwd = 0.04, p = { rot = 0.3 } } },
+  hurl = { part = "weapon", sd = 0.08, ft = 0.3,
+    windup = { fwd = -0.15, rot = -0.15, p = { rot = -1.8 } },
+    strike = { fwd = 0.25, rot = 0.12, p = { rot = 1.2 } },
+    follow = { fwd = 0.15, p = { rot = 1.0 } } },
+  lob = { sd = 0.1, ft = 0.3,
+    windup = { fwd = -0.15, dz = 0.1, rot = -0.2 },
+    strike = { fwd = 0.25, rot = 0.15 },
+    follow = { fwd = 0.1 } },
+}
+
+-- STRIKES ---------------------------------------------------------------
+-- What each weapon does on screen. proj = the projectile the camera rides
+-- (g = glyph, spin = turns while flying, s = size, glow).
+local C = require("data").C
+A.strike = {
+  slash = { pose = "slash" },
+  chop = { pose = "chop", heavy = true },
+  thrust = { pose = "thrust" },
+  punch = { pose = "punch" },
+  arrow = { pose = "loose", proj = { g = "-", col = C.cream, s = 1.1, glow = 0.3 } },
+  bolt = { pose = "cast", proj = { g = "*", col = C.cyan, s = 1.2, glow = 1.4, spin = 9 } },
+  knife = { pose = "hurl", proj = { g = "!", col = C.cream, s = 1.0, glow = 0.4, spin = 22 } },
+  flask = { pose = "lob", proj = { g = "o", col = C.ember, s = 0.9, glow = 1.0, spin = 8, arc = 1.6 }, fire = true },
+}
+-- weapon / attack kind -> strike
+function A.strikeFor(ev)
+  if ev.kind == "bow" then return "arrow"
+  elseif ev.kind == "wand" then return "bolt"
+  elseif ev.kind == "throw" then return "knife"
+  elseif ev.kind == "oil" then return "flask" end
+  local w = ev.weapon
+  if w == "axe" or w == "mace" then return "chop"
+  elseif w == "spear" then return "thrust"
+  elseif w == "sword" or w == "dagger" then return "slash" end
+  return "punch"
+end
+
+-- STYLES ----------------------------------------------------------------
+-- Camera keys: w = blend weight against the live game camera; focus = hero |
+-- victim | mid | proj; zoom = focal length (1 = play); h = camera height (9 =
+-- play; lower = stronger parallax); la/lr = lean angle (relative to the strike
+-- direction; pi = the eye behind the hero) and radius in tiles; roll in
+-- radians; ease = easing into this key. Unset fields hold their last value.
+-- time = world time-scale keys {t, scale, ease}. grade = colour/overlay keys.
+-- cues fire once: pose, gib, sfx, flash, shake, lines, stamp, splats, reveal,
+-- unlock, white (the victim flashes white), fire.
+local pi = math.pi
+
+local function executioner(o)   -- A: over the shoulder, hitstop, slow orbit while it bursts
+  local s = o.side
+  local seq = { name = "Executioner", post = 2.45, unlock = 2.1 }
+  if o.ranged then
+    seq.pre, seq.launch, seq.ws = 1.15, -0.62, -0.95
+    seq.cam = {
+      { t = -1.15, w = 0, focus = "hero", zoom = 1, h = 9, la = pi, lr = 0, roll = 0 },
+      { t = -0.85, w = 1, focus = "hero", zoom = 2.3, h = 5.6, la = pi + 0.3 * s, lr = 2.3, ease = "outCubic" },
+      { t = -0.55, focus = "proj", zoom = 2.5, h = 5.2, la = pi + 0.2 * s, lr = 2.0, ease = "inOutSine" },
+      { t = -0.06, focus = "proj", zoom = 2.7, h = 5.0, la = pi + 0.4 * s, lr = 2.0, ease = "linear" },
+    }
+    seq.time = { { -1.15, 1 }, { -0.85, 0.3, "outQuad" }, { -0.005, 0.3 } }
+  else
+    seq.pre, seq.ws = 0.95, -0.6
+    seq.cam = {
+      { t = -0.95, w = 0, focus = "mid", zoom = 1, h = 9, la = pi, lr = 0, roll = 0 },
+      { t = -0.6, w = 1, focus = "mid", zoom = 2.3, h = 5.6, la = pi + 0.35 * s, lr = 2.4, ease = "outCubic" },
+      { t = -0.12, focus = "mid", zoom = 2.5, h = 5.3, la = pi + 0.5 * s, lr = 2.4, ease = "inOutSine" },
+    }
+    seq.time = { { -0.95, 1 }, { -0.6, 0.35, "outQuad" }, { -0.005, 0.35 } }
+  end
+  local c = seq.cam
+  c[#c + 1] = { t = 0, focus = "victim", zoom = 2.9, h = 4.9, la = 0.5 * pi * s, lr = 2.0, ease = "outCubic" }
+  c[#c + 1] = { t = 1.45, zoom = 3.15, h = 4.7, la = 0.5 * pi * s + 1.05 * s, ease = "linear" }   -- a 60 degree orbit
+  c[#c + 1] = { t = 1.95, zoom = 2.6, h = 5.4, la = 0.5 * pi * s + 1.25 * s, ease = "inOutSine" }
+  c[#c + 1] = { t = 2.45, w = 0, focus = "hero", zoom = 1, h = 9, lr = 0, ease = "inOutCubic" }
+  local tm = seq.time
+  tm[#tm + 1] = { 0, 0 }; tm[#tm + 1] = { 0.07, 0 }; tm[#tm + 1] = { 0.08, 0.17 }
+  tm[#tm + 1] = { 1.45, 0.13 }; tm[#tm + 1] = { 2.0, 1, "inQuad" }
+  seq.grade = {
+    { t = -seq.pre },
+    { t = seq.ws, bars = 0.1, vig = 0.25, ease = "outCubic" },
+    { t = 0.07, bars = 0.1, vig = 0.25 },
+    { t = 0.1, sat = 0.25, keepRed = 1, vig = 0.6, glow = 1.4, bars = 0.1, ease = "outQuad" },
+    { t = 1.8, sat = 0.25, keepRed = 1, vig = 0.6, glow = 1.4, bars = 0.1 },
+    { t = 2.45, ease = "inOutQuad" },
+  }
+  seq.cues = {
+    { t = seq.ws + 0.15, sfx = "whoosh" },
+    { t = 0, white = 0.07 }, { t = 0, flash = { 1, 1, 1, 0.45, 0.08 } }, { t = 0, shake = 6 }, { t = 0, sfx = "thud" },
+    { t = 0.07, gib = "burst" }, { t = 0.07, sfx = "gib" }, { t = 0.07, reveal = true },
+    { t = 0.35, sfx = "heartbeat" }, { t = 1.0, sfx = "heartbeat" },
+  }
+  return seq
+end
+
+local function vertigo(o)   -- B: snap in, dolly-zoom with a slow roll, spiral gibs, whip out
+  local s = o.side
+  local seq = { name = "Crimson Vertigo", post = 2.3, unlock = 2.0 }
+  -- dolly zoom: keep the victim's middle (z ~ 0.6) the same size while the camera drops
+  local z1, h1, h2 = 2.85, 6, 3.9
+  local z2 = z1 * (h1 / (h1 - 0.6)) * ((h2 - 0.6) / h2)
+  if o.ranged then
+    seq.pre, seq.launch, seq.ws = 0.95, -0.7, -0.88
+    seq.cam = {
+      { t = -0.95, w = 0, focus = "hero", zoom = 1, h = 9, la = 0, lr = 0, roll = 0 },
+      { t = -0.75, w = 1, focus = "victim", zoom = 2.5, h = h1, la = 0.5 * pi * s, lr = 1.2, ease = "outExpo" },  -- waits for it
+    }
+    seq.time = { { -0.95, 1 }, { -0.75, 0.22, "outQuad" }, { -0.005, 0.22 } }
+  else
+    seq.pre, seq.ws = 0.7, -0.5
+    seq.cam = {
+      { t = -0.7, w = 0, focus = "victim", zoom = 1, h = 9, la = 0, lr = 0, roll = 0 },
+      { t = -0.52, w = 1, focus = "victim", zoom = z1, h = h1, la = 0.5 * pi * s, lr = 1.2, ease = "outExpo" },
+    }
+    seq.time = { { -0.7, 1 }, { -0.5, 0.2, "outQuad" }, { -0.005, 0.2 } }
+  end
+  local c = seq.cam
+  c[#c + 1] = { t = 0, focus = "victim", zoom = z1, h = h1, ease = "outQuad" }
+  c[#c + 1] = { t = 0.1, zoom = z1, h = h1 }
+  c[#c + 1] = { t = 1.6, zoom = z2, h = h2, roll = -0.32 * s, lr = 1.6, la = 0.5 * pi * s + 0.5 * s, ease = "inOutSine" }
+  c[#c + 1] = { t = 1.95, focus = "mid", zoom = 1.2, h = 8.5, roll = 0, lr = 0.3, ease = "outBack" }  -- whip out
+  c[#c + 1] = { t = 2.3, w = 0, focus = "hero", zoom = 1, h = 9, lr = 0, ease = "inOutCubic" }
+  local tm = seq.time
+  tm[#tm + 1] = { 0, 0 }; tm[#tm + 1] = { 0.1, 0 }; tm[#tm + 1] = { 0.11, 0.15 }
+  tm[#tm + 1] = { 1.6, 0.12 }; tm[#tm + 1] = { 1.95, 1, "inQuad" }
+  seq.grade = {
+    { t = -seq.pre },
+    { t = seq.ws, bars = 0.12, vig = 0.3, ease = "outExpo" },
+    { t = 0.08, bars = 0.12, vig = 0.3 },
+    { t = 0.14, sat = 0.08, keepRed = 1, vig = 0.75, glow = 1.5, bars = 0.12, ease = "outQuad" },
+    { t = 1.6, sat = 0.08, keepRed = 1, vig = 0.75, glow = 1.5, bars = 0.12 },
+    { t = 2.3, ease = "inOutQuad" },
+  }
+  seq.cues = {
+    { t = -0.55, sfx = "swell" },
+    { t = 0, white = 0.1 }, { t = 0, flash = { 0.9, 0.05, 0.05, 0.35, 0.12 } }, { t = 0, shake = 8 },
+    { t = 0, sfx = "thud" }, { t = 0.1, gib = "spiral" }, { t = 0.1, sfx = "gib" }, { t = 0.1, reveal = true },
+    { t = 0.45, sfx = "heartbeat" }, { t = 1.05, sfx = "heartbeat" }, { t = 1.62, sfx = "whoosh" },
+  }
+  return seq
+end
+
+local function impact(o)   -- C: crash zoom overhead, inked impact frame, frozen burst, gibs up into the lens
+  local s = o.side
+  local hold = o.boss and 0.25 or 0   -- bosses get a longer freeze
+  local seq = { name = "Impact Frame", post = 2.2 + hold, unlock = 1.9 + hold, hold = hold }
+  if o.ranged then
+    seq.pre, seq.launch, seq.ws = 0.85, -0.6, -0.75
+    seq.cam = {
+      { t = -0.85, w = 0, focus = "hero", zoom = 1, h = 9, la = 0, lr = 0, roll = 0 },
+      { t = -0.62, w = 1, focus = "proj", zoom = 2.4, h = 14, la = 0, lr = 0, ease = "outExpo" },
+      { t = -0.06, focus = "proj", zoom = 2.6, ease = "linear" },
+    }
+    seq.time = { { -0.85, 1 }, { -0.62, 0.28, "outQuad" }, { -0.005, 0.28 } }
+  else
+    seq.pre, seq.ws = 0.55, -0.33
+    seq.cam = {
+      { t = -0.55, w = 0, focus = "mid", zoom = 1, h = 9, la = 0, lr = 0, roll = 0 },
+      { t = -0.33, w = 1, focus = "mid", zoom = 2.6, h = 14, la = 0, lr = 0, ease = "outExpo" },
+    }
+    seq.time = { { -0.55, 1 }, { -0.33, 0.3, "outQuad" }, { -0.005, 0.3 } }
+  end
+  local c = seq.cam
+  c[#c + 1] = { t = 0, focus = "victim", zoom = 2.8, h = 14, la = 0, lr = 0, ease = "outQuad" }
+  c[#c + 1] = { t = 0.05, zoom = 2.8 }
+  c[#c + 1] = { t = 0.4 + hold, zoom = 2.97, la = 0.5 * pi * s, lr = 0.5, ease = "outQuad" }  -- slow push while frozen
+  c[#c + 1] = { t = 1.4 + hold, zoom = 2.9, h = 13, ease = "linear" }
+  c[#c + 1] = { t = 2.2 + hold, w = 0, focus = "hero", zoom = 1, h = 9, lr = 0, ease = "inOutCubic" }
+  local tm = seq.time
+  tm[#tm + 1] = { 0, 0 }; tm[#tm + 1] = { 0.4 + hold, 0 }; tm[#tm + 1] = { 0.42 + hold, 0.22, "outQuad" }
+  tm[#tm + 1] = { 1.4 + hold, 0.2 }; tm[#tm + 1] = { 2.0 + hold, 1, "inQuad" }
+  seq.grade = {
+    { t = -seq.pre }, { t = -0.002 },
+    { t = 0, invert = 1, glow = 1.3 }, { t = 0.07, invert = 1, glow = 1.3 },     -- a few inked frames
+    { t = 0.072, sat = 0.35, keepRed = 1, vig = 0.5, glow = 1.5 },
+    { t = 1.4 + hold, sat = 0.35, keepRed = 1, vig = 0.5, glow = 1.5 },
+    { t = 2.2 + hold, ease = "inOutQuad" },
+  }
+  seq.cues = {
+    { t = -0.3, sfx = "whoosh" },
+    { t = 0, lines = true }, { t = 0, gib = "upward", prewarm = 0.05 }, { t = 0, reveal = true },
+    { t = 0, shake = 10 }, { t = 0, sfx = "thud" }, { t = 0, sfx = "gib" },
+    { t = 0.07, flash = { 0.95, 0.1, 0.08, 0.3, 0.1 } }, { t = 0.08, stamp = true }, { t = 0.09, sfx = "ring" },
+    { t = 0.5 + hold, splats = true }, { t = 0.6 + hold, sfx = "heartbeat" },
+  }
+  return seq
+end
+
+A.styles = { "executioner", "vertigo", "impact" }
+A.styleFn = { executioner = executioner, vertigo = vertigo, impact = impact }
+
+-- LEVEL INTRO ------------------------------------------------------------
+-- Each new level opens on a close-up of the hero filling most of the screen:
+-- they look left, then right, then the camera pulls back fast to the Zoom
+-- setting. Any input during the close-up cuts straight to the pull-back.
+-- Times run from 0 (no impact marker). zoomAbs: zoom keys are the real
+-- magnification (not scaled by the Zoom setting); the blend back to play runs
+-- in log space, so the pull-back reads as a steady dolly.
+local INTRO_CLOSE, INTRO_OUT, INTRO_OUT_LEN = 9, 2.05, 0.5
+function A.intro()
+  return {
+    name = "Level intro", pre = 0, post = INTRO_OUT + INTRO_OUT_LEN,
+    unlock = INTRO_OUT, skipTo = INTRO_OUT, hud = "hold", zoomAbs = true,
+    cam = {
+      { t = 0, w = 1, focus = "hero", zoom = INTRO_CLOSE, h = 9, la = 0, lr = 0, roll = 0, tilt = 1, sway = 1 },
+      { t = INTRO_OUT, w = 1 },
+      { t = INTRO_OUT + INTRO_OUT_LEN, w = 0, ease = "inOutCubic" },
+    },
+    time = { { 0, 1 } },
+    grade = { { t = 0 } },
+    cues = {},
+    -- head turn (radians; + turns the face toward screen left)
+    look = { { 0, 0 }, { 0.45, 0 }, { 0.8, 1.0, "smooth" }, { 1.1, 1.0 }, { 1.55, -1.0, "smooth" }, { 1.85, -1.0 }, { 2.15, 0, "smooth" } },
+  }
+end
+
+-- Build a kill cam for this strike and style. o = { side = 1 | -1, boss, ranged }
+function A.compose(strikeId, styleId, o)
+  local st = A.strike[strikeId]
+  o.ranged = st.proj ~= nil
+  local seq = A.styleFn[styleId](o)
+  seq.style, seq.strikeId, seq.strike = styleId, strikeId, st
+  seq.posing = A.pose[st.pose]
+  if st.proj then   -- the projectile leaves the hand at launch and lands at 0
+    seq.cues[#seq.cues + 1] = { t = seq.launch, sfx = strikeId == "knife" and "swing" or "bow" }
+  else
+    seq.cues[#seq.cues + 1] = { t = -seq.posing.sd - 0.02, sfx = "swing" }
+  end
+  if st.fire then seq.cues[#seq.cues + 1] = { t = 0, fire = true }; seq.cues[#seq.cues + 1] = { t = 0, sfx = "fire" } end
+  return seq
+end
+
+-- named sequences for Cine.play
+A.sequences = { intro = A.intro }
+
+return A
