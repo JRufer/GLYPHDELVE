@@ -2,7 +2,8 @@
 -- Ambience: the old drone (wind and low sines, which reads as the sea on the
 -- island) plays everywhere except level 1's forest, which is quiet apart from
 -- the odd bird. S.update mixes it each frame.
-local S = { on = true, src = {}, birds = {} }
+local S = { on = true, src = {}, birds = {}, pitch = 1 }
+local live = {}   -- recently started clones, so a kill cam's slow motion can bend them too
 local RATE = 22050
 
 local function make(dur, fn)
@@ -68,6 +69,24 @@ function S.load()
       block = sweep(900, 600, 0.07, 0.35, "sq"), ["break"] = burst(0.3, 0.6, 0.6), bow = sweep(700, 200, 0.12, 0.3),
       fire = burst(0.5, 0.7, 0.12), drink = sweep(300, 500, 0.18, 0.25), trap = sweep(1200, 300, 0.15, 0.4, "sq"),
       select = sweep(660, 660, 0.03, 0.2, "sq"),
+      -- kill cam: a rising whoosh, a deep thud, the wet burst of gibs, a heartbeat,
+      -- the ringing silence of a freeze and a reverse swell into the blow
+      whoosh = (function() local last = 0
+        return make(0.38, function(_, u) last = last + (noise() - last) * (0.08 + 0.3 * u); return last * 1.6 * math.sin(math.pi * u) ^ 2 end) end)(),
+      thud = (function() local ph = 0
+        return make(0.45, function(t, u) ph = ph + (110 - 70 * u) / RATE
+          return (math.sin(ph * 6.2832) * 0.9 + (t < 0.02 and noise() * 0.6 or 0)) * (1 - u) ^ 2.5 end) end)(),
+      gib = (function() local last, ph = 0, 0
+        return make(0.7, function(t, u) last = last + (noise() - last) * 0.28; ph = ph + (70 - 30 * u) / RATE
+          local wet = 0.6 + 0.4 * math.sin(t * 6.2832 * 23) * math.sin(t * 6.2832 * 7)
+          return (last * wet * 1.1 + math.sin(ph * 6.2832) * 0.6 * (1 - u) ^ 4) * (1 - u) ^ 1.6 end) end)(),
+      heartbeat = (function() local ph = 0
+        return make(0.62, function(t) ph = ph + 55 / RATE
+          local e = math.max(0, 1 - math.abs(t - 0.05) / 0.06) + 0.75 * math.max(0, 1 - math.abs(t - 0.27) / 0.06)
+          return math.sin(ph * 6.2832) * e * 0.9 end) end)(),
+      ring = make(1.3, function(t, u) return math.sin(t * 6.2832 * 2640) * 0.08 * (1 - u) * math.min(1, t * 20) end),
+      swell = (function() local last = 0
+        return make(0.6, function(_, u) last = last + (noise() - last) * 0.05; return last * 2.4 * u ^ 2.2 end) end)(),
     }
     for k, sd in pairs(d) do S.src[k] = love.audio.newSource(sd, "static") end
     -- ambient drone: detuned low sines under slow filtered wind, 8 s seamless loop
@@ -96,9 +115,26 @@ function S.play(name, vol)
   if not S.on or S.broken then return end
   local s = S.src[name]
   if s then
-    local c = s:clone(); c:setPitch(0.94 + love.math.random() * 0.12)
+    local c = s:clone()
+    local base = 0.94 + love.math.random() * 0.12
+    c:setPitch(base * S.pitch)
     if vol then c:setVolume(vol) end
     c:play()
+    live[#live + 1] = { c, base }
+    if #live > 24 then table.remove(live, 1) end
+  end
+end
+
+-- Slow motion: k = world time scale (1 normal .. 0 frozen). Pitch drops with it
+-- (never below 0.45), for the ambience and every sound still ringing out.
+function S.timeScale(k)
+  local p = 0.45 + 0.55 * math.max(0, math.min(1, k))
+  if math.abs(p - S.pitch) < 0.002 then return end
+  S.pitch = p
+  if S.amb then S.amb:setPitch(p) end
+  for i = #live, 1, -1 do
+    local c = live[i]
+    if c[1]:isPlaying() then c[1]:setPitch(c[2] * p) else table.remove(live, i) end
   end
 end
 

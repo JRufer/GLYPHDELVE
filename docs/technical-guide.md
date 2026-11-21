@@ -53,6 +53,9 @@ flowchart TD
 | [`tilt.lua`](../tilt.lua) | Uses LuaJIT `ffi` to call SDL2's sensor API (`SDL_NumSensors`, `SDL_SensorOpen`, `SDL_SensorGetData`) directly, reading Android's hardware gravity sensor (`type 9`) or accelerometer (`type 1`) and rotating axes to match `love.window.getDisplayOrientation()`. |
 | [`sfx.lua`](../sfx.lua) | Synthesizes 17 PCM sound effects, an 8-second looping ambient drone, and five bird calls at startup into static LÖVE audio sources; `S.update` mixes the ambience per scene (forest birds, sea distance, drone). |
 | [`selftest.lua`](../selftest.lua) | Headless verification suite invoked via `GD_LOGIC=1 love .`. |
+| [`cine.lua`](../cine.lua) | Cinematic director (the kill cam): trigger roll, camera rig blending, world time scale, colour grade, poses, overlays (letterbox, vignette, flashes, lens splats, damage stamp), skipping. Never writes game state. |
+| [`anims.lua`](../anims.lua) | Cinematic data: easing, hero pose clips, one strike per weapon type and the three kill-cam styles, composed by `A.compose(strike, style)`. |
+| [`gibs.lua`](../gibs.lua) | Kill-cam gibs: the victim's own layers as thick spinning chunks, red glyph debris that leaves floor splats, blood mist, speed lines, flask flames. |
 
 ---
 
@@ -120,6 +123,36 @@ Sandy biomes (`Gen.sandy`: `desert`, `tomb`, `necropolis`, `sandcave`, `sunvault
 
 A separate three.js toolkit renders the same designs in a real 3D scene: terrain stays flat in the stacked-glyph language while actors stand up as cut-paper figures drawn from a signed-distance-field glyph atlas. It builds interactive pages and frame-exact films from short scene scripts and is not part of the game build. See its README for the pipeline.
 
+### 2.7 Kill Cam & Cinematics ([`cine.lua`](../cine.lua), [`anims.lua`](../anims.lua), [`gibs.lua`](../gibs.lua))
+
+One kill in ten (`Cine.chance = 0.10`, Settings > Kill cam on/off, saved as `killcam`) replays as a slow-motion close-up: the hero winds up and strikes (or the camera rides the arrow, bolt, dagger or flask), the world freezes on the hit, the enemy bursts into its own layers and red gibs in bullet time, and the camera hands back to play. The full design is in the "Kill Cam & Cinematic System" plan.
+
+**Pure presentation.** `killMon` resolves the kill as before and calls `Game.fx.kill(ev)` with a snapshot (monster, position, damage, weapon, attack kind, strike direction, loot already nearby). If the director claims it, the usual burst is skipped. The dead monster is drawn as a *proxy* (`R.proxies`) until the gib cue, loot it dropped is hidden (`R.hideItems`) until then, and nothing in `G` is touched. Under `GD_LOGIC` the hook is never wired.
+
+**Two clocks.** `love.update` runs `Cine.update(dt)`, which returns the world dt (`dt * Cine.scale`), then `R.update(wdt, G, dt)` (particles, tweens, wind, monsters' movement on world time; camera follow, shake and tilt on real time), then `Cine.late()` blends the cinematic rig over the live camera. Camera, grade, overlays, poses and cue timing use real time, so the lens keeps moving when the world is frozen.
+
+**Camera rig.** `R.rig = { x, y, h, zoom, lx, ly, roll, w, glow }` replaces the follow camera in `drawWorld`: `put()` projects with height `h` (was the constant `CAMH = 9`) and tile pitch `TS * zoom`, the lean is the off-axis eye (the angled papercraft view), and `roll` rotates the world batch around the screen centre (the HUD is untouched). The near-plane fade is relative to `h`. Culling widens when zoomed out or rolled. Each sequence blends from and back to the live camera with its `w` key.
+
+**Solid actors.** While a cinematic is on, `R.solid` extrudes every actor layer down to the layer beneath it (at most 0.3 tiles): `solidPut` draws slices dark at the base and lighter toward the full-colour face, the same rule as `pushStack(..., solid)` in `tools/glyph3d/glyph3d.js`. The slice count follows how much side the camera can see (none straight overhead, up to 14 in a low angled close-up). Gib chunks are extruded too.
+
+**Poses.** `playerStack` tags each layer (`part = body | weapon | wand | shield | bow`). `drawStack` takes a pose (`dx, dy, dz, rot, sq` for the body and a per-part turn around its pivot, the hand) plus `only = part` for the faint motion-trail ghosts of a swing.
+
+**Grade.** `R.grade` (`sat`, `keepRed`, `invert`, `bright`) is applied per glyph in `put()`, so the drained-except-red bullet-time look and the inked impact frame cost no extra GPU pass; `R.begin` clears to a pale page while `invert` is on.
+
+**Strikes x styles.** `A.strikeFor(ev)` maps the attack to a strike: `slash` (sword, dagger), `chop` (axe, mace), `thrust` (spear), `punch` (no weapon), `arrow` (bow), `bolt` (wand), `knife` (thrown dagger), `flask` (oil). Each composes with all three styles, so every weapon type has three kill cams:
+
+| Style | Camera | Impact |
+| :--- | :--- | :--- |
+| Executioner | Over the shoulder, low and angled; then a 60-degree orbit around the victim | Hitstop, white flash, `burst` gibs along the blow, drained grade with full red |
+| Crimson Vertigo | Snap zoom onto the victim; dolly zoom (camera drops while the focal length compensates) with a slow roll; whip out | Red flash, `spiral` gibs, near-monochrome red grade |
+| Impact Frame | Crash zoom to a flat overhead view | Inked (inverted) frames, speed lines, a freeze with the burst already open, the damage stamp, gibs flying up into the lens, lens splats |
+
+Ranged strikes swap the wind-up for the camera riding the projectile (or, in Vertigo, waiting on the victim as it flies in). Random choices per play (orbit and roll side, gib seed, never the same style twice in a row) keep repeats fresh. Bosses get a longer freeze in Impact Frame and a "FELLED" line under the stamp.
+
+**Input.** While a kill cam holds the turn (`Cine.blocking()`, until each style's `unlock` time), `Game.act/wait/fire/cast/throw` do nothing and a fresh key, tap or button skips: the gibs and loot happen at once and the camera eases back in 0.25 s. After `unlock`, a press both ends the blend and plays.
+
+**Adding a cinematic.** Write a style function in `anims.lua` returning `{ pre, post, unlock, ws, cam = {...}, time = {...}, grade = {...}, cues = {...} }` (times relative to the impact at 0) and add it to `A.styles`; or call the director with any composed sequence. `Cine.selfCheck()` (run by the self-test) validates every strike x style.
+
 ## 3. Save System & Configuration (`save.lua`)
 
 LÖVE writes save data to its platform-specific user data directory (`love.filesystem.getSaveDirectory()`):
@@ -182,6 +215,7 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_MENU=codex\|bag` | Used with `GD_TEST`: opens the codex or the bag at the start. `GD_SEL=<n>` picks the row; `GD_KNOWN=1` marks every codex entry discovered. | `GD_TEST=5 GD_MENU=codex GD_SEL=20 GD_KNOWN=1 love .` |
 | `GD_PORTRAIT=<name>` | Writes portrait PNGs to `portraits/` in the save folder and quits (no game). `player`, `mon:<id>`, `item:<id>`, `terrain:<id>` or `all`. `GD_PORTRAIT_STYLE=paper` for the papercraft look (as in the codex), `GD_PORTRAIT_VIEW=top\|angle`, `GD_PORTRAIT_SIZE=<px>` (default 1024), `GD_GEAR` for the hero's loadout. | `GD_PORTRAIT=all GD_PORTRAIT_STYLE=paper love .` |
 | `GD_GEAR=<ids>` | Used with `GD_TEST`: equips the listed items at the start of the run (comma-separated, e.g. `axe,shield,bow`; `none` leaves the hands empty) so each loadout's look can be screenshotted. | `GD_TEST=1 GD_GEAR=spear,bow love .` |
+| `GD_KILLCAM=<style>` | Used with `GD_TEST`: every kill plays a kill cam (`executioner`, `vertigo`, `impact` or `any`). Clears the area, puts a 1 HP foe (`GD_KCMON=<id>`, default `skel`) beside the hero (3 tiles away for ranged), strikes with `GD_KCACT=melee\|fire\|throw\|oil`, saves stills `kc01.png...` at fixed cine times (`GD_KCTIMES="-0.6,0.2,1.0"` to choose) and quits. Pick the weapon with `GD_GEAR` and the hero with `GD_HERO`. | `GD_TEST=5 GD_KILLCAM=impact GD_GEAR=mace love .` |
 | `GD_TILT="<x>,<y>"` | Forces a fixed sensor tilt offset (`ox, oy`) on desktop to test or screenshot 3D tilt parallax without a physical accelerometer. | `GD_TILT="0.5,-0.3" love .` |
 
 ---

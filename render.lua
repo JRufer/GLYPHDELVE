@@ -3,18 +3,36 @@
 local D = require "data"
 local Tilt = require "tilt"
 local STK = require "glyphs"  -- stacked-glyph designs (tools/glyph_designs.py)
+
 local Gen = require "gen"
 local Game = require "game"
 local C, GL, BG = D.C, D.G, D.BG
 local bxor = bit.bxor
 
 local R = {}
+R.STK = STK
 R.W, R.H = 640, 360         -- internal resolution; grows to match the window's shape (see R.fit)
 R.MINW, R.MINH = 640, 360    -- the canvas is never smaller than this
 R.smooth = false             -- true on phones: scale to fit exactly instead of whole-pixel steps
 local TS = 20               -- ground tile pitch in px
 local CAMH = 9              -- camera height in tiles
 local CELL, PITCH = 8, 10
+-- Cinematic camera rig (cine.lua): nil in normal play. When set, drawWorld looks
+-- at rig.x/y from height rig.h with focal length rig.zoom (multiplies TS), an
+-- off-axis lean (rig.lx/ly, the angled papercraft view) and a screen roll. camH
+-- and tsz are what put() projects with: CAMH and TS except while a rig is active.
+R.rig = nil
+local camH, tsz = CAMH, TS
+-- World colour grade (cine.lua): sat drains colour, keepRed keeps reds at full
+-- saturation, invert flips the world to pale ink (the impact frame), bright
+-- scales. Applied per glyph in put(), so it costs no extra GPU pass.
+R.grade = { sat = 1, keepRed = 0, invert = 0, bright = 1 }
+R.solid = false             -- extrude actor layers (cinematic close-ups)
+R.proxies = {}              -- cinematic-only actors: a dead monster still on film
+R.heroPose = nil            -- cinematic pose for the hero (replaces the lunge)
+R.hideItems = nil           -- tile index -> true: loot hidden until a gib reveals it
+R.cineProj = nil            -- a projectile the kill cam rides: { g, col, x, y, z, rot, glow }
+local MAX_SLICES = 14
 
 R.cam = { x = 0, y = 0 }
 -- Tilt parallax: tipping the phone slides the eye up to LEAN tiles, so tall
@@ -210,18 +228,36 @@ function R.load()
 end
 
 -- WORLD GLYPH QUEUE ----------------------------------------------------
+local gradeOn = false
+local function applyGrade(r, g, b)
+  local gr = R.grade
+  local lum = 0.3 * r + 0.59 * g + 0.11 * b
+  local red = 0
+  if gr.keepRed > 0 then red = math.max(0, math.min(1, (r - math.max(g, b)) * 3)) * gr.keepRed end
+  local s = gr.sat + (1 - gr.sat) * red
+  r, g, b = lum + (r - lum) * s, lum + (g - lum) * s, lum + (b - lum) * s
+  if gr.invert > 0 then
+    local k = gr.invert * (1 - red)
+    local ink = math.max(0, 0.92 - lum * 1.6)   -- bright things become dark ink on a pale page
+    r, g, b = r + (ink - r) * k, g + (ink - g) * k, b + (ink - b) * k
+  end
+  local br = gr.bright
+  return math.min(1, r * br), math.min(1, g * br), math.min(1, b * br)
+end
+
 local function put(ch, wx, wy, z, col, b, scale, alpha, glow, rot, flip, sh, actor)
-  local d = CAMH - z
+  local d = camH - z
   if d < 1.2 then return end
   local qi = QI[ch]
   if not qi then return end
-  local k = CAMH / d
-  local sx = R.W / 2 + ((wx - R.cam.x) * k - R.lean.x * (k - 1)) * TS
-  local sy = R.H / 2 + ((wy - R.cam.y) * k - R.lean.y * (k - 1)) * TS
-  local s = qi.unit * k * (scale or 1)
-  if sx < -40 or sy < -40 or sx > R.W + 40 or sy > R.H + 40 then return end
+  local k = camH / d
+  local sx = R.W / 2 + ((wx - R.cam.x) * k - R.lean.x * (k - 1)) * tsz
+  local sy = R.H / 2 + ((wy - R.cam.y) * k - R.lean.y * (k - 1)) * tsz
+  local s = qi.unit * k * (scale or 1) * (tsz / TS)
+  if sx < -60 or sy < -60 or sx > R.W + 60 or sy > R.H + 60 then return end
   local a = alpha or 1
-  if d < 5 then a = a * math.max(0, (d - 1.5) / 3.5) end
+  local nf = camH * 0.5556   -- near-plane fade, relative to the camera height (5 tiles at the usual 9)
+  if d < nf then a = a * math.max(0, (d - nf * 0.3) / (nf * 0.7)) end
   if a <= 0.02 then return end
   local bi = math.floor((z + 4) * 6) + 1
   if bi < 1 then bi = 1 elseif bi > NB then bi = NB end
@@ -246,15 +282,15 @@ local function put(ch, wx, wy, z, col, b, scale, alpha, glow, rot, flip, sh, act
     end
   end
   local b1, b2, b3 = BG[1] * bgk, BG[2] * bgk, BG[3] * bgk
-  bk[n + 5] = b1 + (r - b1) * b
-  bk[n + 6] = b2 + (g - b2) * b
-  bk[n + 7] = b3 + (bl - b3) * b
+  local fr, fg, fb = b1 + (r - b1) * b, b2 + (g - b2) * b, b3 + (bl - b3) * b
+  if gradeOn then fr, fg, fb = applyGrade(fr, fg, fb) end
+  bk[n + 5], bk[n + 6], bk[n + 7] = fr, fg, fb
   bk[n + 8] = a
   bk[n + 9] = glow or 0
   bk[n + 10] = rot or 0
   bk[n + 11] = flip and -1 or 1
   bk[n + 12] = sh or 0
-  bk[n + 13] = math.max(1, (2.5 * k + z * 3) * TS / 52)  -- drop shadow grows with height
+  bk[n + 13] = math.max(1, (2.5 * k + z * 3) * tsz / 52)  -- drop shadow grows with height
   bk.n = n + STRIDE
 end
 
@@ -280,30 +316,105 @@ local function satCol(c, f)
 end
 local WHITE = { 1, 1, 1 }
 local NO = {}
+-- A glyph with real thickness: drawn as slices from zb up to zt, dark at the
+-- base and lighter toward the face, with the full-colour face on top. Mirrors
+-- pushStack(..., solid) in tools/glyph3d/glyph3d.js. The slice count adapts to
+-- how much side the camera can see (none straight overhead, a lot at a low
+-- angled close-up) so the side never shows gaps and costs nothing when hidden.
+local function solidPut(ch, wx, wy, zt, zb, col, b, s, a, glow, rot, flip, sh, actor)
+  if zt - zb > 0.005 and camH - zt > 1.3 then
+    local kt, kb = camH / (camH - zt), camH / (camH - zb)
+    local vx, vy = wx - R.cam.x - R.lean.x, wy - R.cam.y - R.lean.y
+    local len = math.sqrt(vx * vx + vy * vy) * (kt - kb) * tsz
+    local n = math.min(MAX_SLICES, math.floor(len / 1.5))
+    if n == 0 and len > 0.6 then n = 1 end
+    for k = n, 1, -1 do
+      local shade = 0.45 + 0.4 * (1 - k / (n + 1))
+      put(ch, wx, wy, zt - (zt - zb) * k / n, col, b * shade, s, a, 0, rot, flip, 0, actor)
+    end
+  end
+  put(ch, wx, wy, zt, col, b, s, a, glow, rot, flip, sh, actor)
+end
+R.solidPut = solidPut
+
+-- Bottom of each layer's extrusion: down to the next layer beneath it, at most
+-- 0.3 tiles (L.th overrides); layers at z <= 0.12 sit flat on the ground.
+local bottomCache = setmetatable({}, { __mode = "k" })
+local function bottoms(lay)
+  local bt = bottomCache[lay]
+  if bt then return bt end
+  bt = {}
+  for i = 1, #lay do
+    local z, prev = lay[i].z or 0, -1
+    for j = 1, #lay do
+      local zj = lay[j].z or 0
+      if zj < z and zj > prev then prev = zj end
+    end
+    bt[i] = z > 0.12 and math.max(prev + 0.01, z - (lay[i].th or 0.3)) or z
+  end
+  bottomCache[lay] = bt
+  return bt
+end
+
+-- o.pose (cinematics): { dx, dy, dz = body offset in tiles, rot = body turn,
+-- sq = scale, parts = { weapon = { rot, px, py, dx, dy }, ... } }. A part turns
+-- around its pivot (px, py in layer units: the hand). Layers carry part tags
+-- from playerStack. o.only = draw just the layers of that part (motion trails).
 local function drawStack(lay, x, y, z0, b, o)
   o = o or NO
   local zoom, alpha, gm, sm = o.zoom or 1, o.alpha or 1, o.glowMul or 1, o.shMul or 1
   local sat, white, hi = o.sat, o.white, o.hiAlpha
   local sw, flat = o.sway, o.flat
   local wdx, wdy = R.windDir.x, R.windDir.y
+  local pose, solid, only = o.pose, o.solid, o.only
+  local bt = solid and bottoms(lay)
+  local bsq, brc, brs = 1, 1, 0
+  if pose then
+    x, y, z0 = x + (pose.dx or 0), y + (pose.dy or 0), z0 + (pose.dz or 0)
+    bsq = pose.sq or 1
+    brc, brs = math.cos(pose.rot or 0), math.sin(pose.rot or 0)
+  end
   for i = 1, #lay do
     local L = lay[i]
-    local a = alpha
-    if hi and L.z >= 1.4 then a = a * hi end
-    local col = white and WHITE or ((sat and sat ~= 1) and satCol(L.c, sat) or L.c)
-    local ox, oy, rr = 0, 0, L.r
-    if sw then
-      local f = flat and 1 or math.min(1.2, (L.z / WIND_TOP) ^ 2)
-      local m = sw * f
-      -- leaves flutter with the gust: a quick small shiver across the wind
-      local fl = (flat or L.z >= 1.4) and math.sin(R.time * 6.3 + i * 1.9 + (o.seed or 0)) * (0.15 + windNow) or 0
-      ox, oy = wdx * m - wdy * fl * 0.02, wdy * m + wdx * fl * 0.02
-      rr = (rr or 0) + wdx * m * (flat and 2.2 or 0.6) + fl * 0.05
+    if not only or L.part == only then
+      local a = alpha
+      if hi and L.z >= 1.4 then a = a * hi end
+      local col = white and WHITE or ((sat and sat ~= 1) and satCol(L.c, sat) or L.c)
+      local ox, oy, rr = 0, 0, L.r
+      if sw then
+        local f = flat and 1 or math.min(1.2, (L.z / WIND_TOP) ^ 2)
+        local m = sw * f
+        -- leaves flutter with the gust: a quick small shiver across the wind
+        local fl = (flat or L.z >= 1.4) and math.sin(R.time * 6.3 + i * 1.9 + (o.seed or 0)) * (0.15 + windNow) or 0
+        ox, oy = wdx * m - wdy * fl * 0.02, wdy * m + wdx * fl * 0.02
+        rr = (rr or 0) + wdx * m * (flat and 2.2 or 0.6) + fl * 0.05
+      end
+      local lx, ly = L.dx or 0, L.dy or 0
+      local zt = z0 + L.z
+      if pose then
+        local pp = L.part and pose.parts and pose.parts[L.part]
+        if pp and pp.rot then
+          local px, py = pp.px or 0, pp.py or 0
+          local c, s = math.cos(pp.rot), math.sin(pp.rot)
+          local rx0, ry0 = lx - px, ly - py
+          lx, ly = px + rx0 * c - ry0 * s + (pp.dx or 0), py + rx0 * s + ry0 * c + (pp.dy or 0)
+          rr = (rr or 0) + pp.rot
+          zt = zt + (pp.dz or 0)
+        end
+        lx, ly = lx * brc - ly * brs, lx * brs + ly * brc
+        rr = (rr or 0) + (pose.rot or 0)
+      end
+      local wx, wy, sc = x + lx * zoom * bsq + ox, y + ly * zoom * bsq + oy, (L.s or 1) * zoom * bsq
+      local gl, sh = (L.glow or 0) * gm, (L.sh or 0.55) * sm
+      if bt then
+        solidPut(L.g, wx, wy, zt, z0 + bt[i] + (zt - z0 - L.z), col, b, sc, a, gl, rr, L.flip, sh, o.actor)
+      else
+        put(L.g, wx, wy, zt, col, b, sc, a, gl, rr, L.flip, sh, o.actor)
+      end
     end
-    put(L.g, x + (L.dx or 0) * zoom + ox, y + (L.dy or 0) * zoom + oy, z0 + L.z, col, b, (L.s or 1) * zoom, a,
-      (L.glow or 0) * gm, rr, L.flip, (L.sh or 0.55) * sm, o.actor)
   end
 end
+R.drawStackFn = drawStack
 
 -- The player's look follows the gear: body layers with the equipped weapon,
 -- shield and bow slotted in (see GEAR in tools/glyph_designs.py). Cached per loadout.
@@ -317,14 +428,23 @@ local function playerStack(p)
   if lay then return lay end
   local body, gear, split = STK.heroes[hero] or STK.player, STK.gear, STK.heroSplit[hero] or STK.playerSplit
   lay = {}
-  local function add(t) if t then for _, L in ipairs(t) do lay[#lay + 1] = L end end end
-  for i = 1, split do
-    lay[#lay + 1] = body[i]
-    if i == 2 and bow and sh then add(gear.bow_back) end   -- behind the mail and arms
+  -- each layer is a tagged copy (part = body | weapon | wand | shield | bow) so
+  -- cinematic poses can swing the weapon around the hand (see drawStack)
+  local function add(t, part)
+    if t then for _, L in ipairs(t) do
+      local c = {}
+      for k, v in pairs(L) do c[k] = v end
+      c.part = part
+      lay[#lay + 1] = c
+    end end
   end
-  add(w and gear[w])
-  if wand then add(gear.wand) elseif sh then add(gear.shield) elseif bow then add(gear.bow_hand) end
-  for i = split + 1, #body do lay[#lay + 1] = body[i] end
+  for i = 1, split do
+    add({ body[i] }, "body")
+    if i == 2 and bow and sh then add(gear.bow_back, "body") end   -- behind the mail and arms
+  end
+  add(w and gear[w], "weapon")
+  if wand then add(gear.wand, "wand") elseif sh then add(gear.shield, "shield") elseif bow then add(gear.bow_hand, "bow") end
+  for i = split + 1, #body do add({ body[i] }, "body") end
   gearCache[key] = lay
   return lay
 end
@@ -650,11 +770,31 @@ function R.shot(x1, y1, x2, y2, g, col)
   parts[#parts + 1] = { x = x1, y = y1, z = 0.8, vx = (x2 - x1) / t, vy = (y2 - y1) / t, vz = 0, g = g, col = col, life = t, max = t, grav = 0, solid = true }
 end
 function R.shake(a) R.shakeAmt = math.min(10, R.shakeAmt + a) end
-function R.clearFx() parts = {}; ripples = {} end
+-- Kill-cam particles (gibs.lua): any table with x, y, z, vx, vy, vz, life, max,
+-- grav and a glyph g; optional rot/spin, glow, th (extruded thickness), fadeT
+-- (seconds of fade at the end of life), splat (may leave a floor decal on landing).
+function R.addPart(q) parts[#parts + 1] = q; return q end
+-- drop the in-flight shots (the kill cam flies its own projectile instead)
+function R.clearShots(alsoGlyph)
+  for i = #parts, 1, -1 do
+    local q = parts[i]
+    if q.solid or (alsoGlyph and q.g == alsoGlyph and not q.gib) then table.remove(parts, i) end
+  end
+end
+-- Blood splats on the floor: render-only, fade over DECAL_TURNS turns, cleared with each new map.
+local decals, decalMap = {}, nil
+local DECAL_TURNS, DECAL_MAX = 40, 220
+R.decalTurn = 0
+function R.addDecal(x, y, g, col, s, r)
+  if #decals >= DECAL_MAX then table.remove(decals, 1) end
+  decals[#decals + 1] = { x = x, y = y, g = g, col = col, s = s or 0.5, r = r or 0, turn = R.decalTurn }
+end
+function R.clearFx() parts = {}; ripples = {}; decals = {} end
 
-function R.update(dt, G)
+function R.update(dt, G, rdt)
+  rdt = rdt or dt   -- real seconds (camera, shake, tilt); dt is world time (slowed by cinematics)
   R.time = R.time + dt
-  R.shakeAmt = math.max(0, R.shakeAmt - dt * 30)
+  R.shakeAmt = math.max(0, R.shakeAmt - rdt * 30)
   for i = #ripples, 1, -1 do
     local rp = ripples[i]
     rp.t = rp.t + dt
@@ -674,7 +814,7 @@ function R.update(dt, G)
   local lean, gain = LEAN * cfg.tilt, TILT_GAIN * cfg.tilt   -- cfg.tilt: 1 = build 20, 2 = default
   local tx = math.max(-lean, math.min(lean, ox * gain))
   local ty = math.max(-lean, math.min(lean, oy * gain))
-  local lk = math.min(1, dt * 6)
+  local lk = math.min(1, rdt * 6)
   R.lean.x = R.lean.x + (tx - R.lean.x) * lk
   R.lean.y = R.lean.y + (ty - R.lean.y) * lk
   -- background follows the sun: jet black at night, the old charcoal by day
@@ -689,7 +829,7 @@ function R.update(dt, G)
     if m.flash > 0 then m.flash = m.flash - dt end
     if m.lunge then m.lunge.t = m.lunge.t - dt; if m.lunge.t <= 0 then m.lunge = nil end end
   end
-  local ck = math.min(1, dt * 5)
+  local ck = math.min(1, rdt * 5)
   R.cam.x = R.cam.x + (p.rx - R.cam.x) * ck
   R.cam.y = R.cam.y + (p.ry - R.cam.y) * ck
   for i = #parts, 1, -1 do
@@ -697,7 +837,18 @@ function R.update(dt, G)
     q.life = q.life - dt
     q.x, q.y, q.z = q.x + q.vx * dt, q.y + q.vy * dt, q.z + q.vz * dt
     q.vz = q.vz - q.grav * dt
-    if q.z < 0 then q.z = 0; q.vz = -q.vz * 0.4; q.vx = q.vx * 0.5; q.vy = q.vy * 0.5 end
+    if q.spin then q.rot = (q.rot or 0) + q.spin * dt end
+    if q.grow then q.scale = q.scale + q.grow * dt end
+    if q.z < (q.floor or 0) then
+      q.z = q.floor or 0; q.vz = -q.vz * (q.bounce or 0.4); q.vx = q.vx * 0.5; q.vy = q.vy * 0.5
+      if q.spin then q.spin = q.spin * 0.4 end
+      if q.splat and not q.landed then
+        q.landed = true
+        if love.math.random() < q.splat then
+          R.addDecal(q.x, q.y, q.splatG or q.g, q.splatCol or q.col, (q.scale or 0.6) * (1 + love.math.random()), love.math.random() * 6.28)
+        end
+      end
+    end
     if q.life <= 0 then table.remove(parts, i) end
   end
   for _, mt in ipairs(motes) do
@@ -770,14 +921,30 @@ end
 function R.drawWorld(G, dim)
   for i = 1, NB do buckets[i].n = 0 end
   local map, p = G.map, G.p
-  -- gentle idle sway so the parallax is always alive
+  -- a cinematic rig (cine.lua) replaces the follow camera, height, zoom and lean
+  local rig = R.rig
+  local origX, origY, origLx, origLy = R.cam.x, R.cam.y, R.lean.x, R.lean.y
   local camx0, camy0 = R.cam.x, R.cam.y
-  R.cam.x = camx0 + math.sin(R.time * 0.35) * 0.18 + (love.math.random() - 0.5) * R.shakeAmt * 0.03
-  R.cam.y = camy0 + math.cos(R.time * 0.27) * 0.14 + (love.math.random() - 0.5) * R.shakeAmt * 0.03
+  local swayK, zoomK = 1, 1
+  if rig then
+    camx0, camy0 = rig.x, rig.y
+    camH, tsz = rig.h, TS * rig.zoom
+    R.lean.x, R.lean.y = rig.lx, rig.ly
+    swayK, zoomK = 1 - (rig.w or 1), rig.zoom
+  end
+  local gr = R.grade
+  gradeOn = gr.sat ~= 1 or gr.keepRed ~= 0 or gr.invert ~= 0 or gr.bright ~= 1
+  -- gentle idle sway so the parallax is always alive
+  R.cam.x = camx0 + math.sin(R.time * 0.35) * 0.18 * swayK + (love.math.random() - 0.5) * R.shakeAmt * 0.03
+  R.cam.y = camy0 + math.cos(R.time * 0.27) * 0.14 * swayK + (love.math.random() - 0.5) * R.shakeAmt * 0.03
   local day = R.day
   local flick = 0.96 + 0.04 * math.sin(R.time * 9) * math.sin(R.time * 2.3)
   flick = flick + (1 - flick) * day
   local rx, ry = math.ceil(19 * R.W / R.MINW), math.ceil(12 * R.H / R.MINH)  -- wider/taller screens see more
+  if rig then   -- zoomed in sees less; a rolled view needs its corners filled
+    local m = (rig.roll ~= 0 and 1.42 or 1) / math.max(0.4, zoomK)
+    rx, ry = math.ceil(rx * m) + 2, math.ceil(ry * m) + 2
+  end
   local x0, x1 = math.max(1, math.floor(camx0 - rx)), math.min(map.w, math.ceil(camx0 + rx))
   local y0, y1 = math.max(1, math.floor(camy0 - ry)), math.min(map.h, math.ceil(camy0 + ry))
   local windy = D.outdoor[map.biome]
@@ -816,6 +983,7 @@ function R.drawWorld(G, dim)
         drawTile(G, t, x, y, b * dim, mem, pd)
         fade, bgk, rip, windNow = 0, 1, 0, 0
         local it = G.items[i]
+        if it and R.hideItems and R.hideItems[i] then it = nil end
         if it and (vis or t ~= "void") then
           local lay = R.detailed and STK.item[it.id]
           if lay then
@@ -826,6 +994,22 @@ function R.drawWorld(G, dim)
             put(g, x, y, 0.35 + (vis and 0.08 * math.sin(R.time * 3 + x + y) or 0), col, (vis and math.max(b, 0.75) or 0.3) * dim, 0.9, 1, vis and 0.55 or 0)
           end
         end
+      end
+    end
+  end
+  -- blood splats from kill cams, fading over DECAL_TURNS turns
+  if decalMap ~= map then decals = {}; decalMap = map end
+  R.decalTurn = G.turn or 0
+  for di = #decals, 1, -1 do
+    local d = decals[di]
+    local age = R.decalTurn - d.turn
+    if age > DECAL_TURNS then table.remove(decals, di)
+    else
+      local tx, ty = math.floor(d.x + 0.5), math.floor(d.y + 0.5)
+      local i = (ty - 1) * map.w + tx
+      if tx >= x0 and tx <= x1 and ty >= y0 and ty <= y1 and G.seen[i] then
+        local db = G.vis[i] and math.max(0.55, 0.25 + 0.75 * (G.light[i] or 0)) or 0.3
+        put(d.g, d.x, d.y, 0.03, d.col, db * dim, d.s, 0.9 * (1 - age / DECAL_TURNS) ^ 0.7, 0, d.r, nil, 0, true)
       end
     end
   end
@@ -853,28 +1037,67 @@ function R.drawWorld(G, dim)
       end
     end
   end
+  -- cinematic proxies: a slain monster kept on film until its gibs fly
+  for _, px in ipairs(R.proxies) do
+    if not px.gone then
+      local i = (math.floor(px.y + 0.5) - 1) * map.w + math.floor(px.x + 0.5)
+      local b = math.max(enemyMinB, 0.2 + 0.8 * (G.light[i] or 0.6))
+      local lay = R.detailed and STK.mon[px.id]
+      if lay then
+        drawStack(lay, px.x, px.y, 0, b * dim, {
+          zoom = 1.4 * (STK.monZoom[px.id] or 1), actor = true, white = px.white, sat = enemySat / 1.3,
+          glowMul = 0.4 + enemyGlow, shMul = 0.5 + cfg.contrast, pose = px.pose, solid = R.solid })
+      else
+        local pp = px.pose or NO
+        put(px.g, px.x + (pp.dx or 0), px.y + (pp.dy or 0), 0.5 + (pp.dz or 0), px.white and C.white or vivid(px.col), b * dim,
+          px.boss and 1.6 or 1.15, 1, enemyGlow, pp.rot)
+      end
+    end
+  end
   if not G.dead and not G.backdrop then   -- the menu's backdrop has no hero
     local ox, oy = lungeOff(p)
     local hop = math.sin(math.pi * p.hop) * 0.5
-    if R.detailed then
-      drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0 })
+    local hp = R.heroPose
+    if hp then ox, oy = 0, 0 end
+    if R.detailed and hp then
+      local lay = playerStack(p)
+      for k, gp in ipairs(hp.ghosts or NO) do   -- motion trail: earlier poses of the weapon, fading
+        drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, pose = gp, only = hp.trailPart or "weapon",
+          alpha = 0.42 - k * 0.11, glowMul = 1.5 })
+      end
+      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, pose = hp, solid = R.solid })
+    elseif R.detailed then
+      drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, solid = R.solid })
     else
       put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
     end
     if p.brace and p.shield then put("]", p.rx + 0.45, p.ry, 0.7, C.brown, dim, 0.7) end
   end
   for _, q in ipairs(parts) do
-    local a = q.solid and 1 or math.min(1, q.life / q.max * 1.6)
+    local a = q.solid and 1 or (q.fadeT and math.min(1, q.life / q.fadeT) or math.min(1, q.life / q.max * 1.6))
+    a = a * (q.alpha or 1)
     if q.text then
       local n = #q.text
       for c = 1, n do put(q.text:sub(c, c), q.x + (c - (n + 1) / 2) * 0.36, q.y, q.z, q.col, dim, 0.5, a) end
-    else put(q.g, q.x, q.y, q.z, q.col, dim, q.scale or 0.8, a) end
+    elseif q.th and R.solid then
+      solidPut(q.g, q.x, q.y, q.z + q.th, q.z, q.col, dim * (q.b or 1), q.scale or 0.8, a, q.glow or 0, q.rot, q.flip, q.sh or 0.3, true)
+    else put(q.g, q.x, q.y, q.z, q.col, dim * (q.b or 1), q.scale or 0.8, a, q.glow or 0, q.rot, q.flip, q.sh, q.gib) end
+  end
+  local pj = R.cineProj
+  if pj then
+    for k = 3, 1, -1 do   -- a short fading trail behind it
+      put(pj.g, pj.x - (pj.vx or 0) * k * 0.05, pj.y - (pj.vy or 0) * k * 0.05, pj.z, pj.col, dim, pj.s or 0.9, 0.5 - k * 0.12, (pj.glow or 0) * 0.5, pj.rot, nil, 0, true)
+    end
+    if pj.lay and R.detailed then
+      drawStack(pj.lay, pj.x, pj.y, pj.z - 0.7, dim, { zoom = pj.s or 1, actor = true, solid = R.solid, pose = { rot = pj.rot or 0 } })
+    else
+      put(pj.g, pj.x, pj.y, pj.z, pj.col, dim, pj.s or 0.9, 1, pj.glow or 0.8, pj.rot, nil, 0.4, true)
+    end
   end
   for _, mt in ipairs(motes) do
     local tw = 0.25 + 0.2 * math.sin(R.time * 1.3 + mt.ph)
     put(".", mt.x, mt.y, mt.z, C.white, dim, 0.45, tw * (1 - 0.7 * day))
   end
-  R.cam.x, R.cam.y = camx0, camy0
   batch:clear()
   glowBatch:clear()
   local anyGlow = false
@@ -905,18 +1128,26 @@ function R.drawWorld(G, dim)
       batch:add(q, x, y, rot, fs, s, ox, oy)
     end
   end
+  local roll = rig and rig.roll or 0
+  if roll ~= 0 then   -- the cinematic roll turns the world only, never the HUD
+    love.graphics.push()
+    love.graphics.translate(R.W / 2, R.H / 2); love.graphics.rotate(roll); love.graphics.translate(-R.W / 2, -R.H / 2)
+  end
   -- daytime: dark pool under the player so colour near you stands against black
   if R.day > 0.01 then
-    local k = CAMH / (CAMH - 0.5)   -- centre on the @ as drawn (it floats at z 0.5)
-    local sx = R.W / 2 + ((p.rx - R.cam.x) * k - R.lean.x * (k - 1)) * TS
-    local sy = R.H / 2 + ((p.ry - R.cam.y) * k - R.lean.y * (k - 1)) * TS
-    local rad = NEAR_R * TS * 1.7
+    local k = camH / (camH - 0.5)   -- centre on the @ as drawn (it floats at z 0.5)
+    local sx = R.W / 2 + ((p.rx - R.cam.x) * k - R.lean.x * (k - 1)) * tsz
+    local sy = R.H / 2 + ((p.ry - R.cam.y) * k - R.lean.y * (k - 1)) * tsz
+    local rad = NEAR_R * tsz * 1.7
     love.graphics.setColor(1, 1, 1, R.day * 0.85 * math.min(1, dim * 1.5))
     love.graphics.draw(pool, sx, sy, 0, rad * 2 / 128, rad * 2 / 128, 64, 64)
   end
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(batch)
-  if anyGlow then drawGlow(1 - 0.55 * day) end
+  if anyGlow then drawGlow((1 - 0.55 * day) * (rig and rig.glow or 1)) end
+  if roll ~= 0 then love.graphics.pop() end
+  R.cam.x, R.cam.y, R.lean.x, R.lean.y = origX, origY, origLx, origLy
+  camH, tsz, gradeOn = CAMH, TS, false
 end
 
 -- HUD TEXT & STACKED ICONS --------------------------------------------
@@ -1004,7 +1235,8 @@ function R.textC(s, x, y, col, scale, alpha) R.text(s, x - #s * 4 * (scale or 1)
 
 function R.begin()
   R.fit()
-  love.graphics.clear(BG[1], BG[2], BG[3], 1)
+  local inv = R.grade.invert   -- the impact frame turns the void pale
+  love.graphics.clear(BG[1] + (0.9 - BG[1]) * inv, BG[2] + (0.88 - BG[2]) * inv, BG[3] + (0.84 - BG[3]) * inv, 1)
   love.graphics.push()
   love.graphics.scale(R.view.s, R.view.s)
   hudBatch:clear()

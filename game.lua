@@ -6,8 +6,14 @@ local C = D.C
 
 local Game = {}
 local G -- current run state
-Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end }
+Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
+  kill = function() return false end }
+-- What the player's current action is hitting with (for the kill cam): set by
+-- attack, fire, cast, throw and the oil flask before they hurt anything.
+local hitCtx = nil
 Game.ui = { menu = function() end, close = function() end }
+-- true while a kill cam holds the player's turn (main.lua wires it to cine.lua)
+Game.locked = function() return false end
 
 local function idx(x, y) return (y - 1) * G.map.w + x end
 local function tile(x, y) return Gen.get(G.map, x, y) end
@@ -238,6 +244,7 @@ local function spawnMon(def, x, y, plus)
   G.monAt[idx(x, y)] = m
   return m
 end
+Game.spawnMon = spawnMon   -- test hooks (GD_KILLCAM) only
 
 function Game.level() return D.levels[G.level or 1] end
 
@@ -349,9 +356,28 @@ local function gainXP(n)
   end
 end
 
+-- A snapshot of a kill for the cinematic kill cam (cine.lua). Render-side only:
+-- returns true when a kill cam claims the moment (then its gibs replace the burst).
+local function killEvent(m)
+  local h = hitCtx or { kind = "melee" }
+  local dx, dy = h.dx, h.dy
+  if not dx or (dx == 0 and dy == 0) then dx, dy = m.x - G.p.x, m.y - G.p.y end
+  local near = {}   -- loot already lying around, so the kill cam only hides what this kill drops
+  for yy = m.y - 1, m.y + 1 do for xx = m.x - 1, m.x + 1 do
+    if xx >= 1 and yy >= 1 and xx <= G.map.w and yy <= G.map.h then
+      local it = G.items[idx(xx, yy)]
+      if it then near[it] = true end
+    end
+  end end
+  return { id = m.def.id, g = m.def.g, col = m.def.col, x = m.x, y = m.y, rx = m.rx, ry = m.ry,
+    boss = m.def.ai == "boss", plus = m.plus, name = Game.monName(m), dmg = m.lastDmg or 0,
+    kind = h.kind, weapon = h.weapon, dx = dx, dy = dy, sneak = m.lastSneak, turn = G.turn, before = near }
+end
+
 local function killMon(m)
   for i, o in ipairs(G.mons) do if o == m then table.remove(G.mons, i) break end end
   G.monAt[idx(m.x, m.y)] = nil
+  local filmed = Game.fx.kill(killEvent(m))
   -- thrown daggers always drop when the foe falls (100% chance); arrows recover 90% for the Amazon (75% with Huntress Knife)
   if m.stuck then
     for _, it in ipairs(m.stuck) do dropNear(m.x, m.y, it) end
@@ -368,7 +394,7 @@ local function killMon(m)
     m.arrows = nil
   end
   G.kills = G.kills + 1
-  Game.fx.burst(m.x, m.y, m.def.g, m.def.col)
+  if not filmed then Game.fx.burst(m.x, m.y, m.def.g, m.def.col) end
   msg(Game.monName(m) .. " died")
   gainXP(math.floor(m.def.xp * (1 + 0.5 * m.plus)))
   if has("fang") then G.p.hp = math.min(G.p.maxhp, G.p.hp + 1) end
@@ -392,6 +418,7 @@ local function now() return love and love.timer and love.timer.getTime() or 0 en
 function Game.sneaking() return G and G.p and G.p.sneak or false end
 
 local function hurtMon(m, dmg, quiet)
+  m.lastDmg, m.lastSneak = dmg, not m.awake
   m.hp = m.hp - dmg
   m.flash = 0.18
   m.awake = true
@@ -422,6 +449,7 @@ local function attack(m, dx, dy)
   local wd = w and D.items[w.id]
   local cost = wd and wd.en or 1
   p.lunge = { dx = dx, dy = dy, t = 0.12 }
+  hitCtx = { kind = "melee", weapon = w and w.id, dx = dx, dy = dy }
   local tired = p.en < cost
   if tired then msg("Too tired to strike well. Wait to catch your breath") else p.en = p.en - cost end
   p.attacked = true
@@ -736,6 +764,7 @@ local function merchant(x, y)
 end
 
 function Game.act(dx, dy)
+  if Game.locked() then return end
   if G.dead or G.won then return end
   local p = G.p
   local nx, ny = p.x + dx, p.y + dy
@@ -799,6 +828,7 @@ function Game.act(dx, dy)
 end
 
 function Game.wait()
+  if Game.locked() then return end
   if G.dead or G.won then return end
   local p = G.p
   if tile(p.x, p.y) == "stairs" then
@@ -827,6 +857,7 @@ end
 
 -- F: the Mage casts with a wand, anyone with a bow shoots, the Warrior throws a dagger
 function Game.fire()
+  if Game.locked() then return end
   if G.dead or G.won then return end
   local p = G.p
   if p.wand then return Game.cast() end
@@ -844,6 +875,7 @@ function Game.fire()
   a.n = a.n - 1
   if a.n <= 0 then for i, it in ipairs(p.bag) do if it == a then table.remove(p.bag, i) break end end end
   local bd = D.items.bow
+  hitCtx = { kind = "bow", weapon = "bow", dx = m.x - p.x, dy = m.y - p.y }
   Game.fx.shot(p.x, p.y, m.x, m.y, "-", C.cream)
   Game.fx.sfx("bow")
   if G.hero == "amazon" then m.arrows = (m.arrows or 0) + 1 end
@@ -869,6 +901,7 @@ Game.MANA_FOCUS = 5
 Game.CAST_RANGE = 8
 function Game.manaRecharge() return Game.relic("focus") and Game.MANA_FOCUS or Game.MANA_RECHARGE end
 function Game.cast()
+  if Game.locked() then return end
   if G.dead or G.won then return end
   local p = G.p
   if not p.wand then msg("Ready a wand to cast") return end
@@ -877,6 +910,7 @@ function Game.cast()
   if not m then msg("No target in sight") return end
   p.mana = p.mana - 1
   local d = D.items.wand
+  hitCtx = { kind = "wand", weapon = "wand", dx = m.x - p.x, dy = m.y - p.y }
   Game.fx.shot(p.x, p.y, m.x, m.y, "*", C.cyan)
   Game.fx.sfx("bow")
   local dmg = rnd(d.dmg[1], d.dmg[2]) + (p.wand.plus or 0) + math.floor((p.lv - 1) / 2)
@@ -898,6 +932,7 @@ end
 Game.THROW_RANGE = 7
 Game.THROW_MULT = 2.25
 function Game.throw()
+  if Game.locked() then return end
   if G.dead or G.won then return end
   local p = G.p
   if not Game.hero().throws then msg("Only the Warrior throws daggers") return end
@@ -926,6 +961,7 @@ function Game.throw()
   if wasMain then
     p.weapon = p.dagger
   end
+  hitCtx = { kind = "throw", weapon = "dagger", dx = m.x - p.x, dy = m.y - p.y }
   Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
   Game.fx.sfx("swing")
   local dmg = rnd(d.dmg[1], d.dmg[2]) + (w.plus or 0) + math.floor((p.lv - 1) / 2)
@@ -1016,6 +1052,7 @@ function Game.useItem(it)
   elseif id == "oil" then
     local m = nearestFoe(7)
     if not m then msg("No target in sight") return false end
+    hitCtx = { kind = "oil", weapon = "oil", dx = m.x - p.x, dy = m.y - p.y }
     Game.fx.shot(p.x, p.y, m.x, m.y, "o", C.ember)
     Game.fx.shake(4)
     local cx, cy = m.x, m.y
