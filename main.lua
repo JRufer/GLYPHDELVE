@@ -177,13 +177,16 @@ local function toggleFullscreen()
   saveGame()
 end
 local function applySettings()
-  R.setConfig { tilt = save.tiltStrength or 2.0, contrast = save.enemyContrast or 0.5, saturation = save.enemySaturation or 0.5 }
+  R.setConfig { tilt = save.tiltStrength or 2.0, contrast = save.enemyContrast or 0.5, saturation = save.enemySaturation or 0.5,
+    zoom = save.cameraZoom or 1.25 }
   R.detailed = save.glyphStyle ~= "classic"
   Cine.enabled = save.killcam ~= false
 end
 local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
 local function openSettings()
   local items = {
+    { label = "Zoom", desc = "Camera zoom. 100% = the original view; right = closer",
+      slider = { key = "cameraZoom", min = 0.75, max = 3, step = 0.05, def = 1.25, fmt = pct } },
     { label = "Tilt", desc = "How far the view leans when you tip the phone. 0 = off",
       slider = { key = "tiltStrength", min = 0, max = 4, step = 0.25, def = 2.0,
         fmt = function(v) return v == 0 and "off" or string.format("x%.2g", v) end } },
@@ -207,16 +210,16 @@ local function openSettings()
       act = function(it) save.sound = not save.sound; S.set(save.sound); it.right = save.sound and "on" or "off"; saveGame() end },
   }
   if not T.mobile then
-    table.insert(items, 5, { label = "Resolution", right = resLabel(),
+    table.insert(items, 6, { label = "Resolution", right = resLabel(),
       desc = "Desktop window resolution (Enter or Left/Right to change)",
       step = function(it, dir) cycleResolution(dir); it.right = resLabel() end,
       act = function(it) cycleResolution(1); it.right = resLabel() end })
-    table.insert(items, 6, { label = "Fullscreen", right = save.fullscreen and "on" or "off",
+    table.insert(items, 7, { label = "Fullscreen", right = save.fullscreen and "on" or "off",
       desc = "Toggle fullscreen mode (F11)",
       act = function(it) toggleFullscreen(); it.right = save.fullscreen and "on" or "off" end })
   end
   if T.mobile or T.enabled then
-    table.insert(items, 4, { label = "Touch controls", desc = "Opacity of the on-screen controls",
+    table.insert(items, 5, { label = "Touch controls", desc = "Opacity of the on-screen controls",
       slider = { min = 0.1, max = 1, step = 0.05, def = 0.35, fmt = pct,
         get = function() return T.opacity end, set = function(v) T.opacity = v; save.touchOpacity = v end } })
   end
@@ -466,6 +469,7 @@ function love.load()
     return
   end
   if test then
+    R.introEnabled = os.getenv("GD_INTRO") ~= nil   -- GD_INTRO=1: play the level intro in test runs
     love.math.setRandomSeed(tonumber(test) or 1)
     if os.getenv("GD_HOUR") then Game.START_HOUR = tonumber(os.getenv("GD_HOUR")) end
     if os.getenv("GD_TITLE") then
@@ -664,7 +668,7 @@ function love.update(dt)
   S.update(dt, ambience())
   if G then
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
-    if G.areaT > 0 then G.areaT = G.areaT - dt end
+    if G.areaT > 0 and not R.introHolding() then G.areaT = G.areaT - dt end
     if state == "play" and (G.dead or G.won) then
       endT = endT + dt
       if endT > (G.won and 0.6 or 1.3) then closeMenu(); finishRun(G.won) end
@@ -789,7 +793,7 @@ function love.draw()
     end
   else
     R.drawWorld(G, 1)
-    if state == "play" and not Cine.hudHidden() then R.drawHud(G) end
+    if state == "play" and not R.introHolding() and not Cine.hudHidden() then R.drawHud(G) end
     if state == "over" then
       R.veil(math.min(0.8, endT * 0.8))
       local e = endInfo
@@ -853,6 +857,7 @@ local function handleKey(key, isrepeat)
     elseif key == "escape" then love.event.quit() end
   elseif state == "play" then
     if G.dead or G.won then return end
+    if R.introHolding() then R.skipIntro() return end   -- any key cuts the level intro to its pull-back
     -- a kill cam: a fresh press skips it; once it has let go, the press also plays on
     if Cine.active then
       if Cine.blocking() then if not isrepeat then Cine.skip() end return end

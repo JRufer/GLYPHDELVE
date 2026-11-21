@@ -314,7 +314,8 @@ function Cine.late()
   local lx, ly = math.cos(la) * lr, math.sin(la) * lr
   R.rig = {
     x = R.cam.x + (fx - R.cam.x) * w, y = R.cam.y + (fy - R.cam.y) * w,
-    h = 9 + (f("h") - 9) * w, zoom = 1 + (f("zoom") - 1) * w,
+    -- shots are framed for the default 125% zoom; a closer Zoom setting scales them up
+    h = 9 + (f("h") - 9) * w, zoom = R.zoom + (f("zoom") * math.max(1, R.zoom / 1.25) - R.zoom) * w,
     lx = R.lean.x + (lx - R.lean.x) * w, ly = R.lean.y + (ly - R.lean.y) * w,
     roll = f("roll") * w, w = w, glow = gr.glow,
   }
