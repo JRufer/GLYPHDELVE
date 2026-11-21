@@ -60,10 +60,10 @@ Fights with a main weapon in close combat while hurling daggers from his bag as 
   - Targets the nearest visible monster within **7** tiles (`Game.THROW_RANGE`).
   - Costs **1 energy** and **always hits**.
   - Damage: a dagger roll (2–4) + the dagger's plus + half the hero's level, times **2.25** (`Game.THROW_MULT`, giving **5–9** base damage — stronger than an arrow's 3–6); doubled on a sleeping target.
-- **Durability & Innate 100% Dagger Retrieval**:
-  - The thrown dagger loses 1 durability and **sticks in the monster** (`m.stuck`).
+- **Durability, Innate 100% Dagger Retrieval & Auto-Equip**:
+  - The thrown dagger loses 1 durability and **sticks in the monster** (`m.stuck`), and the next dagger in the bag automatically equips into `p.dagger`.
   - When the monster dies, every dagger stuck in it **always** drops beside its body (`100%` recovery, without needing any relic).
-  - Walking over a dropped dagger puts it straight back into the bag as a projectile (or equips it to the main hand if the Warrior has no weapon equipped).
+  - **Auto-Equip on Pickup**: Whenever you pick up a dagger and do not currently have a dagger equipped (`not p.dagger`), it automatically equips (`p.dagger = it; it.eq = true`, and if you have no main close-combat weapon equipped either, it also equips as `p.weapon`).
 
 > **To be detailed later.** The Warrior is due a fuller mechanic of his own, on a par with mana and arrows. Thrown daggers plus the Bandolier are the placeholder for it.
 

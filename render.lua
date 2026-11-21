@@ -1137,14 +1137,14 @@ function R.drawHud(G)
     R.text(name, M + 16, y, low and C.red or (dim and C.grey or C.white)); y = y - LH
   end
   for _, s in ipairs { "armor", "shield", "bow", "wand", "weapon" } do if p[s] then line(p[s]) end end
-  if Game.hero().throws then
+  if p.dagger and p.dagger ~= p.weapon then
+    local g, col = Game.itemGlyph(p.dagger)
+    R.text(g, M, y, col)
     local dn = Game.daggerCount()
     if p.weapon and p.weapon.id == "dagger" then dn = dn - 1 end
-    if dn > 0 then
-      local g, col = Game.itemGlyph({ id = "dagger" })
-      R.text(g, M, y, col)
-      R.text("Daggers (" .. dn .. ")", M + 16, y, C.grey); y = y - LH
-    end
+    local name = Game.itemName(p.dagger) .. (dn > 1 and (" (" .. dn .. ")") or "")
+    local low = p.dagger.dur and p.dagger.dur <= 8
+    R.text(name, M + 16, y, low and C.red or C.white); y = y - LH
   end
   for i = #p.bag, 1, -1 do if D.items[p.bag[i].id].kind == "charm" then line(p.bag[i], true) end end
   for id, n in pairs(p.relics) do -- relics: hero power-ups held for the run

@@ -20,7 +20,7 @@ return function(save)
   local p = G.p
   for id in pairs(D.items) do
     if D.items[id].kind ~= "quest" then
-      p.bag = {}; p.weapon, p.bow, p.shield, p.armor = nil, nil, nil, nil
+      p.bag = {}; p.weapon, p.dagger, p.bow, p.shield, p.armor = nil, nil, nil, nil, nil
       local it = Game.newItem(id, 2)
       assert(Game.addItem(it)); p.hp = p.maxhp
       Game.useItem(it); Game.nearby()
@@ -118,21 +118,28 @@ return function(save)
   assert(stuck == 20, "arrows shot by the Amazon stay with the foe")
   Game.AMAZON_ARROW_RECOVER = 1; finish(m); Game.AMAZON_ARROW_RECOVER = 0.90
   assert(ground("arrows") == stuck, "Amazon recovers arrows from fallen foes (90% each)")
-  -- Warrior: starts with a Sword (main weapon) and a Dagger (projectile); throws daggers while keeping the Sword for close combat;
-  -- if a dagger is the only weapon in hand, it acts as both close-combat and projectile weapon.
+  -- Warrior: starts with a Sword (main weapon) and an equipped Dagger (projectile); throws daggers while keeping the Sword for close combat;
+  -- picking up a dagger when none is equipped auto-equips it.
   m = duel("warrior")
-  assert(p.weapon and p.weapon.id == "sword" and Game.daggerCount() == 1 and p.maxMana == 0, "warrior kit: sword equipped + dagger in bag")
+  assert(p.weapon and p.weapon.id == "sword" and p.dagger and p.dagger.eq and Game.daggerCount() == 1 and p.maxMana == 0, "warrior kit: sword + dagger both equipped")
   assert(math.floor(D.items.dagger.dmg[1] * Game.THROW_MULT + 0.5) > D.items.bow.dmg[1]
      and math.floor(D.items.dagger.dmg[2] * Game.THROW_MULT + 0.5) > D.items.bow.dmg[2], "thrown dagger does more damage than an arrow")
   Game.fire()
-  assert(p.weapon and p.weapon.id == "sword" and Game.daggerCount() == 0 and m.stuck and #m.stuck == 1, "throwing dagger keeps sword equipped")
+  assert(p.weapon and p.weapon.id == "sword" and not p.dagger and Game.daggerCount() == 0 and m.stuck and #m.stuck == 1, "throwing dagger keeps sword equipped")
   finish(m)
   assert(ground("dagger") == 1, "thrown daggers are always recovered (100% chance) on kill")
+  -- Picking up a dagger when no dagger is equipped auto-equips it (even while a sword is equipped)
+  for _, it in pairs(G.items) do
+    if it.id == "dagger" then assert(Game.addItem(it)) break end
+  end
+  assert(p.weapon and p.weapon.id == "sword" and p.dagger and p.dagger.eq, "picked up dagger auto-equips alongside main weapon")
   -- Fallback: when a dagger is the only weapon in hand, it can be used for melee and thrown
   m = duel("warrior")
-  p.bag = { Game.newItem("dagger") }; p.weapon = p.bag[1]; p.weapon.eq = true
+  p.bag = {}; p.weapon, p.dagger = nil, nil
+  assert(Game.addItem(Game.newItem("dagger")))
+  assert(p.weapon and p.weapon.id == "dagger" and p.dagger == p.weapon and p.dagger.eq, "picked up dagger auto-equips as main weapon and projectile when hands are empty")
   Game.fire()
-  assert(not p.weapon and m.stuck and #m.stuck == 1, "solo equipped dagger can also be thrown")
+  assert(not p.weapon and not p.dagger and m.stuck and #m.stuck == 1, "solo equipped dagger can also be thrown")
   finish(m)
   assert(ground("dagger") == 1, "solo thrown dagger recovered on kill")
   print("SELFTEST OK", "menus", menus)

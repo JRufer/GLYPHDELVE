@@ -102,7 +102,7 @@ Pressing **F** (or the `FIRE` button) dispatches based on the hero's readied equ
    - Targets the nearest visible monster within **7 tiles** (`Game.THROW_RANGE`), costs **1 Energy**, and **always hits**.
    - Deals **`2.25x`** a dagger roll (`Game.THROW_MULT = 2.25`, giving **5–9 base damage** — stronger than an arrow's 3–6), doubled again (`2x`) on a sleeping target.
    - Consumes `1` dagger durability and sticks the thrown dagger into the enemy (`m.stuck`).
-   - **100% Dagger Recovery**: When the enemy dies, every thrown dagger stuck in it **always drops** (`100%` chance) beside its body. Walking over a dropped dagger returns it to the bag as a projectile (or re-equips it if the main hand is empty).
+   - **100% Dagger Recovery & Auto-Equip on Pickup**: When the enemy dies, every thrown dagger stuck in it **always drops** (`100%` chance) beside its body. Whenever you pick up a dagger and do not have a dagger equipped (`not p.dagger`), it automatically equips (`it.eq = true`) into your projectile dagger slot (`p.dagger`, and also as `p.weapon` if your main hand is empty).
 
 ### Defense, Blocking & Damage Reduction (`hurtPlayer` in [`game.lua`](../game.lua))
 - **Piercing Damage** (`pierce = true`, used by starvation, poison, lava, and traps): Bypasses shield blocking and armor completely.
