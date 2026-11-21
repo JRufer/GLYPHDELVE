@@ -97,7 +97,7 @@ return function(save)
   assert(#D.heroes == 3)
   -- Mage: 3 charges, one per bolt, one back every 7 turns (5 with the Focus Crystal), Mana Vessel adds one
   local m = duel("mage")
-  assert(p.wand and p.weapon and p.maxMana == 3 and p.mana == 3, "mage kit")
+  assert(p.wand and p.weapon and p.maxMana == 3 and p.mana == 3 and p.maxhp == 12 + 4 * (save.legacy.vigor or 0), "mage kit")
   Game.fire(); assert(p.mana == 2 and m.hp < 9999, "a bolt costs one charge and always hits")
   p.mana, p.manaTick = 0, 0
   for _ = 1, 5 do Game.wait() end; Game.act(-1, 0); assert(p.mana == 0, "attacking counts as a turn")
@@ -109,18 +109,15 @@ return function(save)
   for _ = 1, 4 do Game.wait() end; assert(p.mana == 0); Game.wait(); assert(p.mana == 1, "Focus Crystal: every 5 turns")
   assert(Game.addItem(Game.newItem("vessel")) and p.maxMana == 4 and #p.bag == 4, "Mana Vessel adds a charge, no bag slot")
   Game.throw(); assert(p.weapon, "the Mage does not throw daggers")
-  -- Amazon: bow and 6 arrows; arrows stay in the foe; the Huntress Knife recovers them (75% each)
-  for _, knife in ipairs { false, true } do
-    m = duel("amazon")
-    assert(p.bow and Game.has("arrows").n == 6, "amazon kit")
-    if knife then assert(Game.addItem(Game.newItem("huntknife"))) end
-    Game.addItem(Game.newItem("arrows", 40))
-    for _ = 1, 30 do Game.fire() end
-    local stuck = m.arrows
-    assert(stuck and stuck > 15 and stuck <= 30, "arrows that hit stay in the foe")
-    Game.ARROW_RECOVER = 1; finish(m); Game.ARROW_RECOVER = 0.75
-    assert(ground("arrows") == (knife and stuck or 0), "arrows recovered only with the Huntress Knife")
-  end
+  -- Amazon: bow and 2 arrows; each arrow shot at a foe has a 90% chance to be recovered when it falls
+  m = duel("amazon")
+  assert(p.bow and Game.has("arrows").n == 2, "amazon kit")
+  Game.addItem(Game.newItem("arrows", 40))
+  for _ = 1, 20 do Game.fire() end
+  local stuck = m.arrows
+  assert(stuck == 20, "arrows shot by the Amazon stay with the foe")
+  Game.AMAZON_ARROW_RECOVER = 1; finish(m); Game.AMAZON_ARROW_RECOVER = 0.90
+  assert(ground("arrows") == stuck, "Amazon recovers arrows from fallen foes (90% each)")
   -- Warrior: throws daggers; they come back (always) only with the Bandolier
   for _, belt in ipairs { false, true } do
     m = duel("warrior")

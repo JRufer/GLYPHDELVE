@@ -329,9 +329,11 @@ local function killMon(m)
     m.stuck = nil
   end
   if m.arrows then
-    if Game.relic("huntknife") then
+    -- the Amazon recovers 90% of arrows from a fallen foe innately; others need the Huntress Knife (75%)
+    local rate = G.hero == "amazon" and Game.AMAZON_ARROW_RECOVER or (Game.relic("huntknife") and Game.ARROW_RECOVER)
+    if rate then
       local n = 0
-      for _ = 1, m.arrows do if rnd() < Game.ARROW_RECOVER then n = n + 1 end end
+      for _ = 1, m.arrows do if rnd() < rate then n = n + 1 end end
       if n > 0 then dropNear(m.x, m.y, Game.newItem("arrows", n)) end
     end
     m.arrows = nil
@@ -809,10 +811,11 @@ function Game.fire()
   local bd = D.items.bow
   Game.fx.shot(p.x, p.y, m.x, m.y, "-", C.cream)
   Game.fx.sfx("bow")
+  if G.hero == "amazon" then m.arrows = (m.arrows or 0) + 1 end
   if rnd() < 0.85 then
     local dmg = rnd(bd.dmg[1], bd.dmg[2]) + p.bow.plus + math.floor((p.lv - 1) / 2)
     if not m.awake then dmg = dmg * 2 end
-    m.arrows = (m.arrows or 0) + 1   -- it keeps the arrow until it dies (Huntress Knife)
+    if G.hero ~= "amazon" then m.arrows = (m.arrows or 0) + 1 end
     hurtMon(m, dmg)
   else msg("The arrow goes wide"); m.awake = true end
   wearWeapon(p.bow, "bow")
@@ -825,6 +828,7 @@ end
 -- wand roll + its plus + half the level (x2 on a sleeper). A charge comes back
 -- every MANA_RECHARGE turns (MANA_FOCUS with the Focus Crystal).
 Game.ARROW_RECOVER = 0.75
+Game.AMAZON_ARROW_RECOVER = 0.90
 Game.MANA_RECHARGE = 7
 Game.MANA_FOCUS = 5
 Game.CAST_RANGE = 8

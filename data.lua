@@ -99,10 +99,10 @@ D.loot = {
 D.heroes = {
   { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "dagger" }, throws = true,
     desc = "Steel and grit. The only hero who throws daggers" },
-  { id = "mage", name = "Mage", hp = 16, en = 3, mana = 3, recharge = 7, kit = { "wand", "dagger" },
-    desc = "Magic bolts from a wand. Mana charges refill over time" },
-  { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, arrows = 6,
-    desc = "Strong and quick to shoot. Starts with a bow and 6 arrows" },
+  { id = "mage", name = "Mage", hp = 12, en = 3, mana = 3, recharge = 7, kit = { "wand", "dagger" },
+    desc = "Frail, but casts magic bolts from a wand. Mana charges refill over time" },
+  { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, arrows = 2,
+    desc = "Strong and quick to shoot. Starts with a bow and 2 arrows" },
 }
 D.heroById = {}
 for _, h in ipairs(D.heroes) do D.heroById[h.id] = h end

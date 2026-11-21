@@ -18,10 +18,14 @@ NOTO = os.environ.get('NOTO_CJK', next((p for p in (
 DEJAVU = os.environ.get('DEJAVU', next((p for p in (
     '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
     '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf') if os.path.exists(p)), ''))
+DEJAVU_MONO = os.environ.get('DEJAVU_MONO', next((p for p in (
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf',
+    '/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf') if os.path.exists(p)), ''))
 
 lua = open(os.path.join(ROOT, 'glyphs.lua'), encoding='utf-8').read()
 block = lua[lua.index('GL.glyphs = {'):]
 used = {f: re.findall(r'"([^"]+)"', body) for f, body in re.findall(r'(\w+) = \{ ([^}]*) \}', block)}
+used['mono'] = [chr(c) for c in range(32, 127)]
 
 def load(path, family):
     if path.endswith('.ttc'):
@@ -31,7 +35,8 @@ def load(path, family):
     return TTFont(path)
 
 for key, path, family, out in (('cjk', NOTO, 'Noto Sans CJK JP Bold', 'fonts/glyphs-cjk.otf'),
-                               ('sym', DEJAVU, 'DejaVu Sans Bold', 'fonts/glyphs-sym.ttf')):
+                               ('sym', DEJAVU, 'DejaVu Sans Bold', 'fonts/glyphs-sym.ttf'),
+                               ('mono', DEJAVU_MONO, 'DejaVu Sans Mono Bold', 'fonts/glyphs-mono.ttf')):
     if not path: sys.exit('source font for %s not found; set NOTO_CJK / DEJAVU' % key)
     font = load(path, family)
     cmap = font.getBestCmap()

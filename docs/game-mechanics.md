@@ -16,9 +16,9 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 
 | | **Warrior** | **Mage** | **Amazon** |
 | :--- | :--- | :--- | :--- |
-| Max health | 20 | 16 | 24 |
+| Max health | 20 | 12 | 24 |
 | Max energy | 3 | 3 | 3 |
-| Starting kit | Dagger | Wand (off hand), Dagger (main hand) | Bow, 6 Arrows, Dagger |
+| Starting kit | Dagger | Wand (off hand), Dagger (main hand) | Bow, 2 Arrows, Dagger |
 | Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
 | Melee bonus | none | none | +1 damage on every melee hit |
 | **F** does | Throws the readied dagger | Casts a magic bolt | Looses an arrow |
@@ -69,7 +69,7 @@ Frail, with a ranged attack that costs nothing to carry but has to recharge.
 
 | Stat | Value |
 | :--- | :--- |
-| Max health / energy | 16 / 3 |
+| Max health / energy | 12 / 3 |
 | Mana charges | 3 (`mana = 3`) |
 | Recharge | 1 charge every 7 turns (`recharge = 7`, `Game.MANA_RECHARGE`) |
 | Starting kit | Wand (readied, off hand), Dagger (readied, main hand), 2 Food, 1 Medicine |
@@ -102,22 +102,15 @@ The toughest hero, strongest in melee, and an archer from the first turn.
 | :--- | :--- |
 | Max health / energy | 24 / 3 |
 | Melee bonus | +1 damage on every melee hit (`melee = 1`) |
-| Starting kit | Bow (readied), 6 Arrows, Dagger (readied), 2 Food, 1 Medicine |
+| Starting kit | Bow (readied), 2 Arrows, Dagger (readied), 2 Food, 1 Medicine |
 
 The Dagger is there so she has a melee weapon; she cannot throw it.
 
-### Signature: the bow
+### Signature: the bow & arrow recovery
 - **F** looses an arrow at the nearest visible monster within **9** tiles. Uses 1 Arrow; **85%** to hit.
 - Damage: a bow roll (3–6) + the bow's plus + half the hero's level; doubled on a sleeping target. The bow loses 1 durability per shot (45 when new).
 - More Arrows are found as loot in bundles of 5–10.
-- **Every arrow that hits stays in the monster** (`m.arrows` counts them). Arrows that miss are gone.
-
-### Relic: Huntress Knife
-- Without it, the arrows in a monster are **lost** when it dies.
-- With it, when a monster dies **each** arrow stuck in it has a **75%** chance (`Game.ARROW_RECOVER`) to drop beside it, as one bundle. Six arrows in a kill gives 4 or 5 back on average.
-- One per run.
-
-Any hero who finds a bow shoots it the same way and their arrows stick the same way, but only the Amazon can find the Huntress Knife.
+- **Innate Arrow Retrieval**: The Amazon always retrieves arrows from fallen enemies as a drop without needing a relic — each arrow shot at an enemy (`m.arrows`) has a **90%** chance (`Game.AMAZON_ARROW_RECOVER = 0.90`) to be recovered when that enemy dies.
 
 ---
 

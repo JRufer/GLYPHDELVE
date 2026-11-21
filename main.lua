@@ -126,6 +126,50 @@ end
 
 local toTitle
 -- SETTINGS -------------------------------------------------------------
+local RESOLUTIONS = {
+  { 640, 360 },
+  { 960, 540 },
+  { 1280, 720 },
+  { 1600, 900 },
+  { 1920, 1080 },
+  { 2560, 1440 },
+  { 3840, 2160 },
+}
+local function resLabel()
+  local w, h = save.resW or 1280, save.resH or 720
+  return w .. "x" .. h
+end
+local function applyResolution()
+  if T.mobile or test or os.getenv("GD_LOGIC") or os.getenv("GD_PORTRAIT") then return end
+  local w, h = save.resW or 1280, save.resH or 720
+  local cw, ch, flags = love.window.getMode()
+  local fs = save.fullscreen and true or false
+  if fs ~= flags.fullscreen or (not fs and (cw ~= w or ch ~= h)) then
+    flags.fullscreen = fs
+    flags.resizable = true
+    flags.minwidth = 640
+    flags.minheight = 360
+    love.window.setMode(w, h, flags)
+  end
+end
+local function cycleResolution(dir)
+  local w, h = save.resW or 1280, save.resH or 720
+  local idx = 3
+  for i, r in ipairs(RESOLUTIONS) do
+    if r[1] == w and r[2] == h then idx = i break end
+  end
+  idx = (idx - 1 + (dir or 1)) % #RESOLUTIONS + 1
+  save.resW, save.resH = RESOLUTIONS[idx][1], RESOLUTIONS[idx][2]
+  if save.fullscreen then save.fullscreen = false end
+  applyResolution()
+  saveGame()
+  S.play("select")
+end
+local function toggleFullscreen()
+  save.fullscreen = not save.fullscreen
+  applyResolution()
+  saveGame()
+end
 local function applySettings()
   R.setConfig { tilt = save.tiltStrength or 2.0, contrast = save.enemyContrast or 0.5, saturation = save.enemySaturation or 0.5 }
   R.detailed = save.glyphStyle ~= "classic"
@@ -149,6 +193,15 @@ local function openSettings()
     { label = "Sound", right = save.sound and "on" or "off",
       act = function(it) save.sound = not save.sound; S.set(save.sound); it.right = save.sound and "on" or "off"; saveGame() end },
   }
+  if not T.mobile then
+    table.insert(items, 5, { label = "Resolution", right = resLabel(),
+      desc = "Desktop window resolution (Enter or Left/Right to change)",
+      step = function(it, dir) cycleResolution(dir); it.right = resLabel() end,
+      act = function(it) cycleResolution(1); it.right = resLabel() end })
+    table.insert(items, 6, { label = "Fullscreen", right = save.fullscreen and "on" or "off",
+      desc = "Toggle fullscreen mode (F11)",
+      act = function(it) toggleFullscreen(); it.right = save.fullscreen and "on" or "off" end })
+  end
   if T.mobile or T.enabled then
     table.insert(items, 4, { label = "Touch controls", desc = "Opacity of the on-screen controls",
       slider = { min = 0.1, max = 1, step = 0.05, def = 0.35, fmt = pct,
@@ -158,6 +211,8 @@ local function openSettings()
     for _, it in ipairs(items) do
       local sl = it.slider
       if sl then if sl.set then sl.set(sl.def) else save[sl.key] = sl.def end end
+      if it.label == "Resolution" then save.resW, save.resH = 1280, 720; applyResolution(); it.right = resLabel() end
+      if it.label == "Fullscreen" then it.right = save.fullscreen and "on" or "off" end
     end
     applySettings(); saveGame(); S.play("select")
   end }
@@ -185,7 +240,7 @@ local function openPause()
     { label = "Resume", act = closeMenu },
     { label = "Codex", act = openCodex },
     { label = "Settings", act = openSettings },
-    { label = "Fullscreen", act = function() save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame() end },
+    { label = "Fullscreen", act = toggleFullscreen },
     { label = "Abandon run", act = function() closeMenu(); toTitle() end },
   }
   if T.mobile then -- phones are always fullscreen
@@ -320,7 +375,7 @@ function love.load()
   love.keyboard.setKeyRepeat(true)
   loadSave()
   Tilt.init()
-  if save.fullscreen and not test then love.window.setFullscreen(true) end
+  applyResolution()
   R.load()
   S.load()
   S.set(save.sound)
@@ -628,6 +683,8 @@ local function menuKey(key)
   elseif key == "return" or key == "kpenter" or key == "space" or key == "e" then menu.items[menu.sel].act(menu.items[menu.sel])
   elseif (key == "left" or key == "a" or key == "h" or key == "kp4") and menu.items[menu.sel].slider then nudgeSlider(menu.items[menu.sel], -1)
   elseif (key == "right" or key == "d" or key == "l" or key == "kp6") and menu.items[menu.sel].slider then nudgeSlider(menu.items[menu.sel], 1)
+  elseif (key == "left" or key == "a" or key == "h" or key == "kp4") and menu.items[menu.sel].step then menu.items[menu.sel].step(menu.items[menu.sel], -1)
+  elseif (key == "right" or key == "d" or key == "l" or key == "kp6") and menu.items[menu.sel].step then menu.items[menu.sel].step(menu.items[menu.sel], 1)
   elseif key == "x" and menu.inv then
     local it = menu.items[menu.sel].it
     if it then local s = menu.sel; Game.dropItem(it); openInventory(s) end
@@ -635,7 +692,7 @@ local function menuKey(key)
 end
 
 local function handleKey(key, isrepeat)
-  if key == "f11" and not T.mobile then save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame() return end
+  if key == "f11" and not T.mobile then toggleFullscreen() return end
   if menu then menuKey(key) return end
   if state == "title" then
     if isrepeat then return end
@@ -647,7 +704,7 @@ local function handleKey(key, isrepeat)
       elseif n == "Level select" then openLevels()
       elseif n == "Legacy" then openLegacy()
       elseif n == "Codex" then openCodex()
-      elseif n == "Fullscreen" then save.fullscreen = not save.fullscreen; love.window.setFullscreen(save.fullscreen); saveGame()
+      elseif n == "Fullscreen" then toggleFullscreen()
       elseif n == "Settings" then openSettings()
       elseif n == "Quit" then love.event.quit() end
     elseif key == "escape" then love.event.quit() end
