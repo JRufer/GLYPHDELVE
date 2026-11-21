@@ -95,12 +95,12 @@ local atlas, batch, hudBatch, canvas
 local buckets, NB = {}, 80
 local STRIDE = 13           -- glyph, x, y, scale, r, g, b, alpha, glow, rot, flip, shadow alpha, shadow offset
 local QI = {}               -- glyph key -> { q = quad, ox, oy = origin, unit = px per scale unit at k 1 }
-local SZ, CB = 96, 120      -- stacked glyphs: high-res vector em size and atlas cell in px
-local ASZ = 32              -- vector ASCII / custom glyph cell size in px (4x super-sampled over 8px)
-local APITCH = 40
+local SZ, CB = 64, 80       -- stacked glyphs: high-res vector em size and atlas cell in px
+local ASZ = 24              -- vector ASCII / custom glyph cell size in px (3x super-sampled over 8px)
+local APITCH = 30
 R.detailed = true           -- stacked-glyph art (Settings > Glyph style)
 -- Glow: "pop" glyphs (creatures, items, the player, flames) are also drawn into a
--- half-resolution canvas, blurred, and added back on top so they stand off the black.
+-- fixed half-logical-resolution canvas (~320x180), blurred, and added back on top.
 local GS = 0.5
 local glowA, glowB, glowBatch, blur
 local GLOW_GAIN = 1.5
@@ -116,10 +116,10 @@ vec4 effect(vec4 c, Image t, vec2 uv, vec2 sc) {
 
 function R.load()
   love.graphics.setDefaultFilter("linear", "linear")
-  local font = love.graphics.newFont("fonts/glyphs-mono.ttf", 28, "normal", 1)
+  local font = love.graphics.newFont("fonts/glyphs-mono.ttf", 21, "normal", 1)
   font:setFilter("linear", "linear")
   local cols = 16
-  -- one high-resolution vector atlas: 32px vector ASCII/custom glyphs at top-left, 96px stacked-glyph art to the right
+  -- one high-resolution vector atlas: 24px vector ASCII/custom glyphs at top-left, 64px stacked-glyph art to the right
   local big = {}
   for _, f in ipairs { "cjk", "sym" } do
     for _, g in ipairs(STK.glyphs[f] or {}) do big[#big + 1] = { f = f, g = g } end
@@ -134,7 +134,7 @@ function R.load()
   love.graphics.setColor(1, 1, 1, 1)
   for code = 33, 126 do
     local ch = string.char(code)
-    local cx, cy = (code % cols) * APITCH + 4, math.floor(code / cols) * APITCH + 4
+    local cx, cy = (code % cols) * APITCH + 3, math.floor(code / cols) * APITCH + 3
     love.graphics.print(ch, cx + math.floor((ASZ - font:getWidth(ch)) / 2), cy + math.floor((ASZ - font:getHeight()) / 2))
   end
   local fonts = {
@@ -154,7 +154,7 @@ function R.load()
   local img = cv:newImageData()
   local cs = ASZ / 8
   for code, rows in pairs(D.custom) do
-    local cx, cy = (code % cols) * APITCH + 4, math.floor(code / cols) * APITCH + 4
+    local cx, cy = (code % cols) * APITCH + 3, math.floor(code / cols) * APITCH + 3
     for y = 1, 8 do for x = 1, 8 do
       if rows[y]:sub(x, x) == "1" then
         for dy = 0, cs - 1 do for dx = 0, cs - 1 do
@@ -163,28 +163,32 @@ function R.load()
       end
     end end
   end
-  -- centre each stacked glyph on its inked pixels (preserving smooth anti-aliased vector edges)
+  -- centre each stacked glyph on its inked pixels, and tight-crop its quad so transparent border texels are never drawn
   for _, e in ipairs(big) do
     local x0, y0, x1, y1 = CB, CB, -1, -1
     for y = 0, CB - 1 do for x = 0, CB - 1 do
       local _, _, _, a = img:getPixel(e.cx + x, e.cy + y)
-      if a > 0.25 then
+      if a > 0.05 then
         if x < x0 then x0 = x end; if x > x1 then x1 = x end
         if y < y0 then y0 = y end; if y > y1 then y1 = y end
       end
     end end
     if x1 < 0 then x0, y0, x1, y1 = 0, 0, CB - 1, CB - 1 end
-    e.ox, e.oy = (x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2
+    local cx, cy = (x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2
+    x0, y0 = math.max(0, x0 - 1), math.max(0, y0 - 1)
+    x1, y1 = math.min(CB - 1, x1 + 1), math.min(CB - 1, y1 + 1)
+    e.qx, e.qy, e.qw, e.qh = e.cx + x0, e.cy + y0, x1 - x0 + 1, y1 - y0 + 1
+    e.ox, e.oy = cx - x0, cy - y0
   end
   atlas = love.graphics.newImage(img)
   atlas:setFilter("linear", "linear")
   local aScale = CELL / ASZ
   for code = 32, 143 do
-    quads[code] = love.graphics.newQuad((code % cols) * APITCH + 4, math.floor(code / cols) * APITCH + 4, ASZ, ASZ, aw, ah)
+    quads[code] = love.graphics.newQuad((code % cols) * APITCH + 3, math.floor(code / cols) * APITCH + 3, ASZ, ASZ, aw, ah)
     QI[string.char(code)] = { q = quads[code], ox = ASZ / 2, oy = ASZ / 2, unit = 2 * aScale, rScale = 1 / aScale }
   end
   for _, e in ipairs(big) do
-    QI[e.f .. ":" .. e.g] = { q = love.graphics.newQuad(e.cx, e.cy, CB, CB, aw, ah), ox = e.ox, oy = e.oy, unit = TS / SZ, big = true }
+    QI[e.f .. ":" .. e.g] = { q = love.graphics.newQuad(e.qx, e.qy, e.qw, e.qh, aw, ah), ox = e.ox, oy = e.oy, unit = TS / SZ, big = true }
   end
   batch = love.graphics.newSpriteBatch(atlas, 40000, "stream")
   glowBatch = love.graphics.newSpriteBatch(atlas, 2000, "stream")
@@ -731,18 +735,16 @@ end
 
 local function drawGlow(gain)
   local prevCanvas = love.graphics.getCanvas()
-  local s = R.view.s or 1
   love.graphics.push("all")
   love.graphics.origin()
   love.graphics.setCanvas(glowA)
   love.graphics.clear(0, 0, 0, 0)
   love.graphics.setBlendMode("add")
-  love.graphics.draw(glowBatch, 0, 0, 0, s, s)
+  love.graphics.draw(glowBatch)
   love.graphics.setBlendMode("replace", "premultiplied")
   love.graphics.setShader(blur)
   local gw, gh = glowA:getDimensions()
-  for _, d in ipairs { 1, 2.5 } do
-    local step = d * s
+  for _, step in ipairs { 1, 2.5 } do
     blur:send("dir", { step / gw, 0 })
     love.graphics.setCanvas(glowB); love.graphics.clear(0, 0, 0, 0); love.graphics.draw(glowA)
     blur:send("dir", { 0, step / gh })
@@ -750,6 +752,8 @@ local function drawGlow(gain)
   end
   love.graphics.setShader()
   love.graphics.setCanvas(prevCanvas)
+  love.graphics.pop()
+  love.graphics.push("all")
   love.graphics.setBlendMode("add", "premultiplied")
   -- drawn twice rather than with a colour above 1, which some GPUs clamp
   local g1 = math.min(1, GLOW_GAIN * gain)
@@ -931,7 +935,6 @@ function R.textC(s, x, y, col, scale, alpha) R.text(s, x - #s * 4 * (scale or 1)
 
 function R.begin()
   R.fit()
-  love.graphics.setCanvas(canvas)
   love.graphics.clear(BG[1], BG[2], BG[3], 1)
   love.graphics.push()
   love.graphics.scale(R.view.s, R.view.s)
@@ -947,14 +950,14 @@ function R.flushHud()
   love.graphics.draw(hudBatch)
   hudBatch:clear()
 end
--- The canvas always fills the whole window at native screen resolution while
--- keeping logical coordinates at least 640x360 game units (growing in whichever
--- direction the screen is longer), so vector glyphs render sharply at any resolution.
+-- Render directly to the backbuffer at native screen resolution while keeping
+-- logical coordinates at least 640x360 game units (growing in whichever direction
+-- the screen is longer), and keep the bloom buffers at fixed half-logical size
+-- (~320x180) so rendering thousands of vector glyphs runs at maximum speed.
 -- R.view.s is window units (DPI-scaled) per logical game unit.
 R.view = { x = 0, y = 0, s = 1 }
 R.ctrl = { lw = 0, lh = 0, rw = 0, rh = 0 }   -- touch-control blocks, canvas px (set by touch.lua)
 R.safe = { l = 0, t = 0, r = 0, b = 0 }       -- display cutout insets, canvas px
-local canvasW, canvasH = 0, 0
 function R.fit()
   local ww, wh = love.graphics.getDimensions()
   local dpi = love.window.getDPIScale()
@@ -962,14 +965,11 @@ function R.fit()
   local s = math.min(pw / R.MINW, ph / R.MINH)          -- device pixels per logical game unit
   s = math.max(s, 0.25)
   local W, H = math.ceil(pw / s - 0.01), math.ceil(ph / s - 0.01)
-  R.W, R.H = W, H
-  if ww ~= canvasW or wh ~= canvasH or not canvas then
-    canvasW, canvasH = ww, wh
-    if canvas then canvas:release() end
-    canvas = love.graphics.newCanvas(ww, wh)
+  if W ~= R.W or H ~= R.H or not glowA then
+    R.W, R.H = W, H
     if glowA then glowA:release(); glowB:release() end
-    glowA = love.graphics.newCanvas(math.max(1, math.ceil(ww * GS)), math.max(1, math.ceil(wh * GS)))
-    glowB = love.graphics.newCanvas(math.max(1, math.ceil(ww * GS)), math.max(1, math.ceil(wh * GS)))
+    glowA = love.graphics.newCanvas(math.max(1, math.ceil(W * GS)), math.max(1, math.ceil(H * GS)))
+    glowB = love.graphics.newCanvas(math.max(1, math.ceil(W * GS)), math.max(1, math.ceil(H * GS)))
     glowA:setFilter("linear", "linear"); glowB:setFilter("linear", "linear")
   end
   local v = R.view
@@ -989,11 +989,7 @@ end
 function R.finish()
   R.flushHud()
   love.graphics.pop()
-  love.graphics.setCanvas()
-  love.graphics.clear(BG[1], BG[2], BG[3], 1)
   love.graphics.setColor(1, 1, 1, 1)
-  canvas:setFilter("linear", "linear")
-  love.graphics.draw(canvas, 0, 0)
 end
 
 -- Screen-space glyph text (used by the touch controls, drawn over the canvas).
