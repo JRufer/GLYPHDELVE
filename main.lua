@@ -636,7 +636,10 @@ local function drawMenu()
     local col = sel and C.yellow or (it.dim and C.dgrey or C.white)
     if sel then R.text(GL.CURSOR, x0 - 14, y, C.yellow) end
     if it.mark then R.text("e", x0 + 2, y, C.dgrey) end
-    if it.glyph then R.text(it.glyph, x0 + 16, y, it.dim and C.dgrey or it.col) end
+    if it.glyph then
+      if it.portrait and not it.dim then R.icon(it.portrait, x0 + 16, y, it.glyph, it.col, false, G)
+      else R.text(it.glyph, x0 + 16, y, it.dim and C.dgrey or it.col) end
+    end
     R.text(it.label, x0 + 30, y, col)
     if it.right then R.textR(it.right, x0 + 250, y, it.dim and C.dgrey or C.white) end
     if it.slider then

@@ -720,6 +720,7 @@ local function merchant(x, y)
     for _, e in ipairs(G.shops[i]) do
       local g, col = Game.itemGlyph(e.it)
       items[#items + 1] = { label = Game.itemName(e.it) .. (e.it.n > 1 and (" x" .. e.it.n) or ""), glyph = g, col = col,
+        portrait = "item:" .. e.it.id,
         right = e.sold and "sold" or tostring(e.price), desc = D.items[e.it.id].desc, dim = e.sold,
         act = function()
           if e.sold then return end
@@ -1063,8 +1064,11 @@ function Game.nearby()
   local p = G.p
   local out, seen = {}, {}
   local cand = {}
+  local sandy = Gen.sandy[G.map.biome]
   for _, m in ipairs(G.mons) do
-    if G.vis[idx(m.x, m.y)] then cand[#cand + 1] = { d = cheb(m.x, m.y, p.x, p.y) - 100, name = Game.monName(m), g = m.def.g, col = m.def.col } end
+    if G.vis[idx(m.x, m.y)] then
+      cand[#cand + 1] = { d = cheb(m.x, m.y, p.x, p.y) - 100, name = Game.monName(m), g = m.def.g, col = m.def.col, icon = "mon:" .. m.def.id }
+    end
   end
   for dy = -6, 6 do for dx = -6, 6 do
     local x, y = p.x + dx, p.y + dy
@@ -1073,12 +1077,17 @@ function Game.nearby()
       if G.vis[i] then
         local d = cheb(0, 0, dx, dy)
         local it = G.items[i]
-        if it then local g, col = Game.itemGlyph(it); cand[#cand + 1] = { d = d - 50, name = Game.itemName(it), g = g, col = col } end
+        if it then
+          local g, col = Game.itemGlyph(it)
+          cand[#cand + 1] = { d = d - 50, name = Game.itemName(it), g = g, col = col, icon = "item:" .. it.id }
+        end
         local t = G.map.t[i]
-        local f = (Gen.sandy[G.map.biome] and sandName[t]) or featName[t]
+        local f = (sandy and sandName[t]) or featName[t]
         if t == "stairs" and G.map.biome == "desert" then f = { "Tomb Door", ">", C.yellow } end
         local common = t == "tree" or t == "torch" or t == "dune" or t == "surf" or t == "sea" or t == "palm"
-        if f and (t ~= "trap" or G.trapSeen[i]) then cand[#cand + 1] = { d = d + (common and 20 or 0), name = f[1], g = f[2], col = f[3] } end
+        if f and (t ~= "trap" or G.trapSeen[i]) then
+          cand[#cand + 1] = { d = d + (common and 20 or 0), name = f[1], g = f[2], col = f[3], icon = "tile:" .. t }
+        end
       end
     end
   end end

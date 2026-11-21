@@ -919,7 +919,76 @@ function R.drawWorld(G, dim)
   if anyGlow then drawGlow(1 - 0.55 * day) end
 end
 
--- HUD TEXT -------------------------------------------------------------
+-- HUD TEXT & STACKED ICONS --------------------------------------------
+-- Resolves an icon spec ("item:<id>", "mon:<id>", "tile:<t>") to its stacked
+-- layer table in glyphs.lua. Drawn directly into hudBatch so HUD legends,
+-- equipment rows, and menus show the exact in-game multi-layer art.
+local function resolveIcon(spec, G)
+  if not (R.detailed and spec) then return nil end
+  local kind, id = spec:match("^(%a+):(.+)$")
+  if kind == "item" then return STK.item[id]
+  elseif kind == "mon" then return STK.mon[id]
+  elseif kind == "tile" then
+    local biome = G and G.map and G.map.biome or "forest"
+    local isSand = Gen.sandy[biome]
+    if id == "tree" then return STK.tree[1]
+    elseif id == "palm" then return STK.palm[1]
+    elseif id == "dune" then return STK.dune[1]
+    elseif id == "torch" then return isSand and STK.torchSand or STK.torch
+    elseif id == "pyramid" then return STK.terrain.pyramid_tip
+    elseif id == "stairs" then
+      return biome == "desert" and STK.terrain.tombdoor or (D.outdoor[biome] and STK.terrain.cavemouth or STK.terrain.stairs)
+    else
+      return (isSand and STK.terrain[id .. "_sand"]) or STK.terrain[id]
+    end
+  end
+end
+
+function R.icon(spec, x, y, fbG, fbCol, dim, G)
+  local lay = resolveIcon(spec, G)
+  if not lay then
+    if fbG then R.text(fbG, x, y, dim and C.dgrey or (fbCol or C.white)) end
+    return
+  end
+  local cx, cy = x + 4, y + 4
+  local zmin, zmax, smax = math.huge, -math.huge, 0
+  for i = 1, #lay do
+    local L = lay[i]
+    local z = L.z or 0
+    if z < zmin then zmin = z end
+    if z > zmax then zmax = z end
+    local ext = (L.s or 1) + math.max(math.abs(L.dx or 0), math.abs(L.dy or 0)) * 1.4
+    if ext > smax then smax = ext end
+  end
+  local zmid = (zmin + zmax) / 2
+  local fit = math.min(1.0, 1.05 / math.max(0.8, smax + (zmax - zmin) * 0.25))
+  local px = 11 * fit
+  local isz = px / SZ
+  for i = 1, #lay do
+    local L = lay[i]
+    local qi = QI[L.g]
+    if qi then
+      local dz = (L.z or 0) - zmid
+      local k = CAMH / math.max(2.5, CAMH - dz * 0.6)
+      local s = (L.s or 1) * isz * k
+      local lx = cx + (L.dx or 0) * px * k
+      local ly = cy + (L.dy or 0) * px * k - dz * 1.0 * fit
+      local fs = L.flip and -s or s
+      local sh = L.sh or 0.55
+      if sh > 0 then
+        hudBatch:setColor(0, 0, 0, sh * (dim and 0.5 or 0.85))
+        hudBatch:add(qi.q, lx + 0.8, ly + 0.8, L.r or 0, fs, s, qi.ox, qi.oy)
+      end
+      if dim then
+        hudBatch:setColor(C.dgrey[1], C.dgrey[2], C.dgrey[3], 1)
+      else
+        hudBatch:setColor(L.c[1], L.c[2], L.c[3], 1)
+      end
+      hudBatch:add(qi.q, lx, ly, L.r or 0, fs, s, qi.ox, qi.oy)
+    end
+  end
+end
+
 function R.text(s, x, y, col, scale, alpha)
   scale = scale or 1
   local qScale = scale * (CELL / ASZ)
@@ -1130,7 +1199,7 @@ function R.drawHud(G)
   R.text("(" .. p.xp .. "/" .. (40 * p.lv) .. ")", M + (#("lv " .. p.lv) + 1) * 8, y, C.gold); y = y - LH
   local function line(it, dim)
     local g, col = Game.itemGlyph(it)
-    R.text(g, M, y, col)
+    R.icon("item:" .. it.id, M, y, g, col, false, G)
     local name = Game.itemName(it)
     if it.id == "bow" then local a = Game.has("arrows"); name = name .. " (" .. (a and a.n or 0) .. ")" end
     local low = it.dur and it.dur <= 8
@@ -1139,7 +1208,7 @@ function R.drawHud(G)
   for _, s in ipairs { "armor", "shield", "bow", "wand", "weapon" } do if p[s] then line(p[s]) end end
   if p.dagger and p.dagger ~= p.weapon then
     local g, col = Game.itemGlyph(p.dagger)
-    R.text(g, M, y, col)
+    R.icon("item:dagger", M, y, g, col, false, G)
     local dn = Game.daggerCount()
     if p.weapon and p.weapon.id == "dagger" then dn = dn - 1 end
     local name = Game.itemName(p.dagger) .. (dn > 1 and (" (" .. dn .. ")") or "")
@@ -1149,7 +1218,7 @@ function R.drawHud(G)
   for i = #p.bag, 1, -1 do if D.items[p.bag[i].id].kind == "charm" then line(p.bag[i], true) end end
   for id, n in pairs(p.relics) do -- relics: hero power-ups held for the run
     local d = D.items[id]
-    R.text(d.g, M, y, d.col)
+    R.icon("item:" .. id, M, y, d.g, d.col, false, G)
     R.text(d.name .. (n > 1 and (" x" .. n) or ""), M + 16, y, C.grey); y = y - LH
   end
   local hn, hc = Game.hungerName()
@@ -1165,7 +1234,7 @@ function R.drawHud(G)
   local nx = R.W - Rt - wmax * 8
   local ny = R.H - Rb - 8 - (#near - 1) * LH
   for _, n in ipairs(near) do
-    R.text(n.g, nx - 14, ny, n.col)
+    R.icon(n.icon, nx - 14, ny, n.g, n.col, false, G)
     R.text(n.name, nx, ny, C.white)
     ny = ny + LH
   end
