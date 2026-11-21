@@ -109,18 +109,13 @@ return function(save)
   for _ = 1, 4 do Game.wait() end; assert(p.mana == 0); Game.wait(); assert(p.mana == 1, "Focus Crystal: every 5 turns")
   assert(Game.addItem(Game.newItem("vessel")) and p.maxMana == 4 and #p.bag == 4, "Mana Vessel adds a charge, no bag slot")
   Game.throw(); assert(p.weapon, "the Mage does not throw daggers")
-  -- Amazon: bow and 6 arrows; arrows stay in the foe; the Huntress Knife recovers them (75% each)
-  for _, knife in ipairs { false, true } do
-    m = duel("amazon")
-    assert(p.bow and Game.has("arrows").n == 6, "amazon kit")
-    if knife then assert(Game.addItem(Game.newItem("huntknife"))) end
-    Game.addItem(Game.newItem("arrows", 40))
-    for _ = 1, 30 do Game.fire() end
-    local stuck = m.arrows
-    assert(stuck and stuck > 15 and stuck <= 30, "arrows that hit stay in the foe")
-    Game.ARROW_RECOVER = 1; finish(m); Game.ARROW_RECOVER = 0.75
-    assert(ground("arrows") == (knife and stuck or 0), "arrows recovered only with the Huntress Knife")
-  end
+  -- Amazon: bow and 6 arrows; every arrow shot at a foe is always recovered when it falls
+  m = duel("amazon")
+  assert(p.bow and Game.has("arrows").n == 6, "amazon kit")
+  Game.fire(); Game.fire()
+  assert(m.arrows == 2, "two arrows shot into a foe stay with it")
+  finish(m)
+  assert(ground("arrows") >= 2, "shooting 2 arrows guarantees at least 2 arrows dropped on kill")
   -- Warrior: throws daggers; they come back (always) only with the Bandolier
   for _, belt in ipairs { false, true } do
     m = duel("warrior")

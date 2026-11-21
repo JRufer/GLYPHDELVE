@@ -329,7 +329,10 @@ local function killMon(m)
     m.stuck = nil
   end
   if m.arrows then
-    if Game.relic("huntknife") then
+    -- the Amazon always recovers every arrow from a fallen foe; others need the Huntress Knife
+    if G.hero == "amazon" then
+      dropNear(m.x, m.y, Game.newItem("arrows", m.arrows))
+    elseif Game.relic("huntknife") then
       local n = 0
       for _ = 1, m.arrows do if rnd() < Game.ARROW_RECOVER then n = n + 1 end end
       if n > 0 then dropNear(m.x, m.y, Game.newItem("arrows", n)) end
@@ -809,10 +812,11 @@ function Game.fire()
   local bd = D.items.bow
   Game.fx.shot(p.x, p.y, m.x, m.y, "-", C.cream)
   Game.fx.sfx("bow")
+  if G.hero == "amazon" then m.arrows = (m.arrows or 0) + 1 end
   if rnd() < 0.85 then
     local dmg = rnd(bd.dmg[1], bd.dmg[2]) + p.bow.plus + math.floor((p.lv - 1) / 2)
     if not m.awake then dmg = dmg * 2 end
-    m.arrows = (m.arrows or 0) + 1   -- it keeps the arrow until it dies (Huntress Knife)
+    if G.hero ~= "amazon" then m.arrows = (m.arrows or 0) + 1 end
     hurtMon(m, dmg)
   else msg("The arrow goes wide"); m.awake = true end
   wearWeapon(p.bow, "bow")

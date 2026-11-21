@@ -106,18 +106,11 @@ The toughest hero, strongest in melee, and an archer from the first turn.
 
 The Dagger is there so she has a melee weapon; she cannot throw it.
 
-### Signature: the bow
+### Signature: the bow & arrow recovery
 - **F** looses an arrow at the nearest visible monster within **9** tiles. Uses 1 Arrow; **85%** to hit.
 - Damage: a bow roll (3–6) + the bow's plus + half the hero's level; doubled on a sleeping target. The bow loses 1 durability per shot (45 when new).
 - More Arrows are found as loot in bundles of 5–10.
-- **Every arrow that hits stays in the monster** (`m.arrows` counts them). Arrows that miss are gone.
-
-### Relic: Huntress Knife
-- Without it, the arrows in a monster are **lost** when it dies.
-- With it, when a monster dies **each** arrow stuck in it has a **75%** chance (`Game.ARROW_RECOVER`) to drop beside it, as one bundle. Six arrows in a kill gives 4 or 5 back on average.
-- One per run.
-
-Any hero who finds a bow shoots it the same way and their arrows stick the same way, but only the Amazon can find the Huntress Knife.
+- **Innate Arrow Retrieval**: The Amazon **always** retrieves her arrows from fallen enemies as a drop (`100%` recovery, without needing any relic). If the player shoots 2 arrows at an enemy (`m.arrows`), that enemy is guaranteed (`100%` chance) to drop at least 2 arrows on kill.
 
 ---
 
