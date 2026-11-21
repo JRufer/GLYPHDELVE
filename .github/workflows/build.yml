@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history: the APK versionCode is the commit count, same as local builds
 
       - name: System packages
         run: sudo apt-get update -q && sudo apt-get install -y -q squashfs-tools zip unzip
@@ -49,8 +51,13 @@ jobs:
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
             test -s "$RUNNER_TEMP/release.keystore"
             echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            # A release signed with a throwaway key can't be installed over PC builds
+            # (or earlier releases), so refuse instead of shipping one.
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set; can't sign the release with the shared key."
+            exit 1
           else
-            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret; the APK is signed with a throwaway key."
+            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret available to this PR; the APK is signed with a throwaway key."
           fi
 
       - name: Logic self-test

@@ -16,7 +16,10 @@ LOVE_ANDROID_TAG=11.5
 APP_ID=${APP_ID:-com.jrufer.glyphdelve}
 APP_NAME=${APP_NAME:-GLYPHDELVE}
 VERSION_NAME=${VERSION_NAME:-$(sed -n 's/^local VERSION = "v\{0,1\}\([^"]*\)".*/\1/p' main.lua)}
-VERSION_CODE=${VERSION_CODE:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
+# Android versionCode is the commit count on every machine (local and CI), so a
+# PC build and a GitHub build of the same commit match and either can be installed
+# over the other. (VERSION_CODE from CI is the run number; it only stamps the title.)
+ANDROID_VERSION_CODE=${ANDROID_VERSION_CODE:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}
 if [ -z "$SDK" ] && [ -d "$HOME/Android/Sdk" ]; then SDK="$HOME/Android/Sdk"; fi
 [ -n "$SDK" ] || { echo "ANDROID_SDK_ROOT/ANDROID_HOME is not set" >&2; exit 1; }
@@ -57,7 +60,7 @@ cat >> "$P" <<EOF
 app.name=$APP_NAME
 app.application_id=$APP_ID
 app.orientation=sensorLandscape
-app.version_code=$VERSION_CODE
+app.version_code=$ANDROID_VERSION_CODE
 app.version_name=$VERSION_NAME
 EOF
 
@@ -97,4 +100,4 @@ rm -f dist/glyphdelve-android-aligned.apk dist/glyphdelve-android.apk.idsig
 # guard against shipping an APK that boots to "No Game"
 unzip -l dist/glyphdelve-android.apk | grep ' assets/main.lua$' >/dev/null \
   || { echo "APK has no assets/main.lua" >&2; exit 1; }
-echo "Built dist/glyphdelve-android.apk ($APP_ID $VERSION_NAME, code $VERSION_CODE)"
+echo "Built dist/glyphdelve-android.apk ($APP_ID $VERSION_NAME, code $ANDROID_VERSION_CODE)"
