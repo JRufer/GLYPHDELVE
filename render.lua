@@ -807,31 +807,13 @@ function R.addDecal(x, y, g, col, s, r)
 end
 function R.clearFx() parts = {}; ripples = {}; decals = {} end
 
--- LEVEL INTRO ------------------------------------------------------------
--- Each new level opens on a close-up of the hero filling most of the screen:
--- they look left, then right, then the camera pulls back fast to the Zoom
--- setting. Any input during the close-up cuts straight to the pull-back.
-local INTRO_CLOSE = 9            -- magnification of the close-up
-local INTRO_OUT = 2.05           -- when the pull-back starts, s
-local INTRO_OUT_LEN = 0.5        -- how long the pull-back takes, s
--- head angle keyframes { t, radians }: + turns the face (screen-down) toward screen left
-local LOOK_KEYS = { { 0, 0 }, { 0.45, 0 }, { 0.8, 1.0 }, { 1.1, 1.0 }, { 1.55, -1.0 }, { 1.85, -1.0 }, { 2.15, 0 } }
-R.intro = nil                    -- { t } while the intro plays
-R.introEnabled = true
+-- The level intro (a close-up of the hero looking left and right, then a fast
+-- pull-back) is a cinematic in anims.lua, played by cine.lua like the kill cam.
+-- R.cinematic is true while any cinematic plays (the idle creep waits it out);
+-- R.onLevelStart is called when a new level's camera snaps into place.
+R.cinematic = false
+R.onLevelStart = nil
 local function smooth(t) return t * t * (3 - 2 * t) end
-local function lookAt(t)
-  for i = 2, #LOOK_KEYS do
-    local a, b = LOOK_KEYS[i - 1], LOOK_KEYS[i]
-    if t <= b[1] then return a[2] + (b[2] - a[2]) * smooth((t - a[1]) / (b[1] - a[1])) end
-  end
-  return 0
-end
-function R.startIntro() if R.introEnabled then R.intro = { t = 0 } end end
--- true while the close-up holds (input should skip rather than act)
-function R.introHolding() return R.intro ~= nil and R.intro.t < INTRO_OUT end
-function R.skipIntro() if R.introHolding() then R.intro.t = INTRO_OUT end end
--- head turn for the hero during the intro, or nil
-function R.introLook() return R.intro and lookAt(R.intro.t) or nil end
 -- Idle creep: standing still for IDLE_DELAY s eases the camera in another 10%
 -- over IDLE_IN s; stepping away eases it back out twice as fast, and each step
 -- also takes off at least half of what had built up, so it is gone by the
@@ -848,7 +830,7 @@ local function updateIdle(dt, p)
     idle.x, idle.y, idle.still = p.x, p.y, 0
   end
   idle.still = idle.still + dt
-  if R.intro then idle.f, idle.still = 0, 0
+  if R.cinematic then idle.f, idle.still = 0, 0
   elseif idle.still > IDLE_DELAY then idle.f = math.min(1, idle.f + dt / IDLE_IN); idle.from, idle.steps = nil, 0
   else idle.f = math.max(0, idle.f - dt * 2 / IDLE_IN) end
   if idle.f == 0 then idle.from, idle.steps = nil, 0 end
@@ -859,22 +841,8 @@ end
 
 local function updateZoom(dt, p)
   local target = (cfg.zoom or 1) * updateIdle(dt, p)
-  local it = R.intro
-  if it then
-    it.t = it.t + dt
-    if it.t >= INTRO_OUT + INTRO_OUT_LEN then
-      R.intro = nil
-      R.zoom = target
-    else
-      -- ease in/out in log space so the pull-back feels like a steady dolly, quick but not a snap
-      local u = math.max(0, math.min(1, (it.t - INTRO_OUT) / INTRO_OUT_LEN))
-      u = u < 0.5 and 4 * u * u * u or 1 - (-2 * u + 2) ^ 3 / 2
-      R.zoom = math.exp(math.log(INTRO_CLOSE) + (math.log(target) - math.log(INTRO_CLOSE)) * u)
-    end
-  else
-    -- the Zoom slider glides rather than jumps
-    R.zoom = math.exp(math.log(R.zoom) + (math.log(target) - math.log(R.zoom)) * math.min(1, dt * 10))
-  end
+  -- the Zoom slider glides rather than jumps (a cinematic's rig zooms on top of this)
+  R.zoom = math.exp(math.log(R.zoom) + (math.log(target) - math.log(R.zoom)) * math.min(1, dt * 10))
   ZTS = TS * R.zoom
 end
 
@@ -887,7 +855,7 @@ function R.update(dt, G, rdt)
     rp.t = rp.t + dt
     if rp.t >= RIP_LIFE then table.remove(ripples, i) end
   end
-  if not G then R.intro = nil; R.zoom = 1; ZTS = TS; return end
+  if not G then R.zoom = 1; ZTS = TS; return end
   local p = G.p
   if G.map ~= windMap then   -- a new map, a new prevailing wind
     windMap = G.map
@@ -897,7 +865,7 @@ function R.update(dt, G, rdt)
   local dl = Game.skyLight()
   if G.snap then
     G.snap = nil; R.cam.x, R.cam.y = p.x, p.y; R.day = dl
-    if G.backdrop then R.intro = nil else R.startIntro() end
+    if not G.backdrop and R.onLevelStart then R.onLevelStart() end
   end
   if G.backdrop then R.zoom = 1; ZTS = TS else updateZoom(rdt, p) end
   R.day = R.day + (dl - R.day) * math.min(1, dt * 1.5)
@@ -1022,7 +990,7 @@ function R.drawWorld(G, dim)
     camx0, camy0 = rig.x, rig.y
     camH, tsz = rig.h, TS * rig.zoom
     R.lean.x, R.lean.y = rig.lx, rig.ly
-    swayK, zoomK = 1 - (rig.w or 1), rig.zoom
+    swayK, zoomK = 1 - (rig.w or 1) * (1 - (rig.sway or 0)), rig.zoom
   end
   local gr = R.grade
   gradeOn = gr.sat ~= 1 or gr.keepRed ~= 0 or gr.invert ~= 0 or gr.bright ~= 1
@@ -1157,10 +1125,9 @@ function R.drawWorld(G, dim)
         drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, pose = gp, only = hp.trailPart or "weapon",
           alpha = 0.42 - k * 0.11, glowMul = 1.5 })
       end
-      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, pose = hp, solid = R.solid })
+      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, pose = hp, solid = R.solid, look = hp.look })
     elseif R.detailed then
-      drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, solid = R.solid,
-        look = R.introLook() })
+      drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, solid = R.solid })
     else
       put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
     end

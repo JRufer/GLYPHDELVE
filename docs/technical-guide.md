@@ -123,7 +123,7 @@ Sandy biomes (`Gen.sandy`: `desert`, `tomb`, `necropolis`, `sandcave`, `sunvault
 
 A separate three.js toolkit renders the same designs in a real 3D scene: terrain stays flat in the stacked-glyph language while actors stand up as cut-paper figures drawn from a signed-distance-field glyph atlas. It builds interactive pages and frame-exact films from short scene scripts and is not part of the game build. See its README for the pipeline.
 
-### 2.7 Kill Cam & Cinematics ([`cine.lua`](../cine.lua), [`anims.lua`](../anims.lua), [`gibs.lua`](../gibs.lua))
+### 2.7 Cinematics: Level Intro & Kill Cam ([`cine.lua`](../cine.lua), [`anims.lua`](../anims.lua), [`gibs.lua`](../gibs.lua))
 
 One kill in ten (`Cine.chance = 0.10`, Settings > Kill cam on/off, saved as `killcam`) replays as a slow-motion close-up: the hero winds up and strikes (or the camera rides the arrow, bolt, dagger or flask), the world freezes on the hit, the enemy bursts into its own layers and red gibs in bullet time, and the camera hands back to play. The full design is in the "Kill Cam & Cinematic System" plan.
 
@@ -151,7 +151,20 @@ Ranged strikes swap the wind-up for the camera riding the projectile (or, in Ver
 
 **Input.** While a kill cam holds the turn (`Cine.blocking()`, until each style's `unlock` time), `Game.act/wait/fire/cast/throw` do nothing and a fresh key, tap or button skips: the gibs and loot happen at once and the camera eases back in 0.25 s. After `unlock`, a press both ends the blend and plays.
 
-**Adding a cinematic.** Write a style function in `anims.lua` returning `{ pre, post, unlock, ws, cam = {...}, time = {...}, grade = {...}, cues = {...} }` (times relative to the impact at 0) and add it to `A.styles`; or call the director with any composed sequence. `Cine.selfCheck()` (run by the self-test) validates every strike x style.
+**One engine for every cinematic.** The level intro (each new level opens on a 9x close-up of the hero looking left, then right, then pulls back to the Zoom setting) is the sequence `A.intro()` in `anims.lua`, played by the same director: `R.update` calls `R.onLevelStart` when a new level's camera snaps, and `main.lua` answers with `Cine.play("intro")` (off in test runs unless `GD_INTRO=1`). The features it needed are general sequence options:
+
+| Option | Meaning | Used by |
+| :--- | :--- | :--- |
+| `look = { {t, radians, ease}, ... }` | head-turn track for the hero (turns the layers above the waist about the figure's axis, in `drawStack`) | intro |
+| `zoomAbs = true` | zoom keys are the real magnification, not scaled by the Zoom setting | intro |
+| camera `tilt`, `sway` (0..1) | how much phone-tilt lean and idle drift survive under the cinematic camera (kill cams keep 25% tilt, no drift) | intro: both 1 |
+| `skipTo = t` | a skip jumps to this time (the intro cuts to its pull-back) instead of the 0.25 s fade back | intro |
+| `hud = "hold"` | the HUD returns as soon as the player can move (`unlock`), not when the sequence ends | intro |
+| `pre = 0` | times run from the start instead of around an impact marker | intro |
+
+The camera always blends from the live zoom in log space, so every hand-back reads as a steady dolly. `R.cinematic` is set while anything plays, and the idle zoom creep waits it out. `Cine.blocking()` holds the turn, pauses the area-name banner and makes a fresh press skip, for any sequence.
+
+**Adding a cinematic.** Write a function in `anims.lua` returning `{ pre, post, unlock, cam = {...}, time = {...}, grade = {...}, cues = {...} }` plus any options above, register it in `A.sequences`, and call `Cine.play(name)`. A kill-cam style also takes `ws` (wind-up start, times relative to the impact at 0) and goes in `A.styles`. `Cine.selfCheck()` (run by the self-test) validates every strike x style.
 
 ## 3. Save System & Configuration (`save.lua`)
 

@@ -20,6 +20,7 @@ A.ease = {
   outExpo = function(u) return u >= 1 and 1 or 1 - 2 ^ (-10 * u) end,
   inOutSine = function(u) return -(math.cos(math.pi * u) - 1) / 2 end,
   outBack = function(u) local c = 1.70158; return 1 + (c + 1) * (u - 1) ^ 3 + c * (u - 1) ^ 2 end,
+  smooth = function(u) return u * u * (3 - 2 * u) end,
 }
 
 -- POSES ------------------------------------------------------------------
@@ -245,6 +246,31 @@ end
 A.styles = { "executioner", "vertigo", "impact" }
 A.styleFn = { executioner = executioner, vertigo = vertigo, impact = impact }
 
+-- LEVEL INTRO ------------------------------------------------------------
+-- Each new level opens on a close-up of the hero filling most of the screen:
+-- they look left, then right, then the camera pulls back fast to the Zoom
+-- setting. Any input during the close-up cuts straight to the pull-back.
+-- Times run from 0 (no impact marker). zoomAbs: zoom keys are the real
+-- magnification (not scaled by the Zoom setting); the blend back to play runs
+-- in log space, so the pull-back reads as a steady dolly.
+local INTRO_CLOSE, INTRO_OUT, INTRO_OUT_LEN = 9, 2.05, 0.5
+function A.intro()
+  return {
+    name = "Level intro", pre = 0, post = INTRO_OUT + INTRO_OUT_LEN,
+    unlock = INTRO_OUT, skipTo = INTRO_OUT, hud = "hold", zoomAbs = true,
+    cam = {
+      { t = 0, w = 1, focus = "hero", zoom = INTRO_CLOSE, h = 9, la = 0, lr = 0, roll = 0, tilt = 1, sway = 1 },
+      { t = INTRO_OUT, w = 1 },
+      { t = INTRO_OUT + INTRO_OUT_LEN, w = 0, ease = "inOutCubic" },
+    },
+    time = { { 0, 1 } },
+    grade = { { t = 0 } },
+    cues = {},
+    -- head turn (radians; + turns the face toward screen left)
+    look = { { 0, 0 }, { 0.45, 0 }, { 0.8, 1.0, "smooth" }, { 1.1, 1.0 }, { 1.55, -1.0, "smooth" }, { 1.85, -1.0 }, { 2.15, 0, "smooth" } },
+  }
+end
+
 -- Build a kill cam for this strike and style. o = { side = 1 | -1, boss, ranged }
 function A.compose(strikeId, styleId, o)
   local st = A.strike[strikeId]
@@ -260,5 +286,8 @@ function A.compose(strikeId, styleId, o)
   if st.fire then seq.cues[#seq.cues + 1] = { t = 0, fire = true }; seq.cues[#seq.cues + 1] = { t = 0, sfx = "fire" } end
   return seq
 end
+
+-- named sequences for Cine.play
+A.sequences = { intro = A.intro }
 
 return A

@@ -19,7 +19,10 @@ local lastStyle
 local vignette
 
 local GRADE0 = { sat = 1, keepRed = 0, invert = 0, bright = 1, vig = 0, bars = 0, glow = 1 }
-local CAM_FIELDS = { "w", "zoom", "h", "la", "lr", "roll" }
+local CAM_FIELDS = { "w", "zoom", "h", "la", "lr", "roll", "tilt", "sway" }
+-- tilt = how much of the phone-tilt lean still applies; sway = how much of the
+-- camera's idle drift remains (both 0..1, blended with w)
+local CAM0 = { w = 0, zoom = 1, h = 9, la = 0, lr = 0, roll = 0, tilt = 0.25, sway = 0, focus = "hero" }
 
 function Cine.init(deps)
   R, S, Game = deps.R, deps.S, deps.Game
@@ -138,6 +141,20 @@ function Cine.onKill(ev)
   return false
 end
 
+-- Every cinematic starts here: fill the keyframes, set up the run state.
+-- extra = what this kind of sequence binds (a kill's event and direction...).
+local function begin(seq, G, extra)
+  fill(seq.cam, CAM_FIELDS, CAM0)
+  for _, g in ipairs(seq.grade) do for k, v in pairs(GRADE0) do if g[k] == nil then g[k] = v end end end
+  table.sort(seq.cues, function(a, b) return a.t < b.t end)
+  run = { seq = seq, t = -seq.pre, G = G, cue = 1, proxies = {}, dirx = 1, diry = 0, ang = 0 }
+  for k, v in pairs(extra or {}) do run[k] = v end
+  R.proxies = run.proxies
+  R.cinematic = true
+  if G and G.p then G.p.lunge = nil end
+  Cine.active, Cine.current = true, seq
+end
+
 local function start(p)
   local G = Game.state()
   if G ~= p.G or G.dead or G.won then   -- the hero fell this turn: no kill cam, just the bursts
@@ -152,17 +169,12 @@ local function start(p)
   end
   local side = rng:random() < 0.5 and -1 or 1
   local seq = A.compose(strikeId, style, { side = side, boss = ev.boss })
-  fill(seq.cam, CAM_FIELDS, { w = 0, zoom = 1, h = 9, la = 0, lr = 0, roll = 0, focus = "hero" })
-  for _, g in ipairs(seq.grade) do for k, v in pairs(GRADE0) do if g[k] == nil then g[k] = v end end end
-  table.sort(seq.cues, function(a, b) return a.t < b.t end)
   local dl = math.sqrt(ev.dx * ev.dx + ev.dy * ev.dy)
   if dl < 1e-6 then ev.dx, ev.dy, dl = 1, 0, 1 end
-  run = { seq = seq, t = -seq.pre, G = G, evs = p.evs, cue = 1, ev = ev,
-    dirx = ev.dx / dl, diry = ev.dy / dl, ang = math.atan2(ev.dy, ev.dx), proxies = {} }
+  begin(seq, G, { evs = p.evs, ev = ev, dirx = ev.dx / dl, diry = ev.dy / dl, ang = math.atan2(ev.dy, ev.dx) })
   for i, e in ipairs(p.evs) do
     run.proxies[i] = { id = e.id, g = e.g, col = e.col, x = e.rx, y = e.ry, boss = e.boss, ev = e }
   end
-  R.proxies = run.proxies
   -- hide whatever this kill dropped until the gibs fly
   local hide = {}
   for _, e in ipairs(p.evs) do
@@ -176,24 +188,33 @@ local function start(p)
   end
   R.hideItems = hide
   R.clearShots(seq.strike.fire and require("data").G.FLAME)   -- the cam flies its own shot (and lights its own fire)
-  G.p.lunge = nil
   lastStyle = style
-  Cine.active = true
-  Cine.current = seq
 end
 
 local function finish()
   if run and not run.gibbed then for _, px in ipairs(run.proxies) do if not px.gone then plainBurst(px.ev) end end end
   run = nil
   Cine.active, Cine.current = false, nil
+  R.cinematic = false
   R.rig, R.solid, R.proxies, R.hideItems, R.heroPose, R.cineProj = nil, false, {}, nil, nil, nil
   for k, v in pairs(GRADE0) do if R.grade[k] ~= nil then R.grade[k] = v end end
   Cine.scale = 1
   S.timeScale(1)
 end
 
--- drop any kill cam (leaving a run, a new map): the world goes back to normal
+-- drop any cinematic (leaving a run, a new map): the world goes back to normal
 function Cine.reset() pending = nil; if run then finish() end end
+
+-- Play a named sequence (A.sequences) or a sequence table now, replacing
+-- whatever is playing. The hero is bound from the current run.
+function Cine.play(seq, extra)
+  if type(seq) == "string" then seq = A.sequences[seq]() end
+  local G = Game.state()
+  if not G then return end
+  pending = nil
+  if run then finish() end
+  begin(seq, G, extra)
+end
 
 -- CUES ---------------------------------------------------------------------
 local function gib(c)
@@ -246,13 +267,21 @@ function Cine.update(dt)
   end
   S.timeScale(Cine.scale)
   local t = run.t
-  -- the hero's pose, with a fading trail of the swing just before and after contact
-  local v, face = poseAt(t)
-  local hp = worldPose(v, face)
-  local hit, clip = seq.launch or 0, seq.posing
-  if clip.part and t > hit - clip.sd and t < hit + 0.14 then
-    hp.ghosts, hp.trailPart = {}, clip.part
-    for k = 1, 3 do hp.ghosts[k] = worldPose(poseAt(t - 0.03 * k)) end
+  -- the hero's pose (a strike clip, with a fading trail of the swing just
+  -- before and after contact) and head turn (a look track)
+  local hp
+  local clip = seq.posing
+  if clip then
+    hp = worldPose(poseAt(t))
+    local hit = seq.launch or 0
+    if clip.part and t > hit - clip.sd and t < hit + 0.14 then
+      hp.ghosts, hp.trailPart = {}, clip.part
+      for k = 1, 3 do hp.ghosts[k] = worldPose(poseAt(t - 0.03 * k)) end
+    end
+  end
+  if seq.look then
+    hp = hp or {}
+    hp.look = scalarAt(seq.look, t)
   end
   R.heroPose = hp
   -- the doomed monster flinches as the blow comes, then is knocked back
@@ -267,7 +296,7 @@ function Cine.update(dt)
     px.white = px.whiteUntil and t < px.whiteUntil
   end
   -- the projectile the camera rides, from the hand to the target
-  local pj = seq.strike.proj
+  local pj = seq.strike and seq.strike.proj
   if pj and t >= seq.launch and t < 0 then
     local u = (t - seq.launch) / -seq.launch
     local v1 = run.proxies[1]
@@ -291,7 +320,7 @@ function Cine.late()
   local G = run.G
   local function point(name)
     local v = run.proxies[1]
-    if name == "hero" then return G.p.rx, G.p.ry
+    if name == "hero" or not v then return G.p.rx, G.p.ry
     elseif name == "victim" then return v.x, v.y
     elseif name == "proj" then
       if R.cineProj then return R.cineProj.x, R.cineProj.y end
@@ -311,13 +340,17 @@ function Cine.late()
     for key, v in pairs(GRADE0) do gr[key] = v + (gr[key] - v) * k end
   end
   local la, lr = run.ang + f("la"), f("lr")
-  local lx, ly = math.cos(la) * lr, math.sin(la) * lr
+  local tilt = f("tilt")
+  local lx, ly = math.cos(la) * lr + R.lean.x * tilt, math.sin(la) * lr + R.lean.y * tilt
+  -- kill-cam shots are framed for the default 125% zoom (a closer Zoom setting
+  -- scales them up); zoomAbs sequences give the real magnification
+  local cz = seq.zoomAbs and f("zoom") or f("zoom") * math.max(1, R.zoom / 1.25)
   R.rig = {
     x = R.cam.x + (fx - R.cam.x) * w, y = R.cam.y + (fy - R.cam.y) * w,
-    -- shots are framed for the default 125% zoom; a closer Zoom setting scales them up
-    h = 9 + (f("h") - 9) * w, zoom = R.zoom + (f("zoom") * math.max(1, R.zoom / 1.25) - R.zoom) * w,
+    h = 9 + (f("h") - 9) * w,
+    zoom = math.exp(math.log(R.zoom) + (math.log(cz) - math.log(R.zoom)) * w),   -- a steady dolly, not a lurch
     lx = R.lean.x + (lx - R.lean.x) * w, ly = R.lean.y + (ly - R.lean.y) * w,
-    roll = f("roll") * w, w = w, glow = gr.glow,
+    roll = f("roll") * w, w = w, sway = f("sway"), glow = gr.glow,
   }
   R.solid = w > 0.05
   R.grade.sat, R.grade.keepRed, R.grade.invert, R.grade.bright = gr.sat, gr.keepRed, gr.invert, gr.bright
@@ -329,13 +362,22 @@ end
 function Cine.blocking() return run ~= nil and not run.skip and run.t < run.seq.unlock end
 function Cine.skip()
   if not run or run.skip then return end
+  local seq = run.seq
+  if seq.skipTo then   -- this sequence skips by jumping ahead (the intro: straight to the pull-back)
+    if run.t < seq.skipTo then
+      run.t = seq.skipTo
+      while run.cue <= #seq.cues and seq.cues[run.cue].t <= run.t do fire(seq.cues[run.cue]); run.cue = run.cue + 1 end
+    end
+    return
+  end
   -- what the kill cam owes the game happens now: the gibs and the loot
   if not run.gibbed then gib({ gib = "burst" }) end
   R.hideItems = nil
   run.skip = { t = 0 }
 end
 function Cine.time() return run and run.t end
-function Cine.hudHidden() return run ~= nil end
+-- hud = "hold": the HUD is back once the player can move again
+function Cine.hudHidden() return run ~= nil and (run.seq.hud ~= "hold" or Cine.blocking()) end
 
 -- OVERLAYS (window pixels, after R.finish) ----------------------------------
 local function makeVignette()
@@ -431,7 +473,10 @@ function Cine.selfCheck()
       end
     end
   end
-  return n
+  local intro = A.sequences.intro()
+  assert(intro.skipTo and intro.unlock and intro.post > intro.unlock and intro.look, "intro sequence")
+  assert(intro.cam[1].w == 1 and intro.cam[#intro.cam].w == 0, "intro must hand back to the live camera")
+  return n + 1
 end
 
 return Cine

@@ -63,6 +63,9 @@ Game.fx.sfx = S.play
 Cine.init { R = R, S = S, Game = Game }
 if not os.getenv("GD_LOGIC") then Game.fx.kill = Cine.onKill end
 Game.locked = Cine.blocking
+-- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
+local introOn = true
+R.onLevelStart = function() if introOn then Cine.play("intro") end end
 -- footsteps: a tiny sound and a ripple across the ground; sneaking steps are softer
 Game.fx.step = function(x, y, sneak)
   S.play("step", sneak and 0.25 or 0.6)
@@ -469,7 +472,7 @@ function love.load()
     return
   end
   if test then
-    R.introEnabled = os.getenv("GD_INTRO") ~= nil   -- GD_INTRO=1: play the level intro in test runs
+    introOn = os.getenv("GD_INTRO") ~= nil   -- GD_INTRO=1: play the level intro in test runs
     love.math.setRandomSeed(tonumber(test) or 1)
     if os.getenv("GD_HOUR") then Game.START_HOUR = tonumber(os.getenv("GD_HOUR")) end
     if os.getenv("GD_TITLE") then
@@ -668,7 +671,7 @@ function love.update(dt)
   S.update(dt, ambience())
   if G then
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
-    if G.areaT > 0 and not R.introHolding() then G.areaT = G.areaT - dt end
+    if G.areaT > 0 and not Cine.blocking() then G.areaT = G.areaT - dt end
     if state == "play" and (G.dead or G.won) then
       endT = endT + dt
       if endT > (G.won and 0.6 or 1.3) then closeMenu(); finishRun(G.won) end
@@ -793,7 +796,7 @@ function love.draw()
     end
   else
     R.drawWorld(G, 1)
-    if state == "play" and not R.introHolding() and not Cine.hudHidden() then R.drawHud(G) end
+    if state == "play" and not Cine.hudHidden() then R.drawHud(G) end
     if state == "over" then
       R.veil(math.min(0.8, endT * 0.8))
       local e = endInfo
@@ -857,8 +860,8 @@ local function handleKey(key, isrepeat)
     elseif key == "escape" then love.event.quit() end
   elseif state == "play" then
     if G.dead or G.won then return end
-    if R.introHolding() then R.skipIntro() return end   -- any key cuts the level intro to its pull-back
-    -- a kill cam: a fresh press skips it; once it has let go, the press also plays on
+    -- a cinematic (level intro, kill cam): a fresh press skips it (the intro cuts
+    -- straight to its pull-back); once it has let go, the press also plays on
     if Cine.active then
       if Cine.blocking() then if not isrepeat then Cine.skip() end return end
       Cine.skip()
