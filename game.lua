@@ -7,7 +7,7 @@ local C = D.C
 local Game = {}
 local G -- current run state
 Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
-  kill = function() return false end }
+  kill = function() return false end, levelup = function() end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -353,6 +353,7 @@ local function gainXP(n)
     msg("Reached level " .. p.lv)
     Game.fx.float(p.x, p.y, "LEVEL UP", C.yellow)
     Game.fx.sfx("level")
+    Game.fx.levelup()
   end
 end
 
