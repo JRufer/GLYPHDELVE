@@ -330,12 +330,74 @@ end
 
 -- each level is its own run; Start begins at level 1
 -- Choose a hero, then the run begins. The last hero played is preselected.
+-- Set SHOW_HERO_STATS = false to hide the character stats breakdown on the hero select screen.
+local SHOW_HERO_STATS = true
+
+local function heroStatLines(h)
+  local lg = save and save.legacy or {}
+  local hp = h.hp + 4 * (lg.vigor or 0)
+  local en = h.en + (lg.stamina or 0)
+  local wId = "dagger"
+  for _, id in ipairs(h.kit) do
+    if D.items[id].kind == "weapon" then wId = id break end
+  end
+  local wPlus = 0
+  if (lg.armory or 0) >= 1 then
+    if wId == "dagger" then
+      wId = "sword"
+      if lg.armory >= 2 then wPlus = 1 end
+    elseif wId == "sword" then
+      wPlus = lg.armory
+    end
+  end
+  local wd = D.items[wId]
+  local mBon = h.melee or 0
+  local mMin, mMax = wd.dmg[1] + wPlus + mBon, wd.dmg[2] + wPlus + mBon
+  local ranged
+  if h.mana then
+    local d = D.items.wand
+    ranged = string.format("Wand %d-%d (%d mp, 1/%dt)", d.dmg[1], d.dmg[2], h.mana, h.recharge or Game.MANA_RECHARGE)
+  elseif h.arrows then
+    local d = D.items.bow
+    ranged = string.format("Bow %d-%d (%d arrows, %d%% return)", d.dmg[1], d.dmg[2], h.arrows, math.floor(Game.AMAZON_ARROW_RECOVER * 100 + 0.5))
+  elseif h.throws then
+    local d = D.items.dagger
+    local tMin = math.floor(d.dmg[1] * Game.THROW_MULT + 0.5)
+    local tMax = math.floor(d.dmg[2] * Game.THROW_MULT + 0.5)
+    ranged = string.format("Throw Dagger %d-%d (100%% return)", tMin, tMax)
+  else
+    ranged = "None"
+  end
+  local kit = {}
+  for i, id in ipairs(h.kit) do
+    if i == 1 and wId == "sword" then
+      kit[#kit + 1] = "Sword" .. (wPlus > 0 and (" +" .. wPlus) or "")
+    else
+      kit[#kit + 1] = D.items[id].name
+    end
+  end
+  if h.arrows then kit[#kit + 1] = h.arrows .. " Arrows" end
+  return {
+    { "Health", tostring(hp) .. ((lg.vigor or 0) > 0 and string.format(" (%d+%d)", h.hp, 4 * lg.vigor) or ""), C.red },
+    { "Energy", tostring(en), C.yellow },
+    { "Melee",  string.format("%s %d-%d%s", wd.name, mMin, mMax, mBon > 0 and (" (+" .. mBon .. ")") or ""), C.white },
+    { "Ranged", ranged, C.cyan },
+    { "Kit",    table.concat(kit, ", "), C.grey },
+  }
+end
+
 local function openHeroes(level)
   local items, sel = {}, 1
   for i, h in ipairs(D.heroes) do
     if h.id == save.hero then sel = i end
-    items[#items + 1] = { label = h.name, desc = h.desc, portrait = "hero:" .. h.id,
-      act = function() save.hero = h.id; saveGame(); startRun(level, h.id) end }
+    items[#items + 1] = {
+      label = h.name,
+      desc = h.desc,
+      right = SHOW_HERO_STATS and ("hp " .. (h.hp + 4 * ((save.legacy and save.legacy.vigor) or 0))) or nil,
+      stats = SHOW_HERO_STATS and heroStatLines(h) or nil,
+      portrait = "hero:" .. h.id,
+      act = function() save.hero = h.id; saveGame(); startRun(level, h.id) end,
+    }
   end
   openMenu { title = "Choose your hero", hint = D.levels[level].name, items = items, sel = sel, portraits = true }
 end
@@ -592,6 +654,14 @@ local function drawMenu()
   end
   if top + rows - 1 < #menu.items then R.text("...", x0 + 30, y, C.dgrey) end
   local it = menu.items[menu.sel]
+  if it and it.stats and SHOW_HERO_STATS then
+    local sy = y + 10
+    for _, st in ipairs(it.stats) do
+      R.text(st[1], x0 + 16, sy, C.dgrey)
+      R.text(st[2], x0 + 80, sy, st[3] or C.white)
+      sy = sy + 12
+    end
+  end
   if it and it.desc then R.textC(it.desc, R.W / 2, y0 + 224, C.grey) end
   if menu.foot then R.textC(menu.foot, R.W / 2, y0 + 250, C.dgrey) end
 end

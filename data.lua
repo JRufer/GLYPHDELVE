@@ -97,8 +97,8 @@ D.loot = {
 -- Chosen on the title screen. Legacy upgrades apply to all of them on top of these.
 -- kit: starting items, the first of each kind equipped. See docs/game-mechanics.md.
 D.heroes = {
-  { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "dagger" }, throws = true,
-    desc = "Steel and grit. The only hero who throws daggers" },
+  { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "sword", "dagger" }, throws = true,
+    desc = "Steel and grit. Fights with a sword and throws daggers" },
   { id = "mage", name = "Mage", hp = 12, en = 3, mana = 3, recharge = 7, kit = { "wand", "dagger" },
     desc = "Frail, but casts magic bolts from a wand. Mana charges refill over time" },
   { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, arrows = 2,
