@@ -271,6 +271,138 @@ function A.intro()
   }
 end
 
+-- HERO DEATHS ------------------------------------------------------------
+-- Every death is filmed (cine.lua Cine.onDeath, 100% of the time, whatever
+-- the Kill cam setting). Bloody, never gory: the hero stays whole; the blood
+-- is droplets along the blow, a thin mist, splats and a pool spreading under
+-- the body (gibs.lua Gibs.bleed / Gibs.pool). t = 0 is the fatal blow.
+-- body keys (see cine.lua bodyPose): fwd/side along the blow, kneel 0..1,
+-- fall = topple angle (1.52 ~ lying flat), fa = topple direction relative to
+-- the blow (0 = backward, away from the attacker; pi = forward onto them).
+-- corpse = true: the last pose stays on the map under the end screen.
+-- unlock = when the end screen may start (it fades in over the hand-back).
+local FLAT = 1.52
+
+local function fallen(o)   -- 1: rocked back by the blow, sways, topples backward; the lens rises overhead
+  local s = o.side
+  return {
+    name = "Death: Fallen", pre = 0, post = 4.2, unlock = 3.0, side = s, corpse = true,
+    body = {
+      { t = 0, fa = 0 },
+      { t = 0.12, fwd = 0.14, rot = 0.12 * s, ease = "outQuad" },
+      { t = 0.9, fwd = 0.22, rot = 0.2 * s, kneel = 0.25, fall = 0.3, ease = "inOutSine" },
+      { t = 1.55, fwd = 0.3, rot = 0.28 * s, kneel = 0.35, fall = FLAT, ease = "inQuad" },
+      { t = 1.68, fall = FLAT - 0.07, ease = "outQuad" },
+      { t = 1.82, fall = FLAT, ease = "inQuad" },
+    },
+    cam = {
+      { t = 0, w = 0, focus = "hero", zoom = 1, h = 9, la = 0, lr = 0, roll = 0 },
+      { t = 0.35, w = 1, zoom = 2.7, h = 5.0, la = 0.5 * pi * s, lr = 2.2, ease = "outCubic" },
+      { t = 1.55, zoom = 3.0, h = 4.8, la = 0.5 * pi * s + 0.5 * s, ease = "linear" },
+      { t = 3.0, zoom = 2.3, h = 10, la = 0.5 * pi * s + 0.9 * s, lr = 0.3, ease = "inOutSine" },
+      { t = 4.2, w = 0, zoom = 1, h = 9, lr = 0, ease = "inOutCubic" },
+    },
+    time = { { 0, 0 }, { 0.08, 0 }, { 0.1, 0.22 }, { 1.4, 0.22 }, { 1.6, 0.6, "inQuad" }, { 2.4, 1, "inQuad" } },
+    grade = {
+      { t = 0 },
+      { t = 0.12, sat = 0.2, keepRed = 1, vig = 0.55, bars = 0.1, glow = 1.3, ease = "outQuad" },
+      { t = 3.0, sat = 0.05, keepRed = 1, vig = 0.85, bars = 0.1, bright = 0.6, glow = 1.2 },
+      { t = 4.2, ease = "inOutQuad" },
+    },
+    cues = {
+      { t = 0, white = 0.08 }, { t = 0, flash = { 0.85, 0.04, 0.04, 0.45, 0.25 } }, { t = 0, shake = 7 }, { t = 0, sfx = "thud" },
+      { t = 0.08, bleed = { power = 1, spread = 0.6, arc = 1 } },
+      { t = 0.5, sfx = "heartbeat" }, { t = 1.2, sfx = "heartbeat" },
+      { t = 1.56, sfx = "thud" }, { t = 1.56, shake = 3 }, { t = 1.58, bleed = { power = 0.35, spread = 2.6, arc = 0.4 } },
+      { t = 1.7, pool = { at = 0.75, size = 1 } },
+      { t = 2.6, sfx = "heartbeat" },
+    },
+  }
+end
+
+local function kneel(o)   -- 2: drops to the knees facing the killer, head bows, slumps face down; drained to grey and red
+  local s = o.side
+  return {
+    name = "Death: Last Kneel", pre = 0, post = 4.0, unlock = 3.0, side = s, corpse = true,
+    body = {
+      { t = 0, fa = pi },
+      { t = 0.1, fwd = 0.1, rot = -0.08 * s, ease = "outQuad" },
+      { t = 0.75, fwd = 0.05, kneel = 1, fall = 0.16, ease = "inOutCubic" },
+      { t = 1.6, kneel = 1, fall = 0.32, rot = 0.04 * s, ease = "inOutSine" },
+      { t = 2.25, fwd = -0.05, kneel = 1, fall = FLAT, ease = "inQuad" },
+    },
+    cam = {
+      { t = 0, w = 0, focus = "hero", zoom = 1, h = 9, la = 0, lr = 0, roll = 0 },
+      { t = 0.4, w = 1, zoom = 3.1, h = 5.0, la = pi + 0.55 * s, lr = 1.9, ease = "outCubic" },
+      { t = 1.6, zoom = 3.4, h = 4.8, la = pi + 0.4 * s, ease = "inOutSine" },
+      { t = 2.3, zoom = 2.7, h = 7.5, la = pi + 0.2 * s, lr = 0.6, ease = "inOutSine" },
+      { t = 3.1, zoom = 2.5, h = 8.5, lr = 0.3, ease = "linear" },
+      { t = 4.0, w = 0, zoom = 1, h = 9, lr = 0, ease = "inOutCubic" },
+    },
+    time = { { 0, 0 }, { 0.06, 0 }, { 0.08, 0.3 }, { 1.5, 0.3 }, { 2.2, 0.7, "inQuad" }, { 2.8, 1, "inQuad" } },
+    grade = {
+      { t = 0 },
+      { t = 0.1, sat = 0, keepRed = 1, vig = 0.6, bars = 0.12, glow = 1.2, ease = "outQuad" },
+      { t = 2.25, sat = 0, keepRed = 1, vig = 0.7, bars = 0.12, glow = 1.2 },
+      { t = 3.1, sat = 0, keepRed = 1, vig = 0.85, bars = 0.12, bright = 0.55 },
+      { t = 4.0, ease = "inOutQuad" },
+    },
+    cues = {
+      { t = 0, white = 0.06 }, { t = 0, flash = { 0.8, 0.03, 0.03, 0.3, 0.2 } }, { t = 0, shake = 5 }, { t = 0, sfx = "thud" },
+      { t = 0.06, bleed = { power = 0.65, spread = 0.5, arc = 0.8 } },
+      { t = 0.4, sfx = "heartbeat" }, { t = 0.75, sfx = "thud" },
+      { t = 0.85, pool = { at = 0.05, size = 0.55 } },
+      { t = 1.35, sfx = "heartbeat" },
+      { t = 2.26, sfx = "thud" }, { t = 2.26, shake = 2 }, { t = 2.3, bleed = { power = 0.3, spread = 2.8, arc = 0.3 } },
+      { t = 2.35, pool = { at = 0.8, size = 1 } },
+      { t = 2.6, sfx = "heartbeat" },
+    },
+  }
+end
+
+local function spin(o)   -- 3: inked impact frame from overhead, the blow spins them round and down; the lens drifts up and away
+  local s = o.side
+  return {
+    name = "Death: Spin Out", pre = 0, post = 4.0, unlock = 2.9, side = s, corpse = true,
+    body = {
+      { t = 0, fa = 0.35 * pi * s },
+      { t = 0.3 },
+      { t = 1.15, fwd = 0.55, side = 0.15 * s, rot = 2.7 * s, kneel = 0.2, fall = FLAT, ease = "outCubic" },
+      { t = 1.3, fall = FLAT - 0.08, ease = "outQuad" },
+      { t = 1.45, fall = FLAT, ease = "inQuad" },
+    },
+    cam = {
+      { t = 0, w = 0, focus = "hero", zoom = 1, h = 9, la = 0, lr = 0, roll = 0 },
+      { t = 0.12, w = 1, zoom = 2.8, h = 14, ease = "outExpo" },
+      { t = 0.3, zoom = 2.95 },
+      { t = 1.2, zoom = 3.1, roll = 0.18 * s, la = 0.5 * pi * s, lr = 0.5, ease = "outQuad" },
+      { t = 3.0, zoom = 1.7, h = 14, roll = 0.32 * s, lr = 0, ease = "inOutSine" },
+      { t = 4.0, w = 0, zoom = 1, h = 9, roll = 0, ease = "inOutCubic" },
+    },
+    time = { { 0, 0 }, { 0.3, 0 }, { 0.32, 0.25, "outQuad" }, { 1.1, 0.25 }, { 1.8, 1, "inQuad" } },
+    grade = {
+      { t = 0, invert = 1, glow = 1.3 }, { t = 0.07, invert = 1, glow = 1.3 },
+      { t = 0.072, sat = 0.3, keepRed = 1, vig = 0.5, glow = 1.4 },
+      { t = 1.4, sat = 0.3, keepRed = 1, vig = 0.5, glow = 1.4 },
+      { t = 3.0, sat = 0.08, keepRed = 1, vig = 0.8, bright = 0.55, glow = 1.2 },
+      { t = 4.0, ease = "inOutQuad" },
+    },
+    cues = {
+      { t = 0, lines = true }, { t = 0, white = 0.07 }, { t = 0, shake = 9 }, { t = 0, sfx = "thud" },
+      { t = 0, bleed = { power = 1.25, spread = 0.8, arc = 1.4, turn = 20 } },
+      { t = 0.07, flash = { 0.95, 0.1, 0.08, 0.3, 0.12 } }, { t = 0.09, sfx = "ring" },
+      { t = 0.35, splats = true },
+      { t = 0.6, bleed = { power = 0.5, spread = 0.5, arc = 0.7, turn = 110 } },
+      { t = 1.16, sfx = "thud" }, { t = 1.16, shake = 3 },
+      { t = 1.25, pool = { at = 0.75, size = 1.1 } },
+      { t = 1.8, sfx = "heartbeat" },
+    },
+  }
+end
+
+A.deaths = { "fallen", "kneel", "spin" }
+A.deathFn = { fallen = fallen, kneel = kneel, spin = spin }
+
 -- Build a kill cam for this strike and style. o = { side = 1 | -1, boss, ranged }
 function A.compose(strikeId, styleId, o)
   local st = A.strike[strikeId]

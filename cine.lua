@@ -15,7 +15,8 @@ local Cine = { active = false, scale = 1, chance = 0.10, oilChance = 0.5, enable
 local R, S, Game
 local rng = love.math.newRandomGenerator(os.time())
 local pending, run = nil, nil
-local lastStyle
+local deathPending   -- the hero fell this turn: the death cam starts on the next update
+local lastStyle, lastDeath
 local vignette
 
 local GRADE0 = { sat = 1, keepRed = 0, invert = 0, bright = 1, vig = 0, bars = 0, glow = 1 }
@@ -29,6 +30,9 @@ function Cine.init(deps)
   -- GD_KILLCAM=executioner|vertigo|impact|any: every kill plays one (testing)
   local f = os.getenv("GD_KILLCAM")
   if f and f ~= "" then Cine.force = (A.styleFn[f] and f) or true end
+  -- GD_DEATHCAM=fallen|kneel|spin: always this death variation (testing)
+  local d = os.getenv("GD_DEATHCAM")
+  if d and A.deathFn[d] then Cine.forceDeath = d end
 end
 
 -- KEYFRAMES ----------------------------------------------------------------
@@ -122,6 +126,22 @@ local function worldPose(v, face)
   return pose
 end
 
+-- BODY TRACK (death cams) -------------------------------------------------
+-- seq.body = keys { t, fwd, side, dz, rot, sq, kneel, fall, fa, ease }: the
+-- whole hero's pose over time. fwd/side are along the blow (away from the
+-- attacker) and to its left; fa = the direction the figure topples, relative
+-- to the blow (0 = backward, away from the attacker; pi = forward onto them).
+local BODY_FIELDS = { "fwd", "side", "dz", "rot", "sq", "kneel", "fall", "fa" }
+local BODY0 = { fwd = 0, side = 0, dz = 0, rot = 0, sq = 1, kneel = 0, fall = 0, fa = 0 }
+local function bodyPose(t)
+  local a, b, u = bracket(run.seq.body, t)
+  local function f(k) return a[k] + (b[k] - a[k]) * u end
+  local c, s = run.dirx, run.diry
+  local fwd, side, fa = f("fwd"), f("side"), run.ang + f("fa")
+  return { dx = fwd * c - side * s, dy = fwd * s + side * c, dz = f("dz"), rot = f("rot"), sq = f("sq"),
+    kneel = f("kneel"), fall = f("fall"), fx = math.cos(fa), fy = math.sin(fa) }
+end
+
 -- STARTING ---------------------------------------------------------------
 local function plainBurst(ev) R.burst(ev.x, ev.y, ev.g, ev.col) end
 
@@ -147,10 +167,21 @@ function Cine.onKill(ev)
   return false
 end
 
+-- The hero fell: always filmed (100%, whatever the Kill cam setting), from the
+-- next update. ev = { x, y, rx, ry, dx, dy (from the attacker; 0,0 when nothing
+-- struck: poison, hunger, a trap), cause, dmg, turn }.
+function Cine.onDeath(ev)
+  local G = Game.state()
+  if not G or G.backdrop then return false end
+  deathPending = { G = G, ev = ev }
+  return true
+end
+
 -- Every cinematic starts here: fill the keyframes, set up the run state.
 -- extra = what this kind of sequence binds (a kill's event and direction...).
 local function begin(seq, G, extra)
   fill(seq.cam, CAM_FIELDS, CAM0)
+  if seq.body then fill(seq.body, BODY_FIELDS, BODY0) end
   for _, g in ipairs(seq.grade) do for k, v in pairs(GRADE0) do if g[k] == nil then g[k] = v end end end
   table.sort(seq.cues, function(a, b) return a.t < b.t end)
   run = { seq = seq, t = -seq.pre, G = G, cue = 1, proxies = {}, dirx = 1, diry = 0, ang = 0 }
@@ -197,7 +228,28 @@ local function start(p)
   lastStyle = style
 end
 
+local function startDeath(d)
+  local G = Game.state()
+  if G ~= d.G then return end
+  local ev = d.ev
+  local style = Cine.forceDeath
+  if not style then
+    repeat style = A.deaths[rng:random(#A.deaths)] until style ~= lastDeath or #A.deaths < 2
+  end
+  lastDeath = style
+  local dx, dy = ev.dx or 0, ev.dy or 0
+  local dl = math.sqrt(dx * dx + dy * dy)
+  if dl < 1e-6 then   -- nothing struck the blow: fall any way
+    local a = rng:random() * 2 * math.pi
+    dx, dy, dl = math.cos(a), math.sin(a), 1
+  end
+  local seq = A.deathFn[style]({ side = rng:random() < 0.5 and -1 or 1 })
+  R.clearShots()
+  begin(seq, G, { ev = ev, dirx = dx / dl, diry = dy / dl, ang = math.atan2(dy, dx), dying = true })
+end
+
 local function finish()
+  if run and run.seq.corpse then R.corpse = R.heroPose end   -- the hero stays where they fell
   if run and not run.gibbed then for _, px in ipairs(run.proxies) do if not px.gone then plainBurst(px.ev) end end end
   run = nil
   Cine.active, Cine.current = false, nil
@@ -209,7 +261,7 @@ local function finish()
 end
 
 -- drop any cinematic (leaving a run, a new map): the world goes back to normal
-function Cine.reset() pending = nil; if run then finish() end end
+function Cine.reset() pending, deathPending = nil, nil; if run then finish() end; R.corpse = nil end
 
 -- Play a named sequence (A.sequences) or a sequence table now, replacing
 -- whatever is playing. The hero is bound from the current run.
@@ -233,10 +285,28 @@ local function gib(c)
     px.gone = true
   end
 end
+local function heroAt()   -- where the hero's body is now (the pose included)
+  local p, hp = run.G.p, R.heroPose
+  return p.rx + (hp and hp.dx or 0), p.ry + (hp and hp.dy or 0)
+end
 local function fire(c)
   local v = run.proxies[1]
+  if not v then local hx, hy = heroAt(); v = { x = hx, y = hy } end
   if c.sfx then S.play(c.sfx) end
-  if c.white then for _, px in ipairs(run.proxies) do px.whiteUntil = run.t + c.white end end
+  if c.white then
+    for _, px in ipairs(run.proxies) do px.whiteUntil = run.t + c.white end
+    if run.dying then run.heroWhiteUntil = run.t + c.white end
+  end
+  if c.bleed then   -- the hero's blood, along the blow (b.turn = degrees off it)
+    local b, hx, hy = c.bleed, heroAt()
+    local a = run.ang + math.rad(b.turn or 0) * (run.seq.side or 1)
+    Gibs.bleed(R, hx, hy, { dx = math.cos(a), dy = math.sin(a), power = b.power, spread = b.spread, arc = b.arc, rng = rng })
+  end
+  if c.pool then   -- spreading under the body: at = how far along the fallen figure
+    local hp, hx, hy = R.heroPose or {}, heroAt()
+    local at = c.pool.at or 0.6
+    Gibs.pool(R, hx + (hp.fx or 0) * at, hy + (hp.fy or 0) * at, { size = c.pool.size, rng = rng })
+  end
   if c.flash then run.flash = { c.flash, run.t } end
   if c.shake then R.shake(c.shake) end
   if c.gib then gib(c) end
@@ -255,6 +325,13 @@ end
 -- UPDATE -------------------------------------------------------------------
 -- returns the world dt for this frame
 function Cine.update(dt)
+  if deathPending then   -- the hero's death outranks everything: kills that turn just burst
+    local d = deathPending
+    deathPending = nil
+    if pending then for _, ev in ipairs(pending.evs) do plainBurst(ev) end; pending = nil end
+    if run then finish() end
+    startDeath(d)
+  end
   if pending and not run then local p = pending; pending = nil; start(p) end
   if not run then Cine.scale = 1; return dt end
   local seq = run.seq
@@ -284,6 +361,11 @@ function Cine.update(dt)
       hp.ghosts, hp.trailPart = {}, clip.part
       for k = 1, 3 do hp.ghosts[k] = worldPose(poseAt(t - 0.03 * k)) end
     end
+  end
+  if seq.body then
+    hp = bodyPose(t)
+    hp.white = run.heroWhiteUntil and t < run.heroWhiteUntil
+    hp.dying = true   -- the hero's white flash follows the cue, not the hurt flash
   end
   if seq.look then
     hp = hp or {}
@@ -491,6 +573,22 @@ function Cine.selfCheck()
     assert(seq.time[#seq.time][2] == 1, name .. ": time must return to normal")
     for _, c in ipairs(seq.cues) do assert(c.t >= -seq.pre and c.t <= seq.post, name .. ": cue outside the sequence") end
     n = n + 1
+  end
+  -- death cams: the hero ends lying down, the run ends on the live camera
+  assert(#A.deaths >= 3, "at least three death variations")
+  for _, name in ipairs(A.deaths) do
+    for _, side in ipairs { -1, 1 } do
+      local seq = A.deathFn[name]({ side = side })
+      assert(seq.body and seq.corpse, name .. ": a death needs a body track and a corpse")
+      local fall = 0
+      for _, k in ipairs(seq.body) do fall = k.fall or fall end
+      assert(fall >= 1.3, name .. ": must end lying down")
+      local bled = false
+      for _, c in ipairs(seq.cues) do if c.bleed then bled = true end end
+      assert(bled, name .. ": no blood")
+      assert(seq.unlock <= seq.post and seq.cam[#seq.cam].w == 0 and seq.time[#seq.time][2] == 1, name .. ": hand back")
+      n = n + 1
+    end
   end
   local intro = A.sequences.intro()
   assert(intro.skipTo and intro.look and intro.hud == "hold", "intro sequence")

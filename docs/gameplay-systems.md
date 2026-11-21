@@ -131,6 +131,10 @@ Pressing **F** (or the `FIRE` button) dispatches based on the hero's readied equ
 
 A critical kill (a First Strike or Sneak hit on an unaware foe with melee, bow, wand or a thrown dagger) or a boss kill has a 1-in-10 chance, and any kill by the oil flask a 1-in-2 chance, to replay as a slow-motion close-up before play continues; other kills never do. It is purely visual and never changes the outcome. Each weapon type has three versions (Executioner, Crimson Vertigo, Impact Frame), picked at random, never the same twice in a row. Any key, tap or button skips it. Settings > Kill cam turns it off. See the technical guide, section 2.7.
 
+### Death Cam
+
+Every death is filmed, 100% of the time, whatever the Kill cam setting. One of three variations plays, at random and never the same twice in a row: **Fallen** (rocked back by the blow, the hero sways and topples backward while the camera rises overhead), **Last Kneel** (drops to the knees facing the killer, bows, slumps face down, drained to grey and red) and **Spin Out** (an inked impact frame from overhead, the blow spins the hero round and down, the camera drifts up and away). It is bloody but never gory: the hero stays whole; blood sprays along the blow, splashes the floor and pools under the body. The end screen fades in over the end of the shot, with the fallen hero still lying where they fell. Input is held while it plays. See [animation-system.md](animation-system.md), section 5.1.
+
 ## 5. Items, Equipment, Charms & Consumables
 
 Defined in [`data.lua`](../data.lua) (`D.items` and `D.loot`):

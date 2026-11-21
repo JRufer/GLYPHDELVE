@@ -30,6 +30,7 @@ R.grade = { sat = 1, keepRed = 0, invert = 0, bright = 1 }
 R.solid = false             -- extrude actor layers (cinematic close-ups)
 R.proxies = {}              -- cinematic-only actors: a dead monster still on film
 R.heroPose = nil            -- cinematic pose for the hero (replaces the lunge)
+R.corpse = nil              -- the fallen hero's last pose, kept after the death cinematic
 R.hideItems = nil           -- tile index -> true: loot hidden until a gib reveals it
 R.cineProj = nil            -- a projectile the kill cam rides: { g, col, x, y, z, rot, glow }
 local MAX_SLICES = 14
@@ -376,6 +377,19 @@ local function drawStack(lay, x, y, z0, b, o)
   local pose, solid, only = o.pose, o.solid, o.only
   local bt = solid and bottoms(lay)
   local bsq, brc, brs = 1, 1, 0
+  -- a fall (death cinematic): kneel folds the legs (0..1); fall tips the whole
+  -- figure over about its feet (radians, pi/2 = lying flat) toward (fx, fy)
+  local kneel, fall, ffx, ffy = 0, 0, 0, 0
+  local fsin, fcos = 0, 1
+  if pose and (pose.fall or pose.kneel) then
+    kneel, fall = pose.kneel or 0, pose.fall or 0
+    ffx, ffy = pose.fx or 0, pose.fy or 0
+    fsin, fcos = math.sin(fall), math.cos(fall)
+  end
+  local function bend(z)
+    z = z - kneel * math.min(z, 0.55) * 0.8
+    return z * fcos + 0.03 * fsin, z * fsin
+  end
   if pose then
     x, y, z0 = x + (pose.dx or 0), y + (pose.dy or 0), z0 + (pose.dz or 0)
     bsq = pose.sq or 1
@@ -422,8 +436,14 @@ local function drawStack(lay, x, y, z0, b, o)
       end
       local wx, wy, sc = x + lx * zoom * bsq + ox, y + ly * zoom * bsq + oy, (L.s or 1) * zoom * bsq
       local gl, sh = (L.glow or 0) * gm, (L.sh or 0.55) * sm
+      local zb = bt and z0 + bt[i] + (zt - z0 - L.z)
+      if kneel > 0 or fall ~= 0 then
+        local zr, h = bend(zt - z0)
+        wx, wy, zt = wx + ffx * h, wy + ffy * h, z0 + zr
+        if zb then zb = math.min(zt, z0 + (bend(zb - z0))) end
+      end
       if bt then
-        solidPut(L.g, wx, wy, zt, z0 + bt[i] + (zt - z0 - L.z), col, b, sc, a, gl, rr, L.flip, sh, o.actor)
+        solidPut(L.g, wx, wy, zt, zb, col, b, sc, a, gl, rr, L.flip, sh, o.actor)
       else
         put(L.g, wx, wy, zt, col, b, sc, a, gl, rr, L.flip, sh, o.actor)
       end
@@ -897,7 +917,7 @@ function R.update(dt, G, rdt)
     q.x, q.y, q.z = q.x + q.vx * dt, q.y + q.vy * dt, q.z + q.vz * dt
     q.vz = q.vz - q.grav * dt
     if q.spin then q.rot = (q.rot or 0) + q.spin * dt end
-    if q.grow then q.scale = q.scale + q.grow * dt end
+    if q.grow then q.scale = math.min(q.maxScale or 1e9, q.scale + q.grow * dt) end
     if q.z < (q.floor or 0) then
       q.z = q.floor or 0; q.vz = -q.vz * (q.bounce or 0.4); q.vx = q.vx * 0.5; q.vy = q.vy * 0.5
       if q.spin then q.spin = q.spin * 0.4 end
@@ -1114,10 +1134,12 @@ function R.drawWorld(G, dim)
       end
     end
   end
-  if not G.dead and not G.backdrop then   -- the menu's backdrop has no hero
+  -- a dead hero is still drawn while the death cinematic films the fall, then
+  -- stays where they fell (R.corpse) under the end screen
+  if (not G.dead or R.heroPose or R.corpse) and not G.backdrop then   -- the menu's backdrop has no hero
     local ox, oy = lungeOff(p)
     local hop = math.sin(math.pi * p.hop) * 0.5
-    local hp = R.heroPose
+    local hp = R.heroPose or (G.dead and R.corpse)
     if hp then ox, oy = 0, 0 end
     if R.detailed and hp then
       local lay = playerStack(p)
@@ -1125,7 +1147,7 @@ function R.drawWorld(G, dim)
         drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, pose = gp, only = hp.trailPart or "weapon",
           alpha = 0.42 - k * 0.11, glowMul = 1.5 })
       end
-      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, pose = hp, solid = R.solid, look = hp.look })
+      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, white = (hp.dying and hp.white) or (not hp.dying and p.flash > 0), pose = hp, solid = R.solid, look = hp.look })
     elseif R.detailed then
       drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, solid = R.solid })
     else
