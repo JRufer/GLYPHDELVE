@@ -1417,17 +1417,19 @@ local function mmRebuild(G)
 end
 
 -- Draws the minimap with its top-left at (x, y); returns its width and height.
+-- The whole map, backing and markers included, is 30% transparent so the level shows through.
+local MM_ALPHA = 0.7
 function R.drawMinimap(G, x, y)
   local m = G.map
   local key = G.depth .. ":" .. G.turn .. ":" .. G.p.x .. ":" .. G.p.y .. ":" .. tostring(m)
   if key ~= mmKey then mmKey = key; mmRebuild(G) end
   local w, h = m.w * MS, m.h * MS
   local lg = love.graphics
-  lg.setColor(0, 0, 0, 0.85)
+  lg.setColor(0, 0, 0, 0.85 * MM_ALPHA)
   lg.rectangle("fill", x - 3, y - 3, w + 6, h + 6)
-  lg.setColor(C.dgrey[1], C.dgrey[2], C.dgrey[3], 0.6)
+  lg.setColor(C.dgrey[1], C.dgrey[2], C.dgrey[3], 0.6 * MM_ALPHA)
   lg.rectangle("line", x - 2.5, y - 2.5, w + 5, h + 5)
-  lg.setColor(1, 1, 1, 1)
+  lg.setColor(1, 1, 1, MM_ALPHA)
   lg.draw(mmImg, x, y, 0, MS, MS)
   -- markers: a 3x3 dot centred on the tile so they read at this size
   local pulse = 0.75 + 0.25 * math.sin(love.timer.getTime() * 4)
@@ -1436,13 +1438,13 @@ function R.drawMinimap(G, x, y)
     if col then
       local tx, ty = (i - 1) % m.w, math.floor((i - 1) / m.w)
       local a = m.t[i] == "stairs" and pulse or 1
-      lg.setColor(col[1], col[2], col[3], a)
+      lg.setColor(col[1], col[2], col[3], a * MM_ALPHA)
       lg.rectangle("fill", x + tx * MS - 0.5, y + ty * MS - 0.5, MS + 1, MS + 1)
     end
   end
   local p = G.p
   local blink = (love.timer.getTime() * 2) % 1 < 0.7 and 1 or 0.35
-  lg.setColor(C.red[1], C.red[2], C.red[3], blink)
+  lg.setColor(C.red[1], C.red[2], C.red[3], blink * MM_ALPHA)
   lg.rectangle("fill", x + (p.x - 1) * MS - 1, y + (p.y - 1) * MS - 1, MS + 2, MS + 2)
   lg.setColor(1, 1, 1, 1)
   return w, h
