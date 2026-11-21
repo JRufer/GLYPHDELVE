@@ -12,6 +12,7 @@ local Cine = require "cine"
 local Portrait = require "portrait"
 local Logo = require "logo"
 local Gen = require "gen"
+local Edge = require "edge"
 local drawCodexPortrait
 local VERSION = "v0.1"
 -- build.sh writes buildinfo.lua ("build 61") into packaged builds; running from source has none
@@ -59,6 +60,7 @@ local function closeMenu() menu = nil end
 Game.ui.menu, Game.ui.close = openMenu, closeMenu
 Game.fx.float, Game.fx.burst, Game.fx.shake, Game.fx.shot = R.float, R.burst, R.shake, R.shot
 Game.fx.sfx = S.play
+Game.fx.levelup = Edge.pulse   -- screen edges pulse gold (edge.lua)
 -- kill cam (cine.lua): some kills replay in slow motion; never under the headless self-test
 Cine.init { R = R, S = S, Game = Game }
 if not os.getenv("GD_LOGIC") then Game.fx.kill = Cine.onKill end
@@ -277,7 +279,7 @@ local titleItems = T.mobile and { "Start", "Level select", "Legacy", "Codex", "S
   or { "Start", "Level select", "Legacy", "Codex", "Settings", "Fullscreen", "Quit" }
 
 local function startRun(level, hero)
-  R.clearFx(); Cine.reset()
+  R.clearFx(); Cine.reset(); Edge.reset()
   closeMenu()
   G = Game.newRun(save, level, hero)
   R.snapCam(G)
@@ -340,7 +342,7 @@ local function panBackdrop(dt)
 end
 
 toTitle = function()
-  R.clearFx(); Cine.reset()
+  R.clearFx(); Cine.reset(); Edge.reset()
   G = Game.newRun(save) -- backdrop
   startBackdrop()
   R.snapCam(G)
@@ -609,6 +611,19 @@ local function testDrive(dt)
     elseif r == 9 then Game.wait() else Game.fire() end
   elseif menu and state ~= "title" and not os.getenv("GD_MENU") and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
   -- GD_FRAMES=n: n quick frames (every 4th) for an animated look at the waves, then quit
+  -- GD_EDGE=poison|hurt|both|gold: hold an edge tint and take one still (edge.png)
+  local ge = os.getenv("GD_EDGE")
+  if ge and state == "play" then
+    local p = G.p
+    if ge == "hurt" or ge == "both" then p.hp = math.max(1, math.floor(p.maxhp * 0.15)) else p.hp = p.maxhp end
+    if ge == "poison" or ge == "both" then p.poison = 9 end
+    if ge == "gold" and frame == 60 then Edge.pulse() end
+    if frame == (ge == "gold" and 64 or 120) then
+      love.graphics.captureScreenshot("edge-" .. ge .. ".png"); print("EDGE", ge)
+    end
+    if frame > 130 then love.event.quit() end
+    return
+  end
   local nf = tonumber(os.getenv("GD_FRAMES") or "")
   if nf then
     if frame > 30 and frame % 4 == 0 then
@@ -673,6 +688,7 @@ function love.update(dt)
   local wdt = Cine.update(dt)       -- world time: slowed or frozen by a kill cam
   R.update(wdt, G, dt)
   Cine.late()
+  Edge.update(dt, G, state == "play")
   S.update(dt, ambience())
   if G then
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
@@ -821,6 +837,7 @@ function love.draw()
   R.finish()
   if state == "title" and not menu then local _, oy = origin(); Logo.draw(R.W / 2, oy + 24, LOGO_W) end
   if menu and menu.portraits then drawCodexPortrait() end
+  if state ~= "title" then Edge.draw(Cine.active and 0.35 or 1) end   -- status tint at the screen edges
   Cine.draw()
   if not Cine.hudHidden() then T.draw() end
 end

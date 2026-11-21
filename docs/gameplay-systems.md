@@ -61,6 +61,19 @@ Every player action that consumes time calls `endTurn()` in [`game.lua`](../game
 6. **Shield Brace Reset & FOV**:
    - Clears `p.brace` (unless `Game.wait()` re-applies it for the upcoming monster phase) and recomputes Field of View (`Game.computeFOV()`).
 
+### Screen-edge status tint (`edge.lua`)
+
+A faint glow around the window edges reports the hero's condition without reading the HUD. It is presentation only (it reads `G`, never writes it) and fades in and out smoothly.
+
+| State | Colour | Behaviour |
+| :--- | :--- | :--- |
+| Poisoned (`p.poison > 0`) | Green | Slow breathe, wide soft band. |
+| Low health (HP at 30% or less) | Red | Soft heartbeat; grows a little stronger as HP falls. |
+| Both | Red edge, green ring | The green steps inward so the two never mix. |
+| Level up | Gold | One pulse (`Game.fx.levelup` → `Edge.pulse`), fades in about 1.4 s. |
+
+Peak opacities are kept low (about 0.13 to 0.24) so the tint is felt more than seen. During a cinematic it drops to 35%, since the cinematic carries its own grade. Preview with `GD_TEST=5 GD_EDGE=poison|hurt|both|gold` (writes `edge-<state>.png` to the save folder).
+
 ---
 
 ## 4. Combat System
