@@ -17,6 +17,11 @@ local CAMH = 9              -- camera height in tiles
 local CELL, PITCH = 8, 10
 
 R.cam = { x = 0, y = 0 }
+-- Camera zoom: a pure 2D magnification of the projected world (perspective and
+-- the tilt lean are unchanged). R.zoom is the live value; the Zoom setting
+-- (cfg.zoom) is where it rests. ZTS is the zoomed tile pitch used by put().
+R.zoom = 1
+local ZTS = TS
 -- Tilt parallax: tipping the phone slides the eye up to LEAN tiles, so tall
 -- glyph stacks lean the other way, like looking into the screen from an angle.
 -- Ground level (z = 0) never moves, so tap-to-move picking is unaffected.
@@ -62,7 +67,7 @@ local windNow = 0           -- wind at the tile being drawn (0 under ground)
 local windMap               -- map the wind direction was picked for
 
 -- player settings (main.lua Settings menu); 0.5 on the two enemy sliders = the default look
-local cfg = { tilt = 2.0, contrast = 0.5, saturation = 0.5 }
+local cfg = { tilt = 2.0, contrast = 0.5, saturation = 0.5, zoom = 1.25 }
 -- phone tilt as -1..1 per axis (0 with no sensor or the Tilt setting at 0), for UI
 -- such as the codex card; follows the same smoothing as the world's lean
 function R.tiltNorm()
@@ -216,10 +221,11 @@ local function put(ch, wx, wy, z, col, b, scale, alpha, glow, rot, flip, sh, act
   local qi = QI[ch]
   if not qi then return end
   local k = CAMH / d
-  local sx = R.W / 2 + ((wx - R.cam.x) * k - R.lean.x * (k - 1)) * TS
-  local sy = R.H / 2 + ((wy - R.cam.y) * k - R.lean.y * (k - 1)) * TS
-  local s = qi.unit * k * (scale or 1)
-  if sx < -40 or sy < -40 or sx > R.W + 40 or sy > R.H + 40 then return end
+  local sx = R.W / 2 + ((wx - R.cam.x) * k - R.lean.x * (k - 1)) * ZTS
+  local sy = R.H / 2 + ((wy - R.cam.y) * k - R.lean.y * (k - 1)) * ZTS
+  local s = qi.unit * k * (scale or 1) * R.zoom
+  local mg = 40 * math.max(1, R.zoom)
+  if sx < -mg or sy < -mg or sx > R.W + mg or sy > R.H + mg then return end
   local a = alpha or 1
   if d < 5 then a = a * math.max(0, (d - 1.5) / 3.5) end
   if a <= 0.02 then return end
@@ -254,7 +260,7 @@ local function put(ch, wx, wy, z, col, b, scale, alpha, glow, rot, flip, sh, act
   bk[n + 10] = rot or 0
   bk[n + 11] = flip and -1 or 1
   bk[n + 12] = sh or 0
-  bk[n + 13] = math.max(1, (2.5 * k + z * 3) * TS / 52)  -- drop shadow grows with height
+  bk[n + 13] = math.max(1, (2.5 * k + z * 3) * ZTS / 52)  -- drop shadow grows with height
   bk.n = n + STRIDE
 end
 
@@ -285,6 +291,7 @@ local function drawStack(lay, x, y, z0, b, o)
   local zoom, alpha, gm, sm = o.zoom or 1, o.alpha or 1, o.glowMul or 1, o.shMul or 1
   local sat, white, hi = o.sat, o.white, o.hiAlpha
   local sw, flat = o.sway, o.flat
+  local look = o.look
   local wdx, wdy = R.windDir.x, R.windDir.y
   for i = 1, #lay do
     local L = lay[i]
@@ -300,7 +307,17 @@ local function drawStack(lay, x, y, z0, b, o)
       ox, oy = wdx * m - wdy * fl * 0.02, wdy * m + wdx * fl * 0.02
       rr = (rr or 0) + wdx * m * (flat and 2.2 or 0.6) + fl * 0.05
     end
-    put(L.g, x + (L.dx or 0) * zoom + ox, y + (L.dy or 0) * zoom + oy, z0 + L.z, col, b, (L.s or 1) * zoom, a,
+    local ldx, ldy = L.dx or 0, L.dy or 0
+    if look and L.z > 0.5 then
+      -- turn the head (and a little of the shoulders) about the figure's axis:
+      -- full turn from z 0.9 up, easing to none at the waist
+      local w = math.min(1, (L.z - 0.5) / 0.4)
+      local ang = look * w * w
+      local c, sn = math.cos(ang), math.sin(ang)
+      ldx, ldy = ldx * c - ldy * sn, ldx * sn + ldy * c
+      rr = (rr or 0) + ang
+    end
+    put(L.g, x + ldx * zoom + ox, y + ldy * zoom + oy, z0 + L.z, col, b, (L.s or 1) * zoom, a,
       (L.glow or 0) * gm, rr, L.flip, (L.sh or 0.55) * sm, o.actor)
   end
 end
@@ -652,6 +669,77 @@ end
 function R.shake(a) R.shakeAmt = math.min(10, R.shakeAmt + a) end
 function R.clearFx() parts = {}; ripples = {} end
 
+-- LEVEL INTRO ------------------------------------------------------------
+-- Each new level opens on a close-up of the hero filling most of the screen:
+-- they look left, then right, then the camera pulls back fast to the Zoom
+-- setting. Any input during the close-up cuts straight to the pull-back.
+local INTRO_CLOSE = 9            -- magnification of the close-up
+local INTRO_OUT = 2.05           -- when the pull-back starts, s
+local INTRO_OUT_LEN = 0.5        -- how long the pull-back takes, s
+-- head angle keyframes { t, radians }: + turns the face (screen-down) toward screen left
+local LOOK_KEYS = { { 0, 0 }, { 0.45, 0 }, { 0.8, 1.0 }, { 1.1, 1.0 }, { 1.55, -1.0 }, { 1.85, -1.0 }, { 2.15, 0 } }
+R.intro = nil                    -- { t } while the intro plays
+R.introEnabled = true
+local function smooth(t) return t * t * (3 - 2 * t) end
+local function lookAt(t)
+  for i = 2, #LOOK_KEYS do
+    local a, b = LOOK_KEYS[i - 1], LOOK_KEYS[i]
+    if t <= b[1] then return a[2] + (b[2] - a[2]) * smooth((t - a[1]) / (b[1] - a[1])) end
+  end
+  return 0
+end
+function R.startIntro() if R.introEnabled then R.intro = { t = 0 } end end
+-- true while the close-up holds (input should skip rather than act)
+function R.introHolding() return R.intro ~= nil and R.intro.t < INTRO_OUT end
+function R.skipIntro() if R.introHolding() then R.intro.t = INTRO_OUT end end
+-- head turn for the hero during the intro, or nil
+function R.introLook() return R.intro and lookAt(R.intro.t) or nil end
+-- Idle creep: standing still for IDLE_DELAY s eases the camera in another 10%
+-- over IDLE_IN s; stepping away eases it back out twice as fast, and each step
+-- also takes off at least half of what had built up, so it is gone by the
+-- second step however quickly you move.
+local IDLE_DELAY, IDLE_IN, IDLE_EXTRA = 1.5, 5, 0.10
+local idle = { f = 0, shown = 0, still = 0, x = nil, y = nil, from = nil, steps = 0 }
+local function updateIdle(dt, p)
+  if p.x ~= idle.x or p.y ~= idle.y then
+    if idle.x then   -- a step (not a new level)
+      idle.from = idle.from or idle.f
+      idle.steps = idle.steps + 1
+      idle.f = math.min(idle.f, idle.from * math.max(0, 1 - idle.steps / 2))
+    end
+    idle.x, idle.y, idle.still = p.x, p.y, 0
+  end
+  idle.still = idle.still + dt
+  if R.intro then idle.f, idle.still = 0, 0
+  elseif idle.still > IDLE_DELAY then idle.f = math.min(1, idle.f + dt / IDLE_IN); idle.from, idle.steps = nil, 0
+  else idle.f = math.max(0, idle.f - dt * 2 / IDLE_IN) end
+  if idle.f == 0 then idle.from, idle.steps = nil, 0 end
+  -- follow quickly so a per-step cut reads as a fast ease rather than a jump
+  idle.shown = idle.shown + (idle.f - idle.shown) * math.min(1, dt * 10)
+  return 1 + IDLE_EXTRA * smooth(idle.shown)
+end
+
+local function updateZoom(dt, p)
+  local target = (cfg.zoom or 1) * updateIdle(dt, p)
+  local it = R.intro
+  if it then
+    it.t = it.t + dt
+    if it.t >= INTRO_OUT + INTRO_OUT_LEN then
+      R.intro = nil
+      R.zoom = target
+    else
+      -- ease in/out in log space so the pull-back feels like a steady dolly, quick but not a snap
+      local u = math.max(0, math.min(1, (it.t - INTRO_OUT) / INTRO_OUT_LEN))
+      u = u < 0.5 and 4 * u * u * u or 1 - (-2 * u + 2) ^ 3 / 2
+      R.zoom = math.exp(math.log(INTRO_CLOSE) + (math.log(target) - math.log(INTRO_CLOSE)) * u)
+    end
+  else
+    -- the Zoom slider glides rather than jumps
+    R.zoom = math.exp(math.log(R.zoom) + (math.log(target) - math.log(R.zoom)) * math.min(1, dt * 10))
+  end
+  ZTS = TS * R.zoom
+end
+
 function R.update(dt, G)
   R.time = R.time + dt
   R.shakeAmt = math.max(0, R.shakeAmt - dt * 30)
@@ -660,7 +748,7 @@ function R.update(dt, G)
     rp.t = rp.t + dt
     if rp.t >= RIP_LIFE then table.remove(ripples, i) end
   end
-  if not G then return end
+  if not G then R.intro = nil; R.zoom = 1; ZTS = TS; return end
   local p = G.p
   if G.map ~= windMap then   -- a new map, a new prevailing wind
     windMap = G.map
@@ -668,7 +756,11 @@ function R.update(dt, G)
     R.windDir.x, R.windDir.y = math.cos(a), math.sin(a)
   end
   local dl = Game.skyLight()
-  if G.snap then G.snap = nil; R.cam.x, R.cam.y = p.x, p.y; R.day = dl end
+  if G.snap then
+    G.snap = nil; R.cam.x, R.cam.y = p.x, p.y; R.day = dl
+    if G.backdrop then R.intro = nil else R.startIntro() end
+  end
+  if G.backdrop then R.zoom = 1; ZTS = TS else updateZoom(dt, p) end
   R.day = R.day + (dl - R.day) * math.min(1, dt * 1.5)
   local ox, oy = Tilt.offset()
   local lean, gain = LEAN * cfg.tilt, TILT_GAIN * cfg.tilt   -- cfg.tilt: 1 = build 20, 2 = default
@@ -772,12 +864,14 @@ function R.drawWorld(G, dim)
   local map, p = G.map, G.p
   -- gentle idle sway so the parallax is always alive
   local camx0, camy0 = R.cam.x, R.cam.y
-  R.cam.x = camx0 + math.sin(R.time * 0.35) * 0.18 + (love.math.random() - 0.5) * R.shakeAmt * 0.03
-  R.cam.y = camy0 + math.cos(R.time * 0.27) * 0.14 + (love.math.random() - 0.5) * R.shakeAmt * 0.03
+  local swk = math.min(1, 1.5 / R.zoom)   -- keep the drift a few pixels on screen when zoomed in
+  R.cam.x = camx0 + (math.sin(R.time * 0.35) * 0.18 + (love.math.random() - 0.5) * R.shakeAmt * 0.03) * swk
+  R.cam.y = camy0 + (math.cos(R.time * 0.27) * 0.14 + (love.math.random() - 0.5) * R.shakeAmt * 0.03) * swk
   local day = R.day
   local flick = 0.96 + 0.04 * math.sin(R.time * 9) * math.sin(R.time * 2.3)
   flick = flick + (1 - flick) * day
-  local rx, ry = math.ceil(19 * R.W / R.MINW), math.ceil(12 * R.H / R.MINH)  -- wider/taller screens see more
+  -- wider/taller screens see more, zooming in sees less
+  local rx, ry = math.ceil(19 * R.W / R.MINW / R.zoom) + 1, math.ceil(12 * R.H / R.MINH / R.zoom) + 1
   local x0, x1 = math.max(1, math.floor(camx0 - rx)), math.min(map.w, math.ceil(camx0 + rx))
   local y0, y1 = math.max(1, math.floor(camy0 - ry)), math.min(map.h, math.ceil(camy0 + ry))
   local windy = D.outdoor[map.biome]
@@ -857,7 +951,8 @@ function R.drawWorld(G, dim)
     local ox, oy = lungeOff(p)
     local hop = math.sin(math.pi * p.hop) * 0.5
     if R.detailed then
-      drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0 })
+      drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim,
+        { zoom = 1.4, actor = true, white = p.flash > 0, look = R.introLook() })
     else
       put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
     end
@@ -908,9 +1003,9 @@ function R.drawWorld(G, dim)
   -- daytime: dark pool under the player so colour near you stands against black
   if R.day > 0.01 then
     local k = CAMH / (CAMH - 0.5)   -- centre on the @ as drawn (it floats at z 0.5)
-    local sx = R.W / 2 + ((p.rx - R.cam.x) * k - R.lean.x * (k - 1)) * TS
-    local sy = R.H / 2 + ((p.ry - R.cam.y) * k - R.lean.y * (k - 1)) * TS
-    local rad = NEAR_R * TS * 1.7
+    local sx = R.W / 2 + ((p.rx - R.cam.x) * k - R.lean.x * (k - 1)) * ZTS
+    local sy = R.H / 2 + ((p.ry - R.cam.y) * k - R.lean.y * (k - 1)) * ZTS
+    local rad = NEAR_R * ZTS * 1.7
     love.graphics.setColor(1, 1, 1, R.day * 0.85 * math.min(1, dim * 1.5))
     love.graphics.draw(pool, sx, sy, 0, rad * 2 / 128, rad * 2 / 128, 64, 64)
   end
