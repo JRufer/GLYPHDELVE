@@ -329,12 +329,11 @@ local function killMon(m)
     m.stuck = nil
   end
   if m.arrows then
-    -- the Amazon always recovers every arrow from a fallen foe; others need the Huntress Knife
-    if G.hero == "amazon" then
-      dropNear(m.x, m.y, Game.newItem("arrows", m.arrows))
-    elseif Game.relic("huntknife") then
+    -- the Amazon recovers 90% of arrows from a fallen foe innately; others need the Huntress Knife (75%)
+    local rate = G.hero == "amazon" and Game.AMAZON_ARROW_RECOVER or (Game.relic("huntknife") and Game.ARROW_RECOVER)
+    if rate then
       local n = 0
-      for _ = 1, m.arrows do if rnd() < Game.ARROW_RECOVER then n = n + 1 end end
+      for _ = 1, m.arrows do if rnd() < rate then n = n + 1 end end
       if n > 0 then dropNear(m.x, m.y, Game.newItem("arrows", n)) end
     end
     m.arrows = nil
@@ -829,6 +828,7 @@ end
 -- wand roll + its plus + half the level (x2 on a sleeper). A charge comes back
 -- every MANA_RECHARGE turns (MANA_FOCUS with the Focus Crystal).
 Game.ARROW_RECOVER = 0.75
+Game.AMAZON_ARROW_RECOVER = 0.90
 Game.MANA_RECHARGE = 7
 Game.MANA_FOCUS = 5
 Game.CAST_RANGE = 8

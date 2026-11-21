@@ -18,7 +18,7 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 | :--- | :--- | :--- | :--- |
 | Max health | 20 | 16 | 24 |
 | Max energy | 3 | 3 | 3 |
-| Starting kit | Dagger | Wand (off hand), Dagger (main hand) | Bow, 6 Arrows, Dagger |
+| Starting kit | Dagger | Wand (off hand), Dagger (main hand) | Bow, 2 Arrows, Dagger |
 | Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
 | Melee bonus | none | none | +1 damage on every melee hit |
 | **F** does | Throws the readied dagger | Casts a magic bolt | Looses an arrow |
@@ -102,7 +102,7 @@ The toughest hero, strongest in melee, and an archer from the first turn.
 | :--- | :--- |
 | Max health / energy | 24 / 3 |
 | Melee bonus | +1 damage on every melee hit (`melee = 1`) |
-| Starting kit | Bow (readied), 6 Arrows, Dagger (readied), 2 Food, 1 Medicine |
+| Starting kit | Bow (readied), 2 Arrows, Dagger (readied), 2 Food, 1 Medicine |
 
 The Dagger is there so she has a melee weapon; she cannot throw it.
 
@@ -110,7 +110,7 @@ The Dagger is there so she has a melee weapon; she cannot throw it.
 - **F** looses an arrow at the nearest visible monster within **9** tiles. Uses 1 Arrow; **85%** to hit.
 - Damage: a bow roll (3–6) + the bow's plus + half the hero's level; doubled on a sleeping target. The bow loses 1 durability per shot (45 when new).
 - More Arrows are found as loot in bundles of 5–10.
-- **Innate Arrow Retrieval**: The Amazon **always** retrieves her arrows from fallen enemies as a drop (`100%` recovery, without needing any relic). If the player shoots 2 arrows at an enemy (`m.arrows`), that enemy is guaranteed (`100%` chance) to drop at least 2 arrows on kill.
+- **Innate Arrow Retrieval**: The Amazon always retrieves arrows from fallen enemies as a drop without needing a relic — each arrow shot at an enemy (`m.arrows`) has a **90%** chance (`Game.AMAZON_ARROW_RECOVER = 0.90`) to be recovered when that enemy dies.
 
 ---
 

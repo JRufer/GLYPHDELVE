@@ -109,13 +109,15 @@ return function(save)
   for _ = 1, 4 do Game.wait() end; assert(p.mana == 0); Game.wait(); assert(p.mana == 1, "Focus Crystal: every 5 turns")
   assert(Game.addItem(Game.newItem("vessel")) and p.maxMana == 4 and #p.bag == 4, "Mana Vessel adds a charge, no bag slot")
   Game.throw(); assert(p.weapon, "the Mage does not throw daggers")
-  -- Amazon: bow and 6 arrows; every arrow shot at a foe is always recovered when it falls
+  -- Amazon: bow and 2 arrows; each arrow shot at a foe has a 90% chance to be recovered when it falls
   m = duel("amazon")
-  assert(p.bow and Game.has("arrows").n == 6, "amazon kit")
-  Game.fire(); Game.fire()
-  assert(m.arrows == 2, "two arrows shot into a foe stay with it")
-  finish(m)
-  assert(ground("arrows") >= 2, "shooting 2 arrows guarantees at least 2 arrows dropped on kill")
+  assert(p.bow and Game.has("arrows").n == 2, "amazon kit")
+  Game.addItem(Game.newItem("arrows", 40))
+  for _ = 1, 20 do Game.fire() end
+  local stuck = m.arrows
+  assert(stuck == 20, "arrows shot by the Amazon stay with the foe")
+  Game.AMAZON_ARROW_RECOVER = 1; finish(m); Game.AMAZON_ARROW_RECOVER = 0.90
+  assert(ground("arrows") == stuck, "Amazon recovers arrows from fallen foes (90% each)")
   -- Warrior: throws daggers; they come back (always) only with the Bandolier
   for _, belt in ipairs { false, true } do
     m = duel("warrior")
