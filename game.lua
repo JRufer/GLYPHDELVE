@@ -101,10 +101,18 @@ local function addItem(it)
   if #p.bag >= Game.bagCap() then return false end
   p.bag[#p.bag + 1] = it
   G.save.codex[it.id] = true
-  if it.id == "dagger" and not p.weapon then it.eq = true; p.weapon = it end -- recovered daggers come back to hand
+  if it.id == "dagger" and not p.weapon then it.eq = true; p.weapon = it end -- if hands are empty, a dagger acts as the close-combat weapon too
   return true
 end
 Game.addItem = addItem
+
+function Game.daggerCount()
+  local n = 0
+  if G and G.p then
+    for _, it in ipairs(G.p.bag) do if it.id == "dagger" then n = n + 1 end end
+  end
+  return n
+end
 
 local function dropNear(x, y, it)
   for r = 0, 3 do
@@ -291,9 +299,16 @@ function Game.newRun(save, level, hero)
     relics = {}, mana = h.mana or 0, maxMana = h.mana or 0, manaTick = 0, hero = h.id }
   p.maxhp, p.maxen = p.hp, p.en
   G.p = p
-  for _, id in ipairs(h.kit) do
+  for i, id in ipairs(h.kit) do
     local it = Game.newItem(id)
-    if id == "dagger" and (lg.armory or 0) >= 1 then it = Game.newItem("sword"); if lg.armory >= 2 then it.plus = 1 end end
+    if i == 1 and (lg.armory or 0) >= 1 then
+      if id == "dagger" then
+        it = Game.newItem("sword")
+        if lg.armory >= 2 then it.plus = 1 end
+      elseif id == "sword" then
+        it.plus = lg.armory
+      end
+    end
     p.bag[#p.bag + 1] = it
     local slot = Game.slotOf(it)
     if slot and not p[slot] then p[slot] = it; it.eq = true end
@@ -796,8 +811,8 @@ function Game.fire()
   local p = G.p
   if p.wand then return Game.cast() end
   if not p.bow then
-    if p.weapon and p.weapon.id == "dagger" then
-      if Game.hero().throws then return Game.throw() end
+    if Game.hero().throws then return Game.throw() end
+    if (p.weapon and p.weapon.id == "dagger") or has("dagger") then
       msg("Only the Warrior throws daggers") return
     end
     msg("No bow equipped") return
@@ -853,26 +868,38 @@ function Game.cast()
 end
 
 -- THROWN DAGGERS ------------------------------------------------------------
--- Throw the equipped dagger at the nearest visible foe for 2.25x a dagger roll
--- (5-9 base, stronger than an arrow's 3-6; x2 again on a sleeper). The next
--- dagger in the bag is readied. Each thrown dagger sticks in its target and
--- always drops (100% chance) when that monster dies. Only the Warrior throws.
+-- Throw a dagger at the nearest visible foe for 2.25x a dagger roll (5-9 base,
+-- stronger than an arrow's 3-6; x2 again on a sleeper). Requires a main weapon
+-- (like a sword or bow, or a dagger in hand) equipped; when another main weapon
+-- is equipped it handles close combat and daggers in the bag act as projectiles
+-- (unless a dagger is the only weapon in your hand, in which case it is both).
+-- Each thrown dagger sticks in its target and always drops (100% chance) when
+-- that monster dies. Only the Warrior throws.
 Game.THROW_RANGE = 7
 Game.THROW_MULT = 2.25
 function Game.throw()
   if G.dead or G.won then return end
   local p = G.p
-  local w = p.weapon
   if not Game.hero().throws then msg("Only the Warrior throws daggers") return end
-  if not (w and w.id == "dagger") then msg("Ready a dagger to throw it") return end
+  if not (p.weapon or p.bow) then msg("Equip a main weapon to throw daggers") return end
+  local w
+  for _, it in ipairs(p.bag) do
+    if it.id == "dagger" and it ~= p.weapon then w = it break end
+  end
+  if not w and p.weapon and p.weapon.id == "dagger" then w = p.weapon end
+  if not w then msg("Out of daggers") return end
   local d = D.items.dagger
   if p.en < d.en then msg("Too tired to throw. Wait to catch your breath") return end
   local m = nearestFoe(Game.THROW_RANGE)
   if not m then msg("No target in sight") return end
   p.en = p.en - d.en
+  local wasMain = (p.weapon == w)
   for i, it in ipairs(p.bag) do if it == w then table.remove(p.bag, i) break end end
-  w.eq = nil; p.weapon = nil
-  for _, it in ipairs(p.bag) do if it.id == "dagger" then it.eq = true; p.weapon = it; break end end
+  w.eq = nil
+  if wasMain then
+    p.weapon = nil
+    for _, it in ipairs(p.bag) do if it.id == "dagger" then it.eq = true; p.weapon = it; break end end
+  end
   Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
   Game.fx.sfx("swing")
   local dmg = rnd(d.dmg[1], d.dmg[2]) + (w.plus or 0) + math.floor((p.lv - 1) / 2)
@@ -888,7 +915,7 @@ function Game.throw()
   p.attacked = true
   p.sneak = false
   hurtMon(m, dmg)
-  if not p.weapon then msg("Out of daggers") end
+  if Game.daggerCount() == 0 then msg("Out of daggers") end
   endTurn()
 end
 

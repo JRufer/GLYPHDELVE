@@ -30,7 +30,7 @@ At the start of a run (`Game.newRun` in [`game.lua`](../game.lua)):
 | **Armor (`Game.armor()`)** | `0` | Equipped armor (`+1` Cloak, `+2` Mail) + `Scale` charm (`+1`) | Subtracted from incoming physical attacks (minimum 1 damage taken unless blocked). |
 | **Bag Capacity (`Game.bagCap()`)** | `10` slots | `+2` slots per rank of **Packrat** (up to 16) | Stackable items (`stack = true`) share a single slot per item ID; coins (`gold`) and relics (`kind = "relic"`) do not use a slot. |
 | **Light Radius (`Game.lightRadius()`)** | `6` tiles | `+1` per rank of **Lantern**; `+2` if carrying **Cinder** charm | Controls personal illumination falloff inside the 11-tile FOV radius. |
-| **Starting Gear** | Hero kit (`Dagger` for Warrior; `Wand + Dagger` for Mage; `Bow + 2 Arrows + Dagger` for Amazon) + 2 Food, 1 Medicine | **Armory** upgrades starting Dagger to Sword / Sword +1; **Larder** adds `+1` Food & `+1` Medicine per rank | Starting gear is automatically equipped. |
+| **Starting Gear** | Hero kit (`Sword + Dagger` for Warrior; `Wand + Dagger` for Mage; `Bow + 2 Arrows + Dagger` for Amazon) + 2 Food, 1 Medicine | **Armory** upgrades starting main weapon (+1/+2 Sword for Warrior; Sword / Sword +1 for Mage/Amazon); **Larder** adds `+1` Food & `+1` Medicine per rank | Starting main weapon/off-hand is automatically equipped. |
 
 ---
 
@@ -96,12 +96,13 @@ Pressing **F** (or the `FIRE` button) dispatches based on the hero's readied equ
    - Consumes `1` arrow and `1` bow durability, marks `p.attacked = true`, and has an **85% hit chance**:
      - Damage: `random(3, 6) + bow.plus + floor((lv - 1) / 2)` (doubled on a sleeping target).
      - **Arrow Recovery**: The Amazon starts with **2 arrows** and innately recovers **90% of arrows** (`Game.AMAZON_ARROW_RECOVER = 0.90`) shot at an enemy when that enemy dies (other heroes recover 75% per hit arrow if holding the **Huntress Knife** relic).
-3. **Thrown Daggers (`Game.throw`, Warrior with an equipped Dagger)**:
-   - Requires the **Warrior** (`throws = true`) and a readied **Dagger** (also triggered directly by **T**).
+3. **Thrown Daggers (`Game.throw`, Warrior)**:
+   - Requires the **Warrior** (`throws = true`), an equipped main weapon (`p.weapon` or `p.bow`, such as a Sword or Bow), and a **Dagger** in the bag (or a Dagger as the sole weapon in hand). Triggered by **F** (when no bow is readied) or **T** (even if a bow is readied).
+   - When another main weapon is equipped (e.g., a Sword), that weapon is used for close-combat melee attacks and daggers in the bag act purely as projectiles. If a Dagger is the *only* weapon in hand, it acts as both a close-combat weapon and a throwable projectile.
    - Targets the nearest visible monster within **7 tiles** (`Game.THROW_RANGE`), costs **1 Energy**, and **always hits**.
    - Deals **`2.25x`** a dagger roll (`Game.THROW_MULT = 2.25`, giving **5–9 base damage** — stronger than an arrow's 3–6), doubled again (`2x`) on a sleeping target.
-   - Consumes `1` dagger durability, automatically readies the next dagger in the bag, and sticks the thrown dagger into the enemy (`m.stuck`).
-   - **100% Dagger Recovery**: When the enemy dies, every thrown dagger stuck in it **always drops** (`100%` chance) beside its body. Walking over a dropped dagger with an empty main hand automatically re-equips it.
+   - Consumes `1` dagger durability and sticks the thrown dagger into the enemy (`m.stuck`).
+   - **100% Dagger Recovery**: When the enemy dies, every thrown dagger stuck in it **always drops** (`100%` chance) beside its body. Walking over a dropped dagger returns it to the bag as a projectile (or re-equips it if the main hand is empty).
 
 ### Defense, Blocking & Damage Reduction (`hurtPlayer` in [`game.lua`](../game.lua))
 - **Piercing Damage** (`pierce = true`, used by starvation, poison, lava, and traps): Bypasses shield blocking and armor completely.

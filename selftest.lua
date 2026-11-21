@@ -118,13 +118,22 @@ return function(save)
   assert(stuck == 20, "arrows shot by the Amazon stay with the foe")
   Game.AMAZON_ARROW_RECOVER = 1; finish(m); Game.AMAZON_ARROW_RECOVER = 0.90
   assert(ground("arrows") == stuck, "Amazon recovers arrows from fallen foes (90% each)")
-  -- Warrior: throws daggers; they always drop (100% recovery) when the foe falls, and hit harder than arrows
+  -- Warrior: starts with a Sword (main weapon) and a Dagger (projectile); throws daggers while keeping the Sword for close combat;
+  -- if a dagger is the only weapon in hand, it acts as both close-combat and projectile weapon.
   m = duel("warrior")
-  assert(p.weapon.id == "dagger" and p.maxMana == 0, "warrior kit")
+  assert(p.weapon and p.weapon.id == "sword" and Game.daggerCount() == 1 and p.maxMana == 0, "warrior kit: sword equipped + dagger in bag")
   assert(math.floor(D.items.dagger.dmg[1] * Game.THROW_MULT + 0.5) > D.items.bow.dmg[1]
      and math.floor(D.items.dagger.dmg[2] * Game.THROW_MULT + 0.5) > D.items.bow.dmg[2], "thrown dagger does more damage than an arrow")
-  Game.fire(); assert(not p.weapon and m.stuck and #m.stuck == 1, "the dagger is thrown and sticks")
+  Game.fire()
+  assert(p.weapon and p.weapon.id == "sword" and Game.daggerCount() == 0 and m.stuck and #m.stuck == 1, "throwing dagger keeps sword equipped")
   finish(m)
   assert(ground("dagger") == 1, "thrown daggers are always recovered (100% chance) on kill")
+  -- Fallback: when a dagger is the only weapon in hand, it can be used for melee and thrown
+  m = duel("warrior")
+  p.bag = { Game.newItem("dagger") }; p.weapon = p.bag[1]; p.weapon.eq = true
+  Game.fire()
+  assert(not p.weapon and m.stuck and #m.stuck == 1, "solo equipped dagger can also be thrown")
+  finish(m)
+  assert(ground("dagger") == 1, "solo thrown dagger recovered on kill")
   print("SELFTEST OK", "menus", menus)
 end

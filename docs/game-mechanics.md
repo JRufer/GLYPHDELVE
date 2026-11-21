@@ -20,12 +20,12 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 | :--- | :--- | :--- | :--- |
 | Max health | 20 | 12 | 24 |
 | Max energy | 3 | 3 | 3 |
-| Starting kit | Dagger | Wand (off hand), Dagger (main hand) | Bow, 2 Arrows, Dagger |
+| Starting kit | Sword (main hand), Dagger (thrown) | Wand (off hand), Dagger (main hand) | Bow, 2 Arrows, Dagger |
 | Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
 | Melee bonus | none | none | +1 damage on every melee hit |
-| **F** does | Throws the readied dagger | Casts a magic bolt | Looses an arrow |
+| **F** does | Throws a dagger from the bag | Casts a magic bolt | Looses an arrow |
 | Ranged damage (base) | 5–9 (`2.25x` dagger roll, always hits) | 3–6 (wand roll, always hits) | 3–6 (bow roll, 85% hit chance) |
-| Ranged resource | The daggers themselves | Mana charges (3, 1 every 7 turns) | Arrows (starts with 2) |
+| Ranged resource | Daggers in bag (or solo dagger in hand) | Mana charges (3, 1 every 7 turns) | Arrows (starts with 2) |
 | Innate projectile recovery | **100%** of thrown daggers drop on kill | N/A (mana recharges over time) | **90%** chance per arrow shot to drop on kill |
 | Signature relic(s) | *(Innate 100% dagger recovery)* | **Focus Crystal**: 1 charge every 5 turns; **Mana Vessel**: +1 max charge | *(Innate 90% arrow recovery)* |
 
@@ -35,7 +35,7 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 
 1. A **wand** is readied: cast a bolt (`Game.cast`). Mage only, since only she can ready a wand.
 2. A **bow** is readied: loose an arrow. Any hero who finds a bow can use it.
-3. A **dagger** is the readied weapon: the Warrior throws it (`Game.throw`). The Mage and Amazon get "Only the Warrior throws daggers".
+3. The **Warrior** (`throws = true`): throws a dagger (`Game.throw`). Requires an equipped main weapon (such as a Sword, Axe, Spear, Mace, Bow, or a solo Dagger in hand). The Mage and Amazon get "Only the Warrior throws daggers".
 
 All three target the nearest visible monster within range, and a sleeping target takes double damage.
 
@@ -43,21 +43,27 @@ All three target the nearest visible monster within range, and a sleeping target
 
 ## 4. Warrior
 
-The original hero: no resource to manage beyond energy, and the only one who can throw daggers.
+Fights with a main weapon in close combat while hurling daggers from his bag as high-impact projectiles.
 
 | Stat | Value |
 | :--- | :--- |
 | Max health / energy | 20 / 3 |
-| Starting kit | Dagger (readied), 2 Food, 1 Medicine |
+| Starting kit | Sword (readied, main hand), Dagger (in bag, projectile), 2 Food, 1 Medicine |
 | `D.heroes` flags | `throws = true` |
 
-### Signature: thrown daggers & 100% recovery
-- **F** with a Dagger readied throws it at the nearest visible monster within **7** tiles (`Game.THROW_RANGE`).
-- Costs **1 energy** (the dagger's swing cost). Always hits.
-- Damage: a dagger roll (2–4) + the dagger's plus + half the hero's level, times **2.25** (`Game.THROW_MULT`, giving **5–9** base damage — stronger than an arrow's 3–6); doubled on a sleeping target.
-- The next Dagger in the bag is readied automatically. With none left: "Out of daggers".
-- The thrown dagger loses 1 durability and **sticks in the monster** (`m.stuck`).
-- **Innate 100% Dagger Retrieval**: When the monster dies, every dagger stuck in it **always** drops beside its body (`100%` recovery, without needing any relic). Walking over a recovered dagger with an empty hand readies it automatically.
+### Signature: thrown daggers & main-weapon pairing
+- **Main Weapon + Projectile Role**:
+  - To throw a dagger, the Warrior must have a main weapon equipped (`p.weapon` or `p.bow`, e.g., his starting **Sword**).
+  - The equipped main weapon is used for close-combat melee attacks, while daggers in the bag are ignored in melee and treated purely as projectiles (like arrows) when **F** or **T** is pressed.
+  - **Solo Dagger Fallback**: If a Dagger is the *only* weapon in the Warrior's hand (`p.weapon.id == "dagger"` and no other daggers in the bag), it acts as **both** a close-combat weapon and a throwable projectile (throwing it leaves his hand empty until he picks it back up, or readies the next dagger in the bag).
+- **Range, Cost & Damage**:
+  - Targets the nearest visible monster within **7** tiles (`Game.THROW_RANGE`).
+  - Costs **1 energy** and **always hits**.
+  - Damage: a dagger roll (2–4) + the dagger's plus + half the hero's level, times **2.25** (`Game.THROW_MULT`, giving **5–9** base damage — stronger than an arrow's 3–6); doubled on a sleeping target.
+- **Durability & Innate 100% Dagger Retrieval**:
+  - The thrown dagger loses 1 durability and **sticks in the monster** (`m.stuck`).
+  - When the monster dies, every dagger stuck in it **always** drops beside its body (`100%` recovery, without needing any relic).
+  - Walking over a dropped dagger puts it straight back into the bag as a projectile (or equips it to the main hand if the Warrior has no weapon equipped).
 
 > **To be detailed later.** The Warrior is due a fuller mechanic of his own, on a par with mana and arrows. Thrown daggers plus the Bandolier are the placeholder for it.
 

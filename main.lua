@@ -338,8 +338,18 @@ local function heroStatLines(h)
   local hp = h.hp + 4 * (lg.vigor or 0)
   local en = h.en + (lg.stamina or 0)
   local wId = "dagger"
+  for _, id in ipairs(h.kit) do
+    if D.items[id].kind == "weapon" then wId = id break end
+  end
   local wPlus = 0
-  if (lg.armory or 0) >= 1 then wId = "sword"; if lg.armory >= 2 then wPlus = 1 end end
+  if (lg.armory or 0) >= 1 then
+    if wId == "dagger" then
+      wId = "sword"
+      if lg.armory >= 2 then wPlus = 1 end
+    elseif wId == "sword" then
+      wPlus = lg.armory
+    end
+  end
   local wd = D.items[wId]
   local mBon = h.melee or 0
   local mMin, mMax = wd.dmg[1] + wPlus + mBon, wd.dmg[2] + wPlus + mBon
@@ -359,8 +369,8 @@ local function heroStatLines(h)
     ranged = "None"
   end
   local kit = {}
-  for _, id in ipairs(h.kit) do
-    if id == "dagger" and wId == "sword" then
+  for i, id in ipairs(h.kit) do
+    if i == 1 and wId == "sword" then
       kit[#kit + 1] = "Sword" .. (wPlus > 0 and (" +" .. wPlus) or "")
     else
       kit[#kit + 1] = D.items[id].name
