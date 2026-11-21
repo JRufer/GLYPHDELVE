@@ -142,6 +142,52 @@ return function(save)
   assert(not p.weapon and not p.dagger and m.stuck and #m.stuck == 1, "solo equipped dagger can also be thrown")
   finish(m)
   assert(ground("dagger") == 1, "solo thrown dagger recovered on kill")
+  -- GRAPPLING HOOK: pulls a foe beside you (dazed a turn); heavy foes pull you to them instead
+  m = duel("warrior")
+  local hx, hy
+  for y = 3, G.map.h - 2 do for x = 3, G.map.w - 6 do
+    if not hx then
+      local ok = true
+      for k = 0, 4 do for dy = -1, 1 do
+        local t = Gen.get(G.map, x + k, y + dy)
+        if not (t == "floor" or t == "grass" or t == "rubble" or t == "beach") then ok = false end
+      end end
+      if ok then hx, hy = x, y end
+    end
+  end end
+  assert(hx, "no open strip to test the hook")
+  local function place(def)
+    G.monAt = {}; m.def = def; m.x, m.y, m.rx, m.ry = hx, hy, hx, hy
+    G.monAt[Gen.idx(G.map, hx, hy)] = m
+    m.stun, m.awake = 0, false
+    p.x, p.y = hx + 4, hy; p.en = p.maxen
+    Game.computeFOV()
+    assert(G.vis[Gen.idx(G.map, hx, hy)], "hook target in sight")
+  end
+  p.bag = {}; p.weapon, p.dagger = nil, nil
+  assert(Game.addItem(Game.newItem("hook")))
+  local hook = Game.has("hook")
+  place(D.monById.rat)
+  assert(Game.grapple() and math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) == 1 and p.x == hx + 4, "hook drags a foe beside you")
+  assert(m.awake and m.stun == 0 and hook.dur == D.items.hook.dur - 1 and p.en == p.maxen - 1, "hooked foe is woken and loses its turn; 1 energy, 1 wear")
+  assert(not Game.grapple() and hook.dur == D.items.hook.dur - 1, "no hook throw at a foe already in reach")
+  place(D.monById.ogre)
+  assert(Game.grapple() and m.x == hx and m.y == hy and math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) == 1, "a heavy foe pulls you to it")
+  place(D.monById.rat); hook.dur = 1
+  assert(Game.useItem(hook) and not Game.has("hook"), "the hook is used from the bag and its rope snaps at 0")
+  -- DELVER'S PACK: +4 slots, no slot of its own, one per run, only from good rolls
+  G = Game.newRun(save, 1, "warrior"); p = G.p; G.depth = 5
+  local cap, n = Game.bagCap(), #p.bag
+  local found = false
+  for _ = 1, 3000 do
+    assert(Game.rollLoot().id ~= "pack", "the pack never turns up in a normal roll")
+    if Game.rollLoot(true).id == "pack" then found = true end
+  end
+  assert(found, "the pack turns up in good rolls")
+  assert(Game.addItem(Game.newItem("pack")) and p.pack and #p.bag == n and Game.bagCap() == cap + Game.PACK_SLOTS, "pack adds 4 slots, uses none")
+  for _ = 1, 3000 do assert(Game.rollLoot(true).id ~= "pack", "one pack per run") end
+  local oldPack = save.legacy.pack
+  save.legacy.pack = 3; assert(Game.bagCap() == 20, "max bag is 20 with Packrat 3 and the pack"); save.legacy.pack = oldPack
   -- kill cams: every weapon's strike composes with all three styles, and the
   -- director's tracks are well formed (cine.lua never touches game state)
   local kc = require("cine").selfCheck()

@@ -57,8 +57,11 @@ local function rollLoot(good)
     local k = d.kind
     -- relics only for their own hero, and the one-off ones only until found
     local mine = not d.hero or d.hero == G.hero
-    local spent = k == "relic" and l[1] ~= "vessel" and G.p.relics[l[1]]
-    if mine and not spent and l[3] <= depth and (not good or k == "charm" or k == "weapon" or k == "armor" or k == "shield" or k == "bow" or k == "relic") then
+    local spent = (k == "relic" and l[1] ~= "vessel" and G.p.relics[l[1]]) or (k == "pack" and G.p.pack)
+    -- the Delver's Pack only turns up in good rolls (gilded chests, the Pedlar's best slot)
+    local goodOnly = k == "pack"
+    if mine and not spent and l[3] <= depth and (not goodOnly or good)
+      and (not good or k == "charm" or k == "weapon" or k == "armor" or k == "shield" or k == "bow" or k == "relic" or k == "pack") then
       pool[#pool + 1] = l; total = total + l[2]
     end
   end
@@ -79,7 +82,10 @@ local function rollLoot(good)
   return Game.newItem("food")
 end
 
-function Game.bagCap() return 10 + 2 * (G.legacy.pack or 0) end
+-- 10 slots, +2 per Packrat rank, +4 with the Delver's Pack (max 20)
+Game.PACK_SLOTS = 4
+Game.rollLoot = function(good) return rollLoot(good) end   -- tests
+function Game.bagCap() return 10 + 2 * (G.legacy.pack or 0) + ((G.p and G.p.pack) and Game.PACK_SLOTS or 0) end
 
 -- relics take effect at once and stay for the run; they never use a bag slot
 local function takeRelic(it)
@@ -105,6 +111,12 @@ local function addItem(it)
   if it.id == "gold" then p.gold = p.gold + it.n; return true end
   local d = D.items[it.id]
   if d.kind == "relic" then takeRelic(it); return true end
+  if d.kind == "pack" then   -- worn at once on the back; no slot, stays for the run
+    p.pack = true
+    G.save.codex[it.id] = true
+    Game.fx.float(p.x, p.y - 0.6, "+" .. Game.PACK_SLOTS .. " BAG SLOTS", C.gold)
+    return true
+  end
   if d.stack then
     local e = has(it.id)
     if e then e.n = e.n + it.n; return true end
@@ -705,6 +717,7 @@ local function pickup()
   else msg("Inventory full") end
 end
 
+Game.PACK_GILDED = 0.10
 local function openChest(x, y, gilded)
   if gilded then
     local k = has("key")
@@ -714,7 +727,9 @@ local function openChest(x, y, gilded)
   end
   setTile(x, y, "floor")
   G.items[idx(x, y)] = nil
-  dropNear(x, y, rollLoot(gilded))
+  -- a gilded chest has a 10% chance to hold the Delver's Pack in place of its first roll
+  if gilded and not G.p.pack and rnd() < Game.PACK_GILDED then dropNear(x, y, Game.newItem("pack"))
+  else dropNear(x, y, rollLoot(gilded)) end
   if gilded then dropNear(x, y, rollLoot(true)) end
   dropNear(x, y, { id = "gold", n = (gilded and 50 or 10) + rnd(5, 15) * G.depth })
   msg(gilded and "The gilded chest swings open" or "Opened chest")
@@ -989,6 +1004,71 @@ function Game.throw()
   endTurn()
 end
 
+-- GRAPPLING HOOK -------------------------------------------------------------
+-- Yank the nearest visible foe within HOOK_RANGE to the free tile beside you;
+-- it is dazed (loses its next turn). Ogres, Colossi and bosses are too heavy to
+-- move, so the hook hauls you to the tile beside them instead. 1 energy and 1
+-- durability per throw; wakes the target. Doesn't hurt.
+Game.HOOK_RANGE = 6
+Game.HOOK_HEAVY = { ogre = true, colossus = true }
+local HOOK_LAND_BAD = { lava = true, trap = true, web = true, door = true, surf = true }
+function Game.hookHeavy(m) return Game.HOOK_HEAVY[m.def.id] or m.def.ai == "boss" end
+function Game.grapple(it)
+  if Game.locked() then return false end
+  if G.dead or G.won then return false end
+  local p = G.p
+  it = it or has("hook")
+  if not it then msg("No grappling hook") return false end
+  local d = D.items.hook
+  if p.en < d.en then msg("Too tired to throw. Wait to catch your breath") return false end
+  local m = nearestFoe(Game.HOOK_RANGE)
+  if not m then msg("No target in sight") return false end
+  if cheb(m.x, m.y, p.x, p.y) <= 1 then msg(Game.monName(m) .. " is already within reach") return false end
+  local best, bx, by = 1e9, nil, nil
+  local heavy = Game.hookHeavy(m)
+  local ax, ay = heavy and m.x or p.x, heavy and m.y or p.y     -- land beside this
+  local tx, ty = heavy and p.x or m.x, heavy and p.y or m.y     -- as close to this as possible
+  for dy = -1, 1 do for dx = -1, 1 do
+    if dx ~= 0 or dy ~= 0 then
+      local nx, ny = ax + dx, ay + dy
+      local ok
+      if heavy then
+        local t = tile(nx, ny)
+        ok = Gen.walk[t] and not HOOK_LAND_BAD[t] and not G.monAt[idx(nx, ny)]
+      else ok = monFree(nx, ny, m) end
+      if ok then
+        local dd = (nx - tx) ^ 2 + (ny - ty) ^ 2
+        if dd < best then best, bx, by = dd, nx, ny end
+      end
+    end
+  end end
+  if not bx then msg(heavy and "No footing beside it" or "No room to land it") return false end
+  p.en = p.en - d.en
+  Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
+  Game.fx.sfx("swing")
+  m.awake = true
+  if heavy then
+    p.x, p.y = bx, by
+    p.hop = 1
+    msg("You haul yourself to the " .. Game.monName(m))
+    pickup()
+  else
+    monMove(m, bx, by)
+    m.stun = math.max(m.stun, 1)
+    Game.fx.float(m.x, m.y - 0.6, "HOOKED", C.cyan)
+    msg("You drag the " .. Game.monName(m) .. " in")
+  end
+  p.attacked = true
+  p.sneak = false
+  it.dur = (it.dur or d.dur) - 1
+  if it.dur <= 0 then
+    for i, o in ipairs(p.bag) do if o == it then table.remove(p.bag, i) break end end
+    msg("The hook's rope snaps")
+  elseif it.dur == 4 then msg("The hook's rope is fraying") end
+  endTurn()
+  return true
+end
+
 local function consume(it)
   it.n = it.n - 1
   if it.n <= 0 then for i, o in ipairs(G.p.bag) do if o == it then table.remove(G.p.bag, i) break end end end
@@ -1032,6 +1112,7 @@ function Game.useItem(it)
     endTurn()
     return true
   end
+  if it.id == "hook" then return Game.grapple(it) end
   if k ~= "use" then msg(d.desc) return false end
   local id = it.id
   if id == "food" then p.hunger = math.max(0, p.hunger - 750); msg("Ate Food")

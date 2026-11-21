@@ -28,7 +28,7 @@ At the start of a run (`Game.newRun` in [`game.lua`](../game.lua)):
 | **Mana Charges (`mana` / `maxMana`)** | `3` (Mage only) | `+1` per **Mana Vessel** relic found; recharges 1 charge every `7` turns (`5` with **Focus Crystal**) | Consumed by casting magic bolts with the Mage's Wand (`F`). |
 | **Level (`lv`) & XP (`xp`)** | Level `1`, `0` XP | Threshold: `40 * lv` XP to level up | Leveling up grants `+4 maxhp`, heals `floor(maxhp / 2)`, and increases weapon/bow/wand/thrown damage by `+floor((lv - 1) / 2)`. |
 | **Armor (`Game.armor()`)** | `0` | Equipped armor (`+1` Cloak, `+2` Mail) + `Scale` charm (`+1`) | Subtracted from incoming physical attacks (minimum 1 damage taken unless blocked). |
-| **Bag Capacity (`Game.bagCap()`)** | `10` slots | `+2` slots per rank of **Packrat** (up to 16) | Stackable items (`stack = true`) share a single slot per item ID; coins (`gold`) and relics (`kind = "relic"`) do not use a slot. |
+| **Bag Capacity (`Game.bagCap()`)** | `10` slots | `+2` slots per rank of **Packrat**; `+4` with the **Delver's Pack** (`Game.PACK_SLOTS`), up to 20 | Stackable items (`stack = true`) share a single slot per item ID; coins (`gold`), relics (`kind = "relic"`) and the Delver's Pack (`kind = "pack"`) do not use a slot. |
 | **Light Radius (`Game.lightRadius()`)** | `6` tiles | `+1` per rank of **Lantern**; `+2` if carrying **Cinder** charm | Controls personal illumination falloff inside the 11-tile FOV radius. |
 | **Starting Gear** | Hero kit (`Sword + Dagger` for Warrior; `Wand + Dagger` for Mage; `Bow + 2 Arrows + Dagger` for Amazon) + 2 Food, 1 Medicine | **Armory** upgrades starting main weapon (+1/+2 Sword for Warrior; Sword / Sword +1 for Mage/Amazon); **Larder** adds `+1` Food & `+1` Medicine per rank | Starting main weapon/off-hand is automatically equipped. |
 
@@ -180,6 +180,8 @@ All consumables stack in the bag and consume 1 turn when used.
 | `map` | Chart | `?` | Reveals the layout of all non-wall/non-tree tiles and their adjacent walls on the current floor. |
 | `blink` | Blink Rune | `?` | Teleports the player to a random reachable open tile at least 10 Chebyshev tiles away. |
 | `whet` | Whetstone | `=` | Restores equipped melee weapon's durability to its base maximum **plus 15 bonus durability** (`dur = base_dur + 15`). |
+| `hook` | Grappling Hook | `J` | **Tool** (`kind = "tool"`, 20 durability, 1 Energy). Press **G** or use it from the bag: yanks the nearest visible foe within **6 tiles** (`Game.HOOK_RANGE`) to the free tile beside you and dazes it (it loses its next turn). Ogres, Colossi and bosses (`Game.hookHeavy`) are too heavy, so it hauls **you** to the tile beside them instead (never onto lava, traps, webs, doors or surf). Wakes the target, deals no damage, and won't throw at a foe already in reach. Rope snaps at 0 durability. Loot weight 2, depth 2+. |
+| `pack` | Delver's Pack | `8` | **Pack** (`kind = "pack"`): taken on pickup, uses no slot, `+4` bag slots for the rest of the run (`p.pack`). One per run. Never in normal rolls: a gilded chest has a 10% chance (`Game.PACK_GILDED`) to hold it in place of its first roll, and it can roll in good loot (the Pedlar's slot 5). Shown on the hero's back with a bedroll. |
 | `key` | Key | `f` | Unlocks a **Gilded Chest** (`gchest`). Stackable. |
 | `sunstone` | Sunstone | `GEM` (`\133`) | Dropped by the Vault Warden on Depth 8. Stepping onto it immediately wins the run. |
 

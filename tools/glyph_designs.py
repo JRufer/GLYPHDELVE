@@ -75,6 +75,13 @@ GEAR = {
   'bow_back': [
     L('弓', 0.40, '#7a4e24', s=0.85, r=-40, dx=-0.12, dy=-0.16),   # slung across the back
   ],
+  'pack': [                                                       # the Delver's Pack, on the back
+    L('■', 0.36, '#6b4226', s=0.62, dy=-0.2),                      # leather body
+    L('冖', 0.46, '#8a5a2a', s=0.6, dy=-0.24),                     # flap
+    L('・', 0.50, '#e0b040', s=0.14, dy=-0.14),                    # brass buckle
+    L('一', 0.56, '#d8c8a0', s=0.7, dy=-0.34),                     # bedroll strapped on top
+    L('一', 0.58, '#b8a478', s=0.7, dy=-0.30),
+  ],
 }
 
 # --------------------------------------------------------------- HEROES
@@ -526,6 +533,26 @@ ITEMS = {
     L('◆', 0.04, '#3a2050', s=0.6),
     L('◇', 0.08, '#ad61bd', s=0.62),
     L('己', 0.12, '#e0a0ff', s=0.3, glow=1.0),
+  ],
+  'hook': [   # Grappling Hook: a coil of rope tied to an iron J-hook
+    L('◯', 0.04, '#8a5a2a', s=0.6, dx=-0.12, dy=0.1),             # rope coil
+    L('◯', 0.06, '#b07a40', s=0.4, dx=-0.12, dy=0.1),
+    L('丿', 0.08, '#b07a40', s=0.3, dx=0.08, dy=-0.12, r=-30),      # rope running to the ring
+    L('◯', 0.10, '#9aa4ae', s=0.14, dx=0.2, dy=-0.32),             # ring
+    L('丨', 0.10, '#9aa4ae', s=0.36, dx=0.26, dy=-0.12),            # shank
+    L('◡', 0.12, '#9aa4ae', s=0.32, dx=0.17, dy=0.06, f='sym'),     # the curve
+    L('▲', 0.13, '#c8d0d8', s=0.1, dx=0.08, dy=-0.04),             # barb point
+    L('・', 0.16, '#ffffff', s=0.08, dx=0.28, dy=-0.2, glow=0.8),   # glint
+  ],
+  'pack': [   # Delver's Pack: leather pack with a bedroll strapped on top
+    L('■', 0.04, '#6b4226', s=0.6),                                 # leather body
+    L('冖', 0.08, '#8a5a2a', s=0.6, dy=0.04),                       # flap
+    L('丨', 0.10, '#3a2414', s=0.56, dx=-0.16, dy=0.04),            # straps
+    L('丨', 0.10, '#3a2414', s=0.56, dx=0.16, dy=0.04),
+    L('・', 0.12, '#e0b040', s=0.12, dx=-0.16, dy=0.12, glow=0.4),  # brass buckles
+    L('・', 0.12, '#e0b040', s=0.12, dx=0.16, dy=0.12, glow=0.4),
+    L('一', 0.14, '#d8c8a0', s=0.72, dy=-0.3),                      # bedroll
+    L('一', 0.16, '#b8a478', s=0.72, dy=-0.26),
   ],
   'whet': [
     L('■', 0.04, '#6e737a', s=0.5, r=20),
