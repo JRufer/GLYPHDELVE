@@ -1535,28 +1535,20 @@ function R.uiArea(minW)
   return l, t, r, b, between
 end
 
--- HUD -------------------------------------------------------------------------
-local LH = 12     -- HUD line pitch
--- Where the bottom-corner HUD stacks go. With touch controls on a wide screen
--- they sit beside the controls (and on a short one, where the controls take
--- much of the height); on a squarer screen (4:3, unfolded Fold) they sit above
--- them, using the extra height.
-local function hudBox()
+-- The left and right edges free for a line of text at UI y: the screen's
+-- margins, stepping in past a bottom-corner touch control block when the line
+-- is level with it.
+function R.uiRow(y)
   local u = R.ui
-  local f, c, M = u.safe, u.ctrl, u.m
-  local L, Rt = M + f.l, M + f.r
-  local Lb, Rb = M + f.b, M + f.b
-  if c.lw > 0 then
-    -- beside when the middle is wide, or when the controls are so tall that above them is cramped
-    if u.W - c.lw - c.rw >= 320 or math.max(c.lh, c.rh) >= 0.4 * u.H then
-      L, Rt = math.max(L, c.lw + 10), math.max(Rt, c.rw + 10)
-    else
-      Lb, Rb = math.max(Lb, c.lh + 10), math.max(Rb, c.rh + 10)
-    end
-  end
-  return L, Rt, Lb, Rb, M + f.t
+  local f, c, m = u.safe, u.ctrl, u.m
+  local l, r = f.l + m, u.W - f.r - m
+  if c.lw > 0 and y + 10 > u.H - c.lh then l = math.max(l, c.lw + 4) end
+  if c.rw > 0 and y + 10 > u.H - c.rh then r = math.min(r, u.W - c.rw - 4) end
+  return l, r
 end
 
+-- HUD -------------------------------------------------------------------------
+local LH = 12     -- HUD line pitch
 -- MINIMAP --------------------------------------------------------------
 -- A tiny map in the top-left that fills in as the player explores (G.seen).
 -- Only pathways are drawn; the sole markers are unopened chests, unopened
@@ -1628,66 +1620,68 @@ end
 
 local MANA_BLUE = { 0.30, 0.56, 1.0 }
 -- The stat stack (bottom-left), as rows from the bottom up. Each row is a draw
--- function of its y; `drop` rows give way first when the screen is too short
--- (relics, then charms), from the top of the stack down.
+-- function of (x, y) and its width; `drop` rows give way first when the screen
+-- is too short (relics, then charms), from the top of the stack down.
 local function statRows(G)
   local p = G.p
   local rows = {}
-  local function add(f, drop) rows[#rows + 1] = { f = f, drop = drop } end
-  local function text(s, col, x) return function(M, y) R.text(s, M + (x or 0), y, col) end end
-  add(text("hp " .. p.hp .. "/" .. p.maxhp, C.red))
-  add(function(M, y)
-    R.text("en", M, y, C.yellow)
-    for i = 1, p.maxen do R.text(GL.PIP, M + 16 + i * 8, y, i <= p.en and C.yellow or C.dgrey) end
+  local function add(w, f, drop) rows[#rows + 1] = { w = w, f = f, drop = drop } end
+  local function text(s, col) add(#s * 8, function(x, y) R.text(s, x, y, col) end) end
+  text("hp " .. p.hp .. "/" .. p.maxhp, C.red)
+  add(24 + p.maxen * 8, function(x, y)
+    R.text("en", x, y, C.yellow)
+    for i = 1, p.maxen do R.text(GL.PIP, x + 16 + i * 8, y, i <= p.en and C.yellow or C.dgrey) end
   end)
   if p.maxMana > 0 then -- the Mage's charges
-    add(function(M, y)
-      R.text("mp", M, y, C.blue)
+    add(22 + p.maxMana * 10, function(x, y)
+      R.text("mp", x, y, C.blue)
       for i = 1, p.maxMana do -- one ampule per charge: blue when ready, grey when spent
-        R.text(GL.AMPULE, M + 14 + i * 10, y, i <= p.mana and MANA_BLUE or C.dgrey)
+        R.text(GL.AMPULE, x + 14 + i * 10, y, i <= p.mana and MANA_BLUE or C.dgrey)
       end
     end)
   end
-  add(function(M, y)
-    R.text("lv " .. p.lv, M, y, C.white)
-    R.text("(" .. p.xp .. "/" .. (40 * p.lv) .. ")", M + (#("lv " .. p.lv) + 1) * 8, y, C.gold)
+  local lv, xp = "lv " .. p.lv, "(" .. p.xp .. "/" .. (40 * p.lv) .. ")"
+  add((#lv + 1 + #xp) * 8, function(x, y)
+    R.text(lv, x, y, C.white)
+    R.text(xp, x + (#lv + 1) * 8, y, C.gold)
   end)
   local function item(it, dim, drop)
-    add(function(M, y)
-      local g, col = Game.itemGlyph(it)
-      R.icon("item:" .. it.id, M, y, g, col, false, G)
-      local name = Game.itemName(it)
-      if it.id == "bow" then local a = Game.has("arrows"); name = name .. " (" .. (a and a.n or 0) .. ")" end
-      local low = it.dur and it.dur <= 8
-      R.text(name, M + 16, y, low and C.red or (dim and C.grey or C.white))
+    local g, col = Game.itemGlyph(it)
+    local name = Game.itemName(it)
+    if it.id == "bow" then local a = Game.has("arrows"); name = name .. " (" .. (a and a.n or 0) .. ")" end
+    local low = it.dur and it.dur <= 8
+    add(16 + #name * 8, function(x, y)
+      R.icon("item:" .. it.id, x, y, g, col, false, G)
+      R.text(name, x + 16, y, low and C.red or (dim and C.grey or C.white))
     end, drop)
   end
   for _, s in ipairs { "armor", "shield", "bow", "wand", "weapon" } do if p[s] then item(p[s]) end end
   if p.dagger and p.dagger ~= p.weapon then
-    add(function(M, y)
-      local g, col = Game.itemGlyph(p.dagger)
-      R.icon("item:dagger", M, y, g, col, false, G)
-      local dn = Game.daggerCount()
-      if p.weapon and p.weapon.id == "dagger" then dn = dn - 1 end
-      local name = Game.itemName(p.dagger) .. (dn > 1 and (" (" .. dn .. ")") or "")
-      local low = p.dagger.dur and p.dagger.dur <= 8
-      R.text(name, M + 16, y, low and C.red or C.white)
+    local g, col = Game.itemGlyph(p.dagger)
+    local dn = Game.daggerCount()
+    if p.weapon and p.weapon.id == "dagger" then dn = dn - 1 end
+    local name = Game.itemName(p.dagger) .. (dn > 1 and (" (" .. dn .. ")") or "")
+    local low = p.dagger.dur and p.dagger.dur <= 8
+    add(16 + #name * 8, function(x, y)
+      R.icon("item:dagger", x, y, g, col, false, G)
+      R.text(name, x + 16, y, low and C.red or C.white)
     end)
   end
   for i = #p.bag, 1, -1 do if D.items[p.bag[i].id].kind == "charm" then item(p.bag[i], true, 2) end end
   for id, n in pairs(p.relics) do -- relics: hero power-ups held for the run
     local d = D.items[id]
-    add(function(M, y)
-      R.icon("item:" .. id, M, y, d.g, d.col, false, G)
-      R.text(d.name .. (n > 1 and (" x" .. n) or ""), M + 16, y, C.grey)
+    local name = d.name .. (n > 1 and (" x" .. n) or "")
+    add(16 + #name * 8, function(x, y)
+      R.icon("item:" .. id, x, y, d.g, d.col, false, G)
+      R.text(name, x + 16, y, C.grey)
     end, 1)
   end
   local hn, hc = Game.hungerName()
-  if hn then add(text(hn, hc)) end
-  if p.slow > 0 then add(text("Slowed", C.cyan)) end
-  if p.poison > 0 then add(text("Poisoned", C.lime)) end
-  if p.regen > 0 then add(text("Mending", C.green)) end
-  if p.sneak then add(text("Sneaking", C.teal)) end
+  if hn then text(hn, hc) end
+  if p.slow > 0 then text("Slowed", C.cyan) end
+  if p.poison > 0 then text("Poisoned", C.lime) end
+  if p.regen > 0 then text("Mending", C.green) end
+  if p.sneak then text("Sneaking", C.teal) end
   return rows
 end
 -- Keep at most n rows, letting `drop` rows go first (lowest drop rank, topmost first).
@@ -1702,56 +1696,94 @@ local function fitRows(rows, n)
   return rows
 end
 
+-- Where a bottom-corner stack of n rows goes: above that corner's touch
+-- controls when it all fits there (keeping the middle of the screen clear),
+-- otherwise beside them, down to the screen's bottom margin. With no controls
+-- both are the same. Returns its inner edge (x from the screen edge), its
+-- bottom row's y and how many rows fit under `top`.
+local function corner(n, ctrlW, ctrlH, edge, top)
+  local u = R.ui
+  local bottom = u.H - u.m - u.safe.b - 8
+  local function fit(by) return math.max(0, math.floor((by - top) / LH) + 1) end
+  local aboveY = math.min(bottom, u.H - ctrlH - 10 - 8)
+  if ctrlW == 0 or fit(aboveY) >= n then return edge, aboveY, fit(aboveY), false end
+  local besideX = math.max(edge, ctrlW + 10)
+  if fit(bottom) > fit(aboveY) then return besideX, bottom, fit(bottom), true end
+  return edge, aboveY, fit(aboveY), false
+end
+
 function R.drawHud(G)
   local p = G.p
   local u = R.ui
-  local L, Rt, Lb, Rb, Tp = hudBox()
-  local ML, TR = u.m + u.safe.l, u.W - u.m - u.safe.r
+  local c = u.ctrl
+  local EL, ER = u.m + u.safe.l, u.m + u.safe.r     -- screen-edge insets
+  local TP, TR = u.m + u.safe.t, u.W - ER
   -- top-right: coins, depth, clock
   local gs = tostring(p.gold)
-  R.textR(gs, TR, Tp, C.white)
-  R.textR(GL.COIN, TR - #gs * 8 - 4, Tp, C.gold)
-  R.textR("depth " .. G.depth, TR, Tp + LH, C.grey)
+  R.textR(gs, TR, TP, C.white)
+  R.textR(GL.COIN, TR - #gs * 8 - 4, TP, C.gold)
+  R.textR("depth " .. G.depth, TR, TP + LH, C.grey)
   local hr, dayN = Game.clock()
   local dl = Game.daylight()
   local icon = dl > 0.5 and "*" or ")"
   local clock = string.format("day %d  %02d:%02d", dayN, math.floor(hr), math.floor((hr % 1) * 60))
-  R.textR(clock, TR, Tp + 2 * LH, C.grey)
-  R.textR(icon, TR - #clock * 8 - 4, Tp + 2 * LH, dl > 0.5 and C.yellow or C.cyan)
+  R.textR(clock, TR, TP + 2 * LH, C.grey)
+  R.textR(icon, TR - #clock * 8 - 4, TP + 2 * LH, dl > 0.5 and C.yellow or C.cyan)
   local infoW = (#clock + 2) * 8
   -- top-left: the minimap; the message wraps beside it, or below it when the gap is too narrow
-  local mw, mh = R.drawMinimap(G, ML, Tp)
-  local topEnd = Tp + mh                              -- the left column's top content ends here
+  local mw, mh = R.drawMinimap(G, EL, TP)
+  local topL = TP + mh                                -- the left column's top content ends here
   if G.msgT > 0 then
-    local mx, my = ML + mw + 12, Tp
+    local mx, my = EL + mw + 12, TP
     local maxW = TR - infoW - 12 - mx
-    if maxW < 160 then mx, my, maxW = ML, Tp + mh + 10, TR - infoW - 12 - ML end
+    if maxW < 160 then mx, my, maxW = EL, TP + mh + 10, TR - infoW - 12 - EL end
     local lines = R.wrap(G.message, maxW / 8)
     for i = 1, math.min(3, #lines) do R.text(lines[i], mx, my + (i - 1) * LH, C.white, 1, math.min(1, G.msgT)) end
-    if my > Tp then topEnd = my + math.min(3, #lines) * LH - 4 end
+    if my > TP then topL = my + math.min(3, #lines) * LH - 4 end
   end
-  -- bottom-left stat stack, built upward, as many rows as fit under the minimap
-  local y = u.H - Lb - 8
-  local rows = fitRows(statRows(G), math.floor((y - topEnd - 8) / LH) + 1)
-  for _, r in ipairs(rows) do r.f(L, y); y = y - LH end
-  -- nearby (bottom-right), as many as fit under the top-right block
+  -- bottom-left: the stat stack, built upward
+  local rows = statRows(G)
+  local lx, ly, ln, lBeside = corner(#rows, c.lw, c.lh, EL, topL + 8)
+  rows = fitRows(rows, ln)
+  local lw = 0
+  for _, r in ipairs(rows) do lw = math.max(lw, r.w) end
+  local leftEnd = lx + lw                              -- the stack's right edge
+  local y = ly
+  for _, r in ipairs(rows) do r.f(lx, y); y = y - LH end
+  local leftTop = ly - (#rows - 1) * LH
+  -- bottom-right: what is nearby; beside the controls only when that clears the stat stack
   local near = Game.nearby()
-  local nmax = math.max(0, math.floor((u.H - Rb - 8 - (Tp + 3 * LH + 8)) / LH) + 1)
+  local function width(n)
+    local w = 0
+    for i = 1, math.min(n, #near) do w = math.max(w, #near[i].name * 8 + 14) end
+    return w
+  end
+  local topR = TP + 3 * LH + 8
+  local rEdge, ry, rn, rBeside = corner(#near, c.rw, c.rh, ER, topR)
+  if rBeside and u.W - rEdge - width(rn) < leftEnd + 16 then
+    local aboveY = math.min(u.H - u.m - u.safe.b - 8, u.H - c.rh - 18)
+    rEdge, ry, rn = ER, aboveY, math.max(0, math.floor((aboveY - topR) / LH) + 1)
+  end
+  local shown = math.min(#near, rn)
   local wmax = 0
-  for i, n in ipairs(near) do if i <= nmax then wmax = math.max(wmax, #n.name) end end
-  local nx = u.W - Rt - wmax * 8
-  local shown = math.min(#near, nmax)
-  local ny = u.H - Rb - 8 - (shown - 1) * LH
+  for i = 1, shown do wmax = math.max(wmax, #near[i].name) end
+  local nx = u.W - rEdge - wmax * 8
+  local ny = ry - (shown - 1) * LH
+  local rightStart, rightTop = nx - 14, ny
   for i = 1, shown do
     local n = near[i]
     R.icon(n.icon, nx - 14, ny, n.g, n.col, false, G)
     R.text(n.name, nx, ny, C.white)
     ny = ny + LH
   end
-  -- area name, bottom centre above the opacity pill
+  -- area name: bottom centre above the opacity pill, lifted over any stack it would cross
   if G.areaT > 0 then
-    local by = u.H - u.safe.b - math.max(u.m, u.ctrl.pill + 6) - 8
-    R.textC(G.map.name, u.W / 2, by, C.white, 1, math.min(1, G.areaT))
+    local name = G.map.name
+    local by = u.H - u.safe.b - math.max(u.m, c.pill + 6) - 8
+    local x0, x1 = u.W / 2 - #name * 4 - 8, u.W / 2 + #name * 4 + 8
+    if #rows > 0 and x0 < leftEnd and by + 8 > leftTop then by = math.min(by, leftTop - LH - 4) end
+    if shown > 0 and x1 > rightStart and by + 8 > rightTop then by = math.min(by, rightTop - LH - 4) end
+    R.textC(name, u.W / 2, by, C.white, 1, math.min(1, G.areaT))
   end
 end
 

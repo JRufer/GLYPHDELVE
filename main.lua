@@ -786,36 +786,41 @@ local function menuLayout()
   local head = b - t >= 300 and 30 or 20                  -- title row to the first row
   -- the rows: as many as fit (the slot is reserved whatever the item count, so the
   -- description sits still); the hero stats are drawn inside it under the rows.
-  -- When the screen is short the footer goes first, then the description shortens.
+  -- When the screen is short the footer goes first, then the description
+  -- shortens, and last the hero stats give way to the rows.
+  local statRows = statsN > 0 and math.ceil((statsN * 12 + 10) / ROW) or 0
+  local want = math.min(#items, 6) + statRows
   local below, slot
   for _ = 1, 3 do
     below = (descN > 0 and descN * 11 + 2 or 0) + (#foot > 0 and #foot * 11 + 8 or 0)
     slot = math.floor((b - t - head - 14 - below) / ROW)
-    if slot >= 6 then break end
+    if slot >= want then break end
     if #foot > 0 then foot = {} elseif descN > 2 then descN = 2 end
   end
-  slot = math.max(3, math.min(MAX_ROWS, slot))
-  local statRows = statsN > 0 and math.ceil((statsN * 12 + 10) / ROW) or 0
-  local rows = math.max(1, math.min(#items, slot - statRows))
+  slot = math.max(3, math.min(MAX_ROWS, slot, #items + statRows))   -- a short menu keeps its description close
+  local stats = statRows > 0 and slot - statRows >= math.min(#items, 3)
+  local rows = math.max(1, math.min(#items, slot - (stats and statRows or 0)))
   local top = math.max(1, math.min(menu.sel - math.floor(rows / 2), #items - rows + 1))
   local blockH = head + slot * ROW + 14 + below
   local y0 = math.floor(t + math.max(0, (b - t - blockH) / 2))
   local ly = y0 + head
+  local descY = ly + slot * ROW + 14
+  local cardMax = math.min(CODEX_PANEL, descY - 8 - ly)   -- the card never reaches the description
   -- across: the list centred in the column, or with a portrait card to its left
   local listW = 14 + lw                                    -- cursor column + list
   local x0 = math.floor(l + (cw - listW) / 2) + 14
   local card
   if menu.portraits then
-    if cw >= CODEX_PANEL + PANEL_GAP + listW then          -- card and list side by side, centred
-      local bx = math.floor(l + (cw - CODEX_PANEL - PANEL_GAP - listW) / 2)
-      card = { x = bx, y = ly, size = CODEX_PANEL }
-      x0 = bx + CODEX_PANEL + PANEL_GAP + 14
+    if cw >= cardMax + PANEL_GAP + listW then              -- card and list side by side, centred
+      local bx = math.floor(l + (cw - cardMax - PANEL_GAP - listW) / 2)
+      card = { x = bx, y = ly, size = math.floor(cardMax) }
+      x0 = bx + cardMax + PANEL_GAP + 14
     else                                                   -- the list keeps right; the card takes what is left
       x0 = r - lw
       local right = x0 - 14 - PANEL_GAP
-      local size = math.min(CODEX_PANEL, right - l, b - ly)            -- inside the column
+      local size = math.min(cardMax, right - l)                        -- inside the column
       if between then                                                  -- or out over the d-pad, above it
-        local over = math.min(CODEX_PANEL, right - (ui.safe.l + ui.m), ui.H - ui.ctrl.lh - ui.m - ly)
+        local over = math.min(cardMax, right - (ui.safe.l + ui.m), ui.H - ui.ctrl.lh - ui.m - ly)
         size = math.max(size, over)
       end
       size = math.floor(size)
@@ -824,8 +829,12 @@ local function menuLayout()
     end
   end
   local rx = x0 + lw
-  local descY = ly + slot * ROW + 14
-  return { x0 = x0, rx = rx, slx = rx - 40 - SLIDER_CELLS * 6, y0 = y0, ly = ly, rows = rows, top = top,
+  -- the label column starts after the mark and glyph columns, when the menu has them
+  local glyphs, marks = false, false
+  for _, it in ipairs(items) do glyphs = glyphs or it.glyph ~= nil; marks = marks or it.mark ~= nil end
+  local lx = glyphs and 30 or marks and 16 or 2
+  local sp = lw >= 240 and 6 or 4                          -- slider pip spacing: tighter in a narrow list
+  return { stats = stats, x0 = x0, rx = rx, lx = lx, sp = sp, slx = rx - 40 - SLIDER_CELLS * sp, y0 = y0, ly = ly, rows = rows, top = top,
     cx = (l + r) / 2, cw = cw, descY = descY, footY = descY + (descN > 0 and descN * 11 + 8 or 0), foot = foot, card = card }
 end
 
@@ -833,8 +842,12 @@ local function drawMenu()
   R.veil(0.86)
   local L = menuLayout()
   local x0, rx = L.x0, L.rx
-  R.text(R.clip(menu.title, (rx - x0) / 8 - #(menu.hint or "") - 1), x0, L.y0, C.white)
-  R.textR(menu.hint or "", rx, L.y0, C.white)
+  -- the title, from the cursor column; the hint, right-aligned, gives way to it
+  local tx = x0 - 14
+  local title = R.clip(menu.title, (rx - tx) / 8)
+  local hint = R.clip(menu.hint or "", (rx - tx) / 8 - #title - 2)
+  R.text(title, tx, L.y0, C.white)
+  if #hint >= 4 or hint == (menu.hint or "") then R.textR(hint, rx, L.y0, C.white) end
   local y = L.ly
   for i = L.top, L.top + L.rows - 1 do
     local it = menu.items[i]
@@ -848,7 +861,7 @@ local function drawMenu()
     end
     -- the label gets what the right-hand column leaves it
     local labelEnd = it.slider and L.slx - 6 or (it.right and rx - #it.right * 8 - 8 or rx)
-    R.text(R.clip(it.label, (labelEnd - x0 - 30) / 8), x0 + 30, y, col)
+    R.text(R.clip(it.label, (labelEnd - x0 - L.lx) / 8), x0 + L.lx, y, col)
     if it.right and not it.slider then R.textR(it.right, rx, y, it.dim and C.dgrey or C.white) end
     if it.slider then
       local sl = it.slider
@@ -856,20 +869,24 @@ local function drawMenu()
       local f = (v - sl.min) / (sl.max - sl.min)
       local lit = math.floor(f * SLIDER_CELLS + 0.5)
       for c = 1, SLIDER_CELLS do
-        R.text(GL.PIP, L.slx + (c - 1) * 6, y, c <= lit and (sel and C.yellow or C.white) or C.dgrey)
+        R.text(GL.PIP, L.slx + (c - 1) * L.sp, y, c <= lit and (sel and C.yellow or C.white) or C.dgrey)
       end
       R.textR(sl.fmt(v), rx, y, sel and C.yellow or C.white)
     end
     y = y + ROW
   end
-  if L.top + L.rows - 1 < #menu.items then R.text("...", x0 + 30, y, C.dgrey) end
+  if L.top + L.rows - 1 < #menu.items then R.text("...", x0 + L.lx, y, C.dgrey) end
   if L.top > 1 then R.text("...", rx - 24, L.ly - ROW + 2, C.dgrey) end
   local it = menu.items[menu.sel]
-  if it and it.stats and SHOW_HERO_STATS then
+  if it and it.stats and SHOW_HERO_STATS and L.stats then
     local sy = y + 10
     for _, st in ipairs(it.stats) do
-      R.text(st[1], x0 + 16, sy, C.dgrey)
-      R.text(R.clip(st[2], (L.cx + L.cw / 2 - x0 - 80) / 8), x0 + 80, sy, st[3] or C.white)
+      -- stats sit under the rows, clear of the cursor, and may run past the list
+      -- wherever the touch controls are not beside them
+      local sx = x0 + math.max(2, L.lx - 14)
+      local _, right = R.uiRow(sy)
+      R.text(st[1], sx, sy, C.dgrey)
+      R.text(R.clip(st[2], (right - sx - 64) / 8), sx + 64, sy, st[3] or C.white)
       sy = sy + 12
     end
   end
@@ -902,18 +919,18 @@ end
 local LOGO_W = 440   -- widest logo, UI units
 local function titleLayout()
   local ui = R.ui
-  local l, t, r, b = R.uiArea(280)
+  local wl = 14 + 8 * 12                                        -- cursor + "Level select"
+  local wr = 8 * math.max(#VERSION_LINE, 14)
+  local l, t, r, b = R.uiArea(wl + 24 + wr)
   local roomy = b - t >= 300
   local rowH = roomy and 14 or 12
   local g1, g2 = roomy and 16 or 10, roomy and 34 or 16         -- logo to tagline, tagline to the columns
   local n = math.max(#titleItems, 7)                            -- right column: embers, five scores, build
   local fixed = g1 + 8 + g2 + n * rowH
-  local logoW = math.min(LOGO_W, ui.W - ui.safe.l - ui.safe.r - 2 * ui.m)
+  local logoW = math.min(LOGO_W, 0.85 * (ui.W - ui.safe.l - ui.safe.r - 2 * ui.m))   -- room for the rails' arrowheads
   logoW = math.max(120, math.min(logoW, Logo.width(b - t - fixed)))
   local y = math.floor(t + math.max(0, (b - t - fixed - Logo.height(logoW)) / 2))
   -- the two columns, centred under the logo
-  local wl = 14 + 8 * 12                                        -- cursor + "Level select"
-  local wr = 8 * math.max(#VERSION_LINE, 14)
   local gap = math.max(24, math.min(150, r - l - wl - wr))
   local x = math.floor((l + r - wl - gap - wr) / 2)
   local tagY = y + Logo.height(logoW) + g1
@@ -1064,7 +1081,7 @@ local function tapAt(cx, cy)   -- UI units
     local i = L.top + math.floor((cy - L.ly + 2) / ROW)
     if cx >= L.x0 - 28 and cx <= L.rx + 12 and cy >= L.ly - 2 and i < L.top + L.rows and menu.items[i] then
       local it = menu.items[i]
-      local bx0, bx1 = L.slx - 3, L.slx + SLIDER_CELLS * 6 + 3
+      local bx0, bx1 = L.slx - 3, L.slx + SLIDER_CELLS * L.sp + 3
       if it.slider and cx >= bx0 - 10 and cx <= bx1 + 10 then
         menu.sel = i
         nudgeSlider(it, 0, math.max(0, math.min(1, (cx - bx0) / (bx1 - bx0))))

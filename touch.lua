@@ -70,9 +70,6 @@ local function build(ctx)
   end
   local r = u * 0.62
   local bx, by = ww - sr - m - r, wh - sb - m - r
-  -- tell the UI how much of each bottom corner the controls take (window units)
-  c.lw, c.lh = sl + 2 * m + 3 * u, sb + 2 * m + 3 * u
-  c.rw, c.rh = sr + 1.5 * m + 4.3 * r, sb + 1.5 * m + 4.3 * r
 
   -- opacity pill, bottom centre, below the area name
   local ph = math.max(18 * dp, u * 0.42)
@@ -83,6 +80,17 @@ local function build(ctx)
   local spots = { { bx, by }, { bx, by - 2.15 * r }, { bx - 2.15 * r, by }, { bx - 2.15 * r, by - 2.15 * r } }
   for i, b in ipairs(list) do
     btns[#btns + 1] = { kind = "btn", label = b[1], key = b[2], col = b[3], rep = b[4], x = spots[i][1], y = spots[i][2], r = r }
+  end
+  -- tell the UI how much of each bottom corner the controls showing now take
+  -- (window units): in menus that is just the d-pad's middle column and two or
+  -- three buttons, which leaves the list far more room than the full play layout
+  c.lw, c.lh, c.rw, c.rh = 0, 0, 0, 0
+  for _, b in ipairs(btns) do
+    if b.kind ~= "opt" then
+      local top = wh - (b.y - b.r)
+      if b.x < ww / 2 then c.lw, c.lh = math.max(c.lw, b.x + b.r + m), math.max(c.lh, top + m)
+      else c.rw, c.rh = math.max(c.rw, ww - (b.x - b.r) + 0.5 * m), math.max(c.rh, top + 0.5 * m) end
+    end
   end
 end
 
