@@ -137,7 +137,9 @@ Designs live in [`tools/glyph_designs.py`](../tools/glyph_designs.py). After edi
 ```bash
 python3 tools/export_glyphs.py   # regenerates glyphs.lua (and its GL.glyphs list)
 python3 tools/subset_fonts.py    # only needed when a design uses a glyph not yet in fonts/
+python3 tools/export_sdf.py      # the 3D stage's distance-field atlas (fonts/glyphs-sdf.png); needs pillow, numpy, scipy
 ```
+The self-test fails if `fonts/glyphs-sdf.png` no longer matches `GL.glyphs` (see [animation-system.md](animation-system.md), section 8).
 `fonts/glyphs-cjk.otf` and `fonts/glyphs-sym.ttf` are subsets of **Noto Sans CJK JP Bold** and **DejaVu Sans Bold** holding only the glyphs in `GL.glyphs`. `subset_fonts.py` needs `fonttools` and the two source fonts (Debian/Ubuntu `fonts-noto-cjk` + `fonts-dejavu-core`, Arch `noto-fonts-cjk` + `ttf-dejavu`; or set `NOTO_CJK` / `DEJAVU` to their paths). Re-subsetting keeps the outlines of existing glyphs identical.
 
 Sandy biomes (`Gen.sandy`: `desert`, `tomb`, `necropolis`, `sandcave`, `sunvault`) draw `<tile>_sand` designs from `GL.terrain` when one exists (lotus columns, sarcophagi, steles, ankh shrines, stone doors, sand drifts), the bronze `GL.torchSand` sconce, and walls whose tops carry painted hieroglyph panels.
@@ -267,6 +269,7 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_KILLCAM=<style>` | Used with `GD_TEST`: every kill plays a kill cam (`executioner`, `vertigo`, `impact` or `any`). Clears the area, puts a 1 HP foe (`GD_KCMON=<id>`, default `skel`) beside the hero (3 tiles away for ranged), strikes with `GD_KCACT=melee\|fire\|throw\|oil`, saves stills `kc01.png...` at fixed cine times (`GD_KCTIMES="-0.6,0.2,1.0"` to choose) and quits. Pick the weapon with `GD_GEAR` and the hero with `GD_HERO`. | `GD_TEST=5 GD_KILLCAM=impact GD_GEAR=mace love .` |
 | `GD_NOCAM=<n>` | With `GD_KILLCAM`: the same strike without a kill cam; `n` frames of plain play, then quit (for checking a shot and its light). `GD_KCACT=wait` lets the foe act instead. | `GD_TEST=5 GD_KILLCAM=any GD_NOCAM=26 GD_HERO=mage GD_GEAR=wand GD_KCACT=fire love .` |
 | `GD_DEATHCAM=<name>` | Used with `GD_TEST`: a foe deals the hero a fatal blow; stills through the death cam (`fallen`, `kneel`, `spin`) and of the end screen. | `GD_TEST=5 GD_DEATHCAM=spin love .` |
+| `GD_WIN=1` | Used with `GD_TEST`: wins the run 40 frames in, so the ending plays (stills at `GD_KCTIMES`), then saves `kcover.png` (the victory screen over the ending's last shot) and quits. `GD_WIN=skip` presses a key during it. | `GD_TEST=5 GD_WIN=1 GD_KCTIMES="2,13,26" love .` |
 | `GD_REC=1` | With `GD_KILLCAM` or `GD_DEATHCAM`: the clock steps at a fixed 1/30 s and every frame is saved (`rec0001.png`...) for a smooth 30 fps video. | `GD_TEST=5 GD_REC=1 GD_KCTIMES=99 GD_KILLCAM=impact love .` |
 | `GD_CINE=<name>` | Used with `GD_TEST`: plays the registered sequence `A.sequences[name]` (e.g. `intro`) about a second into the run, saves stills `kc01.png...` at `GD_KCTIMES` and quits. | `GD_TEST=5 GD_CINE=intro GD_KCTIMES="0.2,1.0,2.2" love .` |
 | `GD_CLIMB=1\|look` | Used with `GD_TEST`: `1` stands the hero on the way down and takes it (the climb-down cinematic, then the next floor's intro; stills at `GD_KCTIMES`). `look` stands two steps from it instead (to see the stone ring and ladder). | `GD_TEST=7 GD_DEPTH=2 GD_CLIMB=1 GD_KCTIMES="0.3,1.1,1.7" love .` |

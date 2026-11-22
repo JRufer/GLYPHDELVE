@@ -563,6 +563,8 @@ local function playerStack(p)
   return lay
 end
 
+R.heroStack = playerStack   -- the hero's layers with their gear (stage.lua stands them up)
+
 local floorSets = {
   ruins = { GL.SLAB, "=", GL.SLAB, "-", GL.SLAB, ".", "=", GL.SLAB },
   crypt = { "=", GL.SLAB, ":", "-", GL.SLAB, "=", ".", GL.BRICK },

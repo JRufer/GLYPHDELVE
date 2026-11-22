@@ -10,6 +10,7 @@
 -- wind and monsters' movement, so bullet time slows the world but not the lens.
 local A = require "anims"
 local Gibs = require "gibs"
+local Stage = require "stage"   -- the 3D view for sequences with a `stage` (the ending)
 
 local Cine = { active = false, scale = 1, chance = 0.10, oilChance = 0.5, enabled = true }
 local R, S, Game
@@ -27,6 +28,7 @@ local CAM0 = { w = 0, zoom = 1, h = 9, la = 0, lr = 0, roll = 0, tilt = 0.25, sw
 
 function Cine.init(deps)
   R, S, Game = deps.R, deps.S, deps.Game
+  Stage.init { R = R }
   -- GD_KILLCAM=executioner|vertigo|impact|any: every kill plays one (testing)
   local f = os.getenv("GD_KILLCAM")
   if f and f ~= "" then Cine.force = (A.styleFn[f] and f) or true end
@@ -262,6 +264,9 @@ end
 
 local function finish()
   if run and run.seq.corpse then R.corpse = R.heroPose end   -- the hero stays where they fell
+  -- a stage sequence closes its stage, unless it holds its last shot (the ending
+  -- stays up behind the victory screen; Cine.reset closes it on leaving the run)
+  if run and run.seq.stage and not run.seq.stage.hold then Stage.close() end
   if run and not run.gibbed then for _, px in ipairs(run.proxies) do if not px.gone then plainBurst(px.ev) end end end
   run = nil
   Cine.active, Cine.current = false, nil
@@ -273,7 +278,7 @@ local function finish()
 end
 
 -- drop any cinematic (leaving a run, a new map): the world goes back to normal
-function Cine.reset() pending, deathPending = nil, nil; if run then finish() end; R.corpse = nil end
+function Cine.reset() pending, deathPending = nil, nil; if run then finish() end; R.corpse = nil; Stage.close() end
 
 -- Play a named sequence (A.sequences) or a sequence table now, replacing
 -- whatever is playing. The hero is bound from the current run.
@@ -283,8 +288,22 @@ function Cine.play(seq, extra)
   if not G then return end
   pending = nil
   if run then finish() end
+  if seq.stage and not Stage.open(seq.stage, G) then return false end   -- no 3D support: no film
   begin(seq, G, extra)
+  return true
 end
+
+-- the run is won: the ending (anims.lua A.ending) plays on the stage. Returns
+-- whether it is playing (the end screen waits for it).
+function Cine.onWin()
+  if not Cine.enabled then return false end
+  return Cine.play("ending") or false
+end
+-- the stage (stage.lua) is showing: main.lua draws it in place of the world
+function Cine.stage() return Stage.active end
+-- after the film, a held stage keeps its last shot alive (the fire, the embers)
+function Cine.tickStage(dt) if Stage.active and not run then Stage.update((Stage.time() or 0) + dt, dt) end end
+function Cine.drawStage(bright) Stage.draw(bright) end
 
 -- CUES ---------------------------------------------------------------------
 local function gib(c)
@@ -364,6 +383,7 @@ function Cine.update(dt)
     run.t = run.t + dt
     while run.cue <= #seq.cues and seq.cues[run.cue].t <= run.t do fire(seq.cues[run.cue]); run.cue = run.cue + 1 end
     Cine.scale = scalarAt(seq.time, run.t)
+    if seq.stage then Stage.update(math.min(run.t, seq.post), dt) end
     if run.t >= seq.post then
       -- extra.onEnd: what the game does once the film has played out (the climb
       -- down: only now the next floor). Never on a reset (leaving the run).
@@ -638,6 +658,17 @@ function Cine.selfCheck()
   end
   local intro = A.sequences.intro()
   assert(intro.skipTo and intro.look and intro.hud == "hold", "intro sequence")
+  -- the ending: a held stage, shots in order, beats inside the film, a sun that sets
+  local ending = A.sequences.ending()
+  local st = ending.stage
+  assert(st and st.hold and Stage.sets[st.set], "ending: a held stage with a known set")
+  assert(ending.unlock == ending.post and ending.skipTo < ending.post and st.length == ending.post, "ending: timing")
+  for i = 2, #st.shots do assert(st.shots[i].t > st.shots[i - 1].t, "ending: shots out of order") end
+  assert(st.shots[1].t == 0 and st.shots[#st.shots].t < st.length, "ending: shots cover the film")
+  for _, b in ipairs(st.beats) do assert(b[1] < b[2] and b[2] <= st.length, "ending: a beat outside the film") end
+  assert(st.sun[1][2] > 0 and st.sun[#st.sun][2] < 0, "ending: the sun must set")
+  Stage.check()
+  n = n + 1
   return n
 end
 

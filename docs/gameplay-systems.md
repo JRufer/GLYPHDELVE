@@ -9,6 +9,7 @@ This document details every gameplay system currently implemented in **GLYPHDELV
 - **Heroes** (`D.heroes`): after choosing Start or a level you pick the **Warrior**, **Mage** or **Amazon**. Their stats, signature abilities and power-up relics are documented in [game-mechanics.md](game-mechanics.md).
 - **Levels** (`D.levels` in [`data.lua`](../data.lua)): the title screen's **Level select** starts a run in either level; **Start** begins Level I. Each level is a separate eight-depth run with its own monsters, boss and prize (see [section 10](#10-level-ii-the-isle-of-sands)).
 - **Goal (Level I)**: Descend through **8 depths** (`D.MAXDEPTH = 8`), defeat the **Vault Warden** in **The Ember Vault** (Depth 8), and walk over the dropped **Sunstone** (`sunstone`) to carry stolen daylight back to the surface.
+- **The ending**: picking up the prize plays the ending (the three heroes round a campfire on a hilltop at sunset, about 36 s; any key or a tap skips it), then the victory screen shows over its last shot. See [animation-system.md](animation-system.md#the-ending-aendingsetcampfire).
 - **Permadeath & Meta-Progression**: Death ends the current run (`G.dead = true`). Both victories and deaths award **Embers**, which are spent on permanent **Legacy** upgrades from the Title screen.
 - **Scoring & Ember Formulas** (`finishRun` in [`main.lua`](../main.lua)):
   - **Embers Earned**: `floor(gold / 10) + (depth - 1) * 4 + (won and 60 or 0)`

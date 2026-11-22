@@ -8,7 +8,7 @@ local Game = {}
 local G -- current run state
 Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
   kill = function() return false end, die = function() return false end, levelup = function() end,
-  ankh = function() return false end }
+  ankh = function() return false end, win = function() end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -854,7 +854,7 @@ local function pickup()
   if not it then return end
   if D.items[it.id] and D.items[it.id].kind == "quest" then
     G.items[i] = nil; G.won = true
-    Game.fx.sfx("level"); return
+    Game.fx.sfx("level"); Game.fx.win(); return
   end
   if addItem(it) then
     G.items[i] = nil

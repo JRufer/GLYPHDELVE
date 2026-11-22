@@ -6,6 +6,7 @@ GLYPHDELVE has **one animation engine** for everything that takes the camera awa
 | :--- | :--- |
 | [`cine.lua`](../cine.lua) | **The director.** Starts and runs one sequence at a time: evaluates its tracks, fires its cues, drives the camera rig, world time scale, colour grade, hero pose, stand-in actors and screen overlays, and handles input (hold, skip). |
 | [`anims.lua`](../anims.lua) | **The data.** Easing curves, hero pose clips, weapon strikes, the three kill-cam styles, the level intro, and the `A.sequences` registry. New cinematics are written here. |
+| [`stage.lua`](../stage.lua) | **The stage.** A real 3D view (perspective camera, sky, upright papercraft figures) for sequences that need a horizon, such as the ending. Opened, driven and closed by the director. See section 8. |
 | [`gibs.lua`](../gibs.lua) | **Effects spawners.** Gibs (an actor's own layers as thick spinning chunks, red debris, mist), speed lines, flames. They push particles into `render.lua`. |
 | [`render.lua`](../render.lua) | **The hooks.** Camera rig, per-glyph grade, solid (extruded) actors, posable stacks, proxies, decals, particles. |
 | [`sfx.lua`](../sfx.lua) | Sounds, and pitch that follows the world time scale (`S.timeScale`). |
@@ -27,7 +28,8 @@ GLYPHDELVE has **one animation engine** for everything that takes the camera awa
 local wdt = Cine.update(dt)   -- start pending/new sequences, advance run.t, fire cues, poses -> returns world dt
 R.update(wdt, G, dt)          -- world on wdt; camera follow, shake, tilt and the Zoom setting on real dt
 Cine.late()                   -- blend the cinematic rig + grade over the live camera (R.rig, R.grade)
--- draw: R.begin -> R.drawWorld (uses R.rig) -> HUD (unless Cine.hudHidden()) -> R.finish -> Cine.draw() (overlays)
+Cine.tickStage(dt)            -- a held stage (the ending's last shot) keeps its fire and embers alive
+-- draw: R.begin -> R.drawWorld (uses R.rig), or Cine.drawStage while the stage is open -> HUD (unless Cine.hudHidden()) -> R.finish -> Cine.draw() (overlays)
 ```
 
 ---
@@ -49,6 +51,8 @@ Where they are triggered today:
 
 | Death cams | `hurtPlayer` in `game.lua` calls `Game.fx.die(ev)` = `Cine.onDeath(ev)` when the hero's hp reaches 0 (`ev.dx, dy` point away from the attacker; 0, 0 for poison, hunger, lava or a trap). Always claimed (100%, even with Kill cam off); starts on the next `Cine.update`, ending any kill cam and bursting kills pending that turn. `main.lua` holds the end screen while `Cine.blocking()`. See 5.1. |
 
+| The ending | Picking up a level's prize (`pickup` in `game.lua`) sets `G.won` and calls `Game.fx.win()` = `Cine.onWin()`, which plays `ending` on the stage (section 8). The end screen waits while `Cine.blocking()`, then shows over the stage's held last shot. A fresh press or tap skips to the last 2.5 s. If the device has no GLSL 3 (`Stage.supported()`), nothing plays and the end screen comes up as before. |
+
 `Cine.enabled` (Settings > Kill cam) gates kill cams only. `Cine.force` (`GD_KILLCAM`) makes every kill play one.
 
 ### Director API (`cine.lua`)
@@ -63,7 +67,9 @@ Where they are triggered today:
 | `Cine.blocking()` | True while the sequence holds the player's turn (`run.t < seq.unlock`, not skipping). `Game.locked` points here. |
 | `Cine.skip()` | A fresh press. With `seq.skipTo`, jumps ahead (firing cues on the way); otherwise fires what the game is owed (gibs, loot) and fades back to play in 0.25 s. |
 | `Cine.hudHidden()` | HUD hidden for the whole sequence, or only while blocking if `seq.hud = "hold"`. |
-| `Cine.reset()` | Drop everything (new run, back to title). |
+| `Cine.reset()` | Drop everything (new run, back to title), including a held stage. |
+| `Cine.onWin()` → bool | The ending (see above). |
+| `Cine.stage()`, `Cine.drawStage(bright)`, `Cine.tickStage(dt)` | The stage is open; draw it in place of the world (faded by `bright`); keep a held stage animating after its sequence. |
 | `Cine.time()`, `Cine.active`, `Cine.current`, `Cine.scale` | State, for tests and UI. |
 | `Cine.selfCheck()` | Validates every registered sequence shape (run by `selftest.lua`). |
 
@@ -308,3 +314,44 @@ Kill cams: `GD_TEST=5 GD_KILLCAM=executioner|vertigo|impact|any GD_GEAR=<weapon>
 - Don't mutate `G` from a cue. If the game needs something to happen, it happens in game logic before the cinematic, and the cinematic only hides and reveals it (`R.hideItems`, proxies).
 - Low cameras (`h` under 4) make tall walls fill the screen in corridors; high zoom with roll needs the culling margin `drawWorld` already adds.
 - Glyphs must exist in the atlas (ASCII, `D.G` custom glyphs, or a `GL.glyphs` stacked-glyph key such as `"cjk:●"`). New CJK glyphs need `tools/subset_fonts.py`.
+
+---
+
+## 8. The stage: 3D sequences (`stage.lua`)
+
+The play view only ever looks down at the ground (`put()` scales each glyph by `camH / (camH - z)`), so it cannot show a horizon, a sky or a figure standing up. The **stage** is a second, real 3D view for sequences that need one. It draws the same designs from `glyphs.lua` the way `tools/glyph3d` does for the films:
+
+- **Space:** x = tile x, z = tile y, y = up, in tiles. The camera orbits a target: `pol` 0 looks straight down, about 1.4 looks across the ground; `az` 0 looks north from the south. Squarer screens than 16:9 keep the 16:9 width of view (taller, never narrower).
+- **Terrain** stays flat glyph layers at their heights; solid stacks (trees) and `rock`/`bush` are extruded down in 0.016-tile slices so they read as blocks from the side.
+- **Actors** stand up: the top-down design is already a front view (screen-down is lower on the body, height `z` becomes lift ×0.95), each later layer sits 0.018 nearer the camera like glued paper, a pale paper backing (the glyph cut wider, SDF threshold 0.38) sits behind each piece, a soft round shadow lies at the feet. Figures always face the camera and flip like paper (`faceT` +1/-1, eased; snapped on a cut).
+- **Crisp edges:** glyphs come from a signed-distance-field atlas, `fonts/glyphs-sdf.png`, made by `tools/export_sdf.py` (pillow, numpy, scipy). The shader thresholds it with `fwidth`, so edges stay smooth at any distance. **Re-run `python3 tools/export_sdf.py` after `tools/export_glyphs.py` adds a glyph**: the self-test fails on a stale atlas.
+- **Light:** colours are lit in linear space (ambient + up to 8 point lights, falloff `(1 - d/r)^2`), outside a sight radius things go to black; glow layers add their own light. A bright-pass bloom at quarter size, then back to display gamma. Rendered at most 1920 px wide with 4× MSAA where available.
+- **Needs GLSL 3** (`#pragma language glsl3`, for `fwidth`): `Stage.supported()`. Sequences with a stage simply do not play without it (`Cine.play` returns false).
+
+### Writing a stage sequence
+
+A sequence with a `stage` table plays on the stage. The usual fields still apply: `grade.bright` fades it, `skipTo`, `unlock`, `post`, `cues` (sounds), `Cine.draw` overlays. `cam` only needs `{ { t = 0, w = 0 } }` (the 2D rig is not drawn). The director calls `Stage.open(seq.stage, G)` before it starts, `Stage.update(run.t, dt)` every frame, and `Stage.close()` at the end, unless `stage.hold` keeps the last frame up (the ending does, behind the victory screen; `Cine.reset` closes it).
+
+```lua
+stage = {
+  set = "campfire", length = 36, hold = true,
+  shots = {   -- a slow move from framing a to b, cut at the next shot's t; ease = true eases it
+    { t = 0, a = { tg = { "fire", 0, 0.9, -0.5 }, c = { 1.33, 0.05, 8.6 } }, b = { ... } },
+    { t = 6, a = { tg = { "warrior" }, c = { 1.38, -0.5, 3.3 } }, b = { ... } },
+  },          -- tg = { "fire" | hero id, dx, height, dz }: the look-at point; c = { polar, azimuth, distance }
+  beats = { { 6.4, 10.8, "warrior" }, ... },   -- who talks when; between beats they watch the sun
+  laughs = { { 19.6, 20.6, "amazon", 0.06 } },
+  sun = { { 0, 0.068 }, { 27.5, -0.025 }, { 36, -0.08 } },   -- the sun's height (sine of its elevation)
+}
+```
+
+A **set** (`Stage.sets.<name>(spec, G)` in `stage.lua`) builds the world (a small tile map for the ground, actors, lights) and returns `update(t, dt)`, which poses everything for cine time `t`. Building blocks: `buildTerrain(map, cx, cy, radius)`, `newActor(layers, x, y, { face, phase, scale, shadow })` (fields `px, py, faceT, lift, tilt, scale, visible`; `setLayers` to swap the design), `heroLayers(p)` (a hero with their gear via `R.heroStack`, legs folded away for sitting), `set.lights = { { x, h, y, radius, r, g, b } }`, `set.ambient`, `set.sun`, `set.sunK` (1 = day light, 0 = dusk: the sky's palette, the stars), `Stage.camera(target, pol, az, dist, fov)`. Glyphs a set adds of its own go in `Stage.PROPS` so the self-test checks them.
+
+### The ending (`A.ending`, set `campfire`)
+
+The three heroes sit on logs round a campfire on a hilltop at the forest's edge, talking while the sun sets behind the ridges. The hero who won wears what they finished with; the other two carry their usual kit. 36 s in six shots: wide on the camp (0 s), the Warrior speaks (6 s), the Mage over the fire (11 s), the Amazon's story and laugh (16 s), low as the sun goes down (21 s), a crane up and out into the dusk as the stars come out (27 s). The speaker bobs on their syllables and leans in, a small `‥` mark bubbles beside their head, the others turn to them and nod. Fades up from black over 1.5 s; the music switches to the forest theme; HUD, edge tint and touch controls are hidden. `Cine.selfCheck` asserts the stage is held, shots and beats sit inside the film, the sun ends below the horizon and the SDF atlas is current.
+
+Test: `GD_TEST=5 GD_WIN=1 GD_KCTIMES="2,8,13,18,22,26,30,35" xvfb-run -a -s "-screen 0 1280x720x24" love .` wins the run at once (stills through the ending, then `kcover.png`, the victory screen over the last shot). `GD_WIN=skip` presses a key 1 s in. Add `GD_REC=1 GD_KCTIMES=99` to save every frame at a fixed 1/30 s for a video. `GD_CINE=ending` plays it without winning.
+
+The same scene can be rendered offline as a film with the three.js toolkit: `tools/glyph3d/campfire_scene.js`.
+

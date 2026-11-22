@@ -22,5 +22,5 @@ node $T/render_film.mjs /tmp/film.html /tmp/shot.png --still 5.5
 node $T/render_film.mjs /tmp/film.html /tmp/film.mp4
 ```
 
-`demo_scene.js` is a worked example; the scene API is documented at the top of each
+`demo_scene.js` is a worked example; `campfire_scene.js` is the offline film of the game's ending (the in-game version is `stage.lua`, see docs/animation-system.md section 8); the scene API is documented at the top of each
 function in `glyph3d.js`.
