@@ -722,8 +722,9 @@ local waterMap, waterList, waterAt, waterNear = nil, nil, nil, 0
 local function musicFor()
   if state == "title" then return "forest" end
   if state ~= "play" or not G or not G.map then return nil end
-  if (G.level or 1) == 1 then return D.outdoor[G.map.biome] and "forest" or "dungeon" end
-  return nil   -- level 2's music is still to come: the sea and drone carry it
+  local up = D.outdoor[G.map.biome]
+  if (G.level or 1) == 1 then return up and "forest" or "dungeon" end
+  return up and "desert" or "caves"
 end
 local function ambience()
   if state ~= "play" or not G or not G.map then return nil end

@@ -3,8 +3,7 @@
 -- island) plays everywhere except level 1's forest, which is quiet apart from
 -- the odd bird. S.update mixes it each frame.
 -- Music: streamed, looping tracks from music/ (S.setMusic picks one, S.update
--- crossfades). Level 1's forest surface plays forest.ogg, everything below
--- ground on level 1 plays dungeon.ogg.
+-- crossfades). Each level has a surface track and a below-ground track.
 local S = { on = true, src = {}, birds = {}, pitch = 1, musicVol = 0.5, sfxVol = 1 }
 local live = {}   -- recently started clones, so a kill cam's slow motion can bend them too
 local RATE = 22050
@@ -116,7 +115,10 @@ end
 
 
 -- music --------------------------------------------------------------------
-local TRACKS = { forest = "music/forest.ogg", dungeon = "music/dungeon.ogg" }
+local TRACKS = {
+  forest = "music/forest.ogg", dungeon = "music/dungeon.ogg",   -- level 1: the Thornwood and below
+  desert = "music/desert.ogg", caves = "music/caves.ogg",       -- level 2: the Isle of Sands and its caves
+}
 local tracks = {}          -- name -> { src = Source, v = 0..1 fade }
 local want                 -- the track that should be playing (nil = none)
 local duck = 1             -- slow motion pulls the music back (1 = full)
@@ -132,7 +134,7 @@ local function track(name)
   tracks[name] = { src = src, v = 0 }
   return tracks[name]
 end
--- name: "forest", "dungeon" or nil for silence. Changing tracks crossfades in S.update.
+-- name: a TRACKS key or nil for silence. Changing tracks crossfades in S.update.
 function S.setMusic(name)
   if name == want then return end
   want = name
@@ -221,9 +223,9 @@ function S.update(dt, sc)
   local ta = 0.35
   if sc and sc.nature then ta = 0
   elseif sc and sc.ocean then ta = 0.07 + 0.28 * sc.ocean end
-  -- under a music track the drone is only a faint bed
+  -- under a music track the drone is only a faint bed; the sea on the island stays audible
   local t = want and tracks[want]
-  if t and S.musicVol > 0 then ta = ta * 0.35 end
+  if t and S.musicVol > 0 then ta = ta * ((sc and sc.ocean) and 0.7 or 0.35) end
   mix.amb = mix.amb + (ta - mix.amb) * math.min(1, dt * 0.8)
   S.amb:setVolume(mix.amb * S.sfxVol)
   if not (S.on and sc and sc.nature) then return end
