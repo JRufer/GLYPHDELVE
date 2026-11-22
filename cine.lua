@@ -132,15 +132,16 @@ end
 -- whole hero's pose over time. fwd/side are along the blow (away from the
 -- attacker) and to its left; fa = the direction the figure topples, relative
 -- to the blow (0 = backward, away from the attacker; pi = forward onto them).
-local BODY_FIELDS = { "fwd", "side", "dz", "rot", "sq", "kneel", "fall", "fa" }
-local BODY0 = { fwd = 0, side = 0, dz = 0, rot = 0, sq = 1, kneel = 0, fall = 0, fa = 0 }
+-- alpha fades the whole figure (the climb down: the hero sinks into the dark).
+local BODY_FIELDS = { "fwd", "side", "dz", "rot", "sq", "kneel", "fall", "fa", "alpha" }
+local BODY0 = { fwd = 0, side = 0, dz = 0, rot = 0, sq = 1, kneel = 0, fall = 0, fa = 0, alpha = 1 }
 local function bodyPose(t)
   local a, b, u = bracket(run.seq.body, t)
   local function f(k) return a[k] + (b[k] - a[k]) * u end
   local c, s = run.dirx, run.diry
   local fwd, side, fa = f("fwd"), f("side"), run.ang + f("fa")
   return { dx = fwd * c - side * s, dy = fwd * s + side * c, dz = f("dz"), rot = f("rot"), sq = f("sq"),
-    kneel = f("kneel"), fall = f("fall"), fx = math.cos(fa), fy = math.sin(fa) }
+    kneel = f("kneel"), fall = f("fall"), fx = math.cos(fa), fy = math.sin(fa), alpha = f("alpha") }
 end
 
 -- STARTING ---------------------------------------------------------------
@@ -265,7 +266,7 @@ local function finish()
   run = nil
   Cine.active, Cine.current = false, nil
   R.cinematic = false
-  R.rig, R.solid, R.proxies, R.hideItems, R.heroPose, R.cineProj = nil, false, {}, nil, nil, nil
+  R.rig, R.solid, R.proxies, R.hideItems, R.heroPose, R.cineProj, R.hole = nil, false, {}, nil, nil, nil, nil
   for k, v in pairs(GRADE0) do if R.grade[k] ~= nil then R.grade[k] = v end end
   Cine.scale = 1
   S.timeScale(1)
@@ -312,6 +313,9 @@ local function fire(c)
     local b, hx, hy = c.bleed, heroAt()
     local a = run.ang + math.rad(b.turn or 0) * (run.seq.side or 1)
     Gibs.bleed(R, hx, hy, { dx = math.cos(a), dy = math.sin(a), power = b.power, spread = b.spread, arc = b.arc, rng = rng })
+  end
+  if c.hole then   -- the climb down: the hero is cut at the rim of the hole they sink into
+    R.hole = { x = run.G.p.x, y = run.G.p.y }
   end
   if c.pool then   -- spreading under the body: at = how far along the fallen figure
     local hp, hx, hy = R.heroPose or {}, heroAt()
@@ -360,7 +364,14 @@ function Cine.update(dt)
     run.t = run.t + dt
     while run.cue <= #seq.cues and seq.cues[run.cue].t <= run.t do fire(seq.cues[run.cue]); run.cue = run.cue + 1 end
     Cine.scale = scalarAt(seq.time, run.t)
-    if run.t >= seq.post then finish(); return dt end
+    if run.t >= seq.post then
+      -- extra.onEnd: what the game does once the film has played out (the climb
+      -- down: only now the next floor). Never on a reset (leaving the run).
+      local done = run.onEnd
+      finish()
+      if done then done() end
+      return dt
+    end
   end
   S.timeScale(Cine.scale)
   local t = run.t
@@ -379,7 +390,7 @@ function Cine.update(dt)
   if seq.body then
     hp = bodyPose(t)
     hp.white = run.heroWhiteUntil and t < run.heroWhiteUntil
-    hp.dying = true   -- the hero's white flash follows the cue, not the hurt flash
+    hp.dying = run.dying   -- a death: the hero's white flash follows the cue, not the hurt flash
   end
   if seq.look then
     hp = hp or {}
@@ -616,6 +627,13 @@ function Cine.selfCheck()
     for _, k in ipairs(seq.body) do fall, kneel = k.fall or fall, k.kneel or kneel end
     assert(not seq.corpse and fall == 0 and kneel == 0, "notyet: the hero must end standing")
     assert(seq.unlock <= seq.post and seq.cam[#seq.cam].w == 0 and seq.time[#seq.time][2] == 1, "notyet: hand back")
+    n = n + 1
+  end
+  for _, name in ipairs { "climb", "tombdoor" } do   -- the way down: the hero is gone by the end, on a black screen
+    local seq = A.sequences[name]()
+    local last = seq.body[#seq.body]
+    assert(last.alpha == 0, name .. ": the hero must be gone by the end")
+    assert(seq.grade[#seq.grade - 1].bright == 0 and seq.unlock == seq.post, name .. ": black, and no play, until the next floor")
     n = n + 1
   end
   local intro = A.sequences.intro()

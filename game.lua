@@ -1001,8 +1001,16 @@ function Game.wait()
   if G.dead or G.won then return end
   local p = G.p
   if tile(p.x, p.y) == "stairs" then
-    G.p.hp = math.min(p.maxhp, p.hp + 3)
-    Game.enter(G.depth + 1)
+    -- the descent itself; the presentation may film the climb first (Game.fx.descend
+    -- returns true and calls go once the film has played out)
+    local g0 = G
+    local function go()
+      if G ~= g0 or G.dead or G.won then return end
+      G.p.hp = math.min(G.p.maxhp, G.p.hp + 3)
+      Game.enter(G.depth + 1)
+    end
+    if Game.fx.descend and Game.fx.descend(G.map.biome == "desert" and "tombdoor" or "climb", go) then return end
+    go()
     return
   end
   if G.items[idx(p.x, p.y)] then pickup() end

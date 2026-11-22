@@ -152,6 +152,7 @@ Interpolation is linear per field with the key's ease. The final zoom blend with
 | `fire` | true | Flames at the victim. |
 | `stamp` | true | Big damage number (and "<NAME> FELLED" for bosses) slams in. |
 | `splats` | true | Red blots on the lens that drip and fade. |
+| `hole` | true | The climb down: `R.hole` = the hero's tile, so the hero's figure is cut at floor level as it sinks (`drawStack` `o.clip`). |
 
 To add a cue kind, add a line to `fire(c)` in `cine.lua`. Keep it presentational.
 
@@ -199,6 +200,16 @@ The kill event (`ev`, built by `killEvent` in `game.lua`) carries: `id, g, col, 
 
 **Adding a fourth kill-cam style:** write `local function mystyle(o) ... return seq end` like the others, add it to `A.styleFn` and `A.styles`. Every weapon gets it automatically. **Adding a weapon strike:** add an `A.pose` clip and an `A.strike` entry, and map it in `A.strikeFor`.
 
+### 5.0 The way down (`A.climb`, `A.tombdoor`)
+
+Taking the stairs (`Game.wait` on a `stairs` tile) calls `Game.fx.descend(kind, go)`. `main.lua` plays `climb` (forest cave mouth, stairs below ground) or `tombdoor` (the island's pyramid door) with `extra.onEnd = go`. The game builds the next floor only when the sequence plays to its end (`Cine.update` calls `run.onEnd` after `finish()`; `Cine.reset` never does), and that floor's intro fades up out of the same black (the intro's grade starts at `bright = 0`).
+
+- **climb** (2.45 s): the close-up of the intro, leaned into the papercraft view (zoom 6, h 5, `la` 2.4, `lr` 2.2), drifting round. The body track crouches to grip the ladder, then six short rungs (`dz` -0.11 each, alternating `side`/`rot`, a `step` sound per rung) keep head and shoulders above the rim before the drop to `dz` -1.75. A `hole` cue cuts the figure at floor level, every key carries `alpha` (fading 1.55 s → 2.15 s), and the grade goes to black by 2.15 s.
+- **tombdoor**: four short steps north into the doorway (`extra.dirx/diry` point the body track's `fwd` there), fading into the dark.
+- Both: `unlock = post` (no play, HUD hidden), `skipTo = 1.95` (a skip jumps to the fade; the descent still happens). `Cine.selfCheck` asserts the hero is gone and the screen black at the end.
+- The body track's `alpha` field (default 1) fades the whole figure. `R.grade.bright` also dims the background clear, so a fade to black takes the daytime haze with it.
+- Test: `GD_TEST=7 GD_CLIMB=1 GD_KCTIMES="0.3,1.1,1.7,2.15" love .` (stands on the way down and takes it; add `GD_DEPTH=2` for below ground, `GD_LEVEL=2` for the tomb door). `GD_CLIMB=look` stands two steps from it instead.
+
 ### 5.1 Death cams
 
 `A.deaths = { "fallen", "kneel", "spin" }`, built by `A.deathFn[name]({ side = ±1 })`. The director picks one at random, never the same twice in a row (`GD_DEATHCAM=<name>` forces one). Bloody, never gory: no `gib` cue, the hero stays whole.
@@ -242,11 +253,12 @@ ffmpeg -framerate 30 -i ~/.local/share/love/glyphdelve/rec%04d.png -c:v libx264 
 | `R.proxies` | Stand-in actors: `{ id, g, col, x, y, boss, pose, white, gone }`, drawn like monsters with no health pips. |
 | `R.cineProj` | A projectile glyph `{ g, col, x, y, z, rot, glow, s, vx, vy }` with a short trail. |
 | `R.hideItems` | Tile index → true: loot not drawn. |
+| `R.hole` | `{ x, y }` (the `hole` cue): the hero on this tile is cut at floor level (`o.clip`). |
 | `R.cinematic` | True while anything plays (the idle zoom creep waits). |
 | `R.onLevelStart` | Called on a new level's camera snap. |
 | `R.addPart(q)`, `R.clearShots(glyph)` | Particles: `x, y, z, vx, vy, vz, life, max, grav, g, col, scale` plus `rot, spin, glow, th` (extruded), `fadeT`, `alpha`, `grow`, `bounce`, `floor`, `splat` (chance of a floor decal on first landing), `gib = true` (keep its colour). |
 | `R.addDecal(x, y, g, col, s, r)` | Floor splat that fades over 40 turns. Cleared on a new map. |
-| `drawStack(lay, x, y, z0, b, o)` | `o.pose`, `o.solid`, `o.only = part`, `o.look`, plus the old options. |
+| `drawStack(lay, x, y, z0, b, o)` | `o.pose`, `o.solid`, `o.only = part`, `o.look`, `o.clip` (layers fade out below this height), plus the old options. |
 
 `gibs.lua`: `Gibs.burst(R, actor, { style, dx, dy, power, rng, prewarm })`, `Gibs.lines(R, x, y, rng)`, `Gibs.flames(R, x, y, rng)`. Use the director's own RNG, never the game's, so seeded runs stay reproducible.
 

@@ -272,7 +272,7 @@ Every floor is a `64 x 44` tile grid (`Gen.W, Gen.H = 64, 44` in [`gen.lua`](../
 ### Interactive & Environmental Features
 Interactive tiles are triggered by bumping into them (or pressing Wait/Act while standing on Stairs):
 
-- **Stairs (`>`)**: Placed at the walkable cell farthest (by BFS distance) from the player's spawn point on Depths 1–7. Descending (`Space` / `E` / `ACT`) heals `+3` HP and enters `depth + 1`.
+- **Stairs (`>`)**: Placed at the walkable cell farthest (by BFS distance) from the player's spawn point on Depths 1–7. Descending (`Space` / `E` / `ACT`) heals `+3` HP and enters `depth + 1`. The way down is ringed with stones (pale field stone in the forest, cut stone below ground) and a ladder stands in the hole; taking it plays a close-up of the hero climbing down the ladder into the dark (on the island, walking into the pyramid's door) before the next floor's intro.
 - **Doors (`+` -> `'`)**: Block sight when closed; bumping opens them (`dooropen`) and costs 1 turn. Monsters also open doors when moving.
 - **Chests (`CHEST`, brown)**: 2–4 per floor (2 in Vault). Bumping opens them, dropping 1 random item and `10 + random(5, 15) * depth` coins.
 - **Gilded Chests (`CHEST`, yellow)**: 1 per floor (Depths 1–7, at least 12 tiles from start). Requires 1 **Key** (`key`) to unlock. Drops **2 high-tier items** (`good = true`: weapons, bows, shields, armor, or charms with +30% bonus enchantment chance) plus `50 + random(5, 15) * depth` coins.
