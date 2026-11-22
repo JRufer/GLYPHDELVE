@@ -259,6 +259,17 @@ return function(save)
   assert(forgot, "a foe that lost the hero in the smoke forgets them")
   for _ = 1, Game.SMOKE_TURNS do Game.wait() end
   assert(not next(G.smoke), "the smoke clears")
+  -- a foe felled by an arrow stays standing until the arrow lands, then bursts
+  do
+    local n0 = #R.slain
+    R.shot(1, 1, 5, 1, "-", D.C.cream)
+    R.burst(5, 1, "g", D.C.lime, nil, { id = "goblin", rx = 5, ry = 1 })
+    local sl = R.slain[#R.slain]
+    assert(#R.slain == n0 + 1 and sl.at > R.time, "a shot-down foe waits for the arrow")
+    R.burst(9, 9, "g", D.C.lime, nil, { id = "goblin", rx = 9, ry = 9 })
+    assert(#R.slain == n0 + 1, "a foe with no shot in flight bursts at once")
+    R.clearShots(); table.remove(R.slain)
+  end
   -- Hooded Lantern: +4 light open, -1 shut; shares the off hand; set down lit
   sx, sy = fresh()
   local base = Game.lightRadius()

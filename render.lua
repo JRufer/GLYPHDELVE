@@ -931,13 +931,23 @@ local function lightPart(x, y, L, life, fadeT, delay)
     light = L, lightOnly = true, delay = delay }
 end
 R.lightPart = function(x, y, L, life, fadeT) lightPart(x, y, L, life, fadeT) end
-function R.burst(x, y, g, col, n)
+-- Slain but not yet struck: a foe killed by a shot still in flight stays on
+-- screen where it stood until the shot lands, then bursts (game logic has
+-- already removed it). { id, g, col, x, y, boss, at = R.time it is hit }.
+local slain = {}
+R.slain = slain
+-- body (optional): the monster that fell here { id, rx, ry, boss }, kept
+-- standing until a shot in flight reaches it
+function R.burst(x, y, g, col, n, body)
   local frag = { g, ".", ",", "'", GL.DOTS, "*" }
   local delay
   for i = #pending, 1, -1 do
     local h = pending[i]
     if h.at <= R.time then table.remove(pending, i)
     elseif math.abs(x - h.x) <= h.r and math.abs(y - h.y) <= h.r then delay = math.max(delay or 0, h.at - R.time) end
+  end
+  if delay and body then
+    slain[#slain + 1] = { id = body.id, g = g, col = col, x = body.rx or x, y = body.ry or y, boss = body.boss, at = R.time + delay }
   end
   for i = 1, n or 9 do
     local a, sp = love.math.random() * 6.283, 1 + love.math.random() * 3
@@ -973,6 +983,7 @@ function R.shot(x1, y1, x2, y2, g, col, kind)
   else
     local t = 0.14
     parts[#parts + 1] = { x = x1, y = y1, z = 0.8, vx = (x2 - x1) / t, vy = (y2 - y1) / t, vz = 0, g = g, col = col, life = t, max = t, grav = 0, solid = true }
+    pending[#pending + 1] = { x = x2, y = y2, r = 0.6, at = R.time + t }   -- an arrow or a knife: the foe falls when it lands
   end
 end
 -- a trail spark behind a flying light, and the flash where it lands
@@ -1088,6 +1099,7 @@ function R.update(dt, G, rdt)
   local p = G.p
   if G.map ~= windMap then   -- a new map, a new prevailing wind
     windMap = G.map
+    for k = #slain, 1, -1 do slain[k] = nil end
     local a = love.math.random() * 6.2832
     R.windDir.x, R.windDir.y = math.cos(a), math.sin(a)
   end
@@ -1403,8 +1415,12 @@ function R.drawWorld(G, dim)
       end
     end
   end
-  -- cinematic proxies: a slain monster kept on film until its gibs fly
-  for _, px in ipairs(R.proxies) do
+  -- cinematic proxies (a slain monster kept on film until its gibs fly) and
+  -- foes slain by a shot still in flight (standing until it lands)
+  for k = #slain, 1, -1 do if slain[k].at <= R.time then table.remove(slain, k) end end
+  for _, sl in ipairs(slain) do sl.white = sl.at - R.time < 0.06 end   -- the blink of the hit
+  for _, list in ipairs { R.proxies, slain } do
+  for _, px in ipairs(list) do
     if not px.gone then
       local i = (math.floor(px.y + 0.5) - 1) * map.w + math.floor(px.x + 0.5)
       local b = math.max(enemyMinB, 0.2 + 0.8 * (G.light[i] or 0.6))
@@ -1419,6 +1435,7 @@ function R.drawWorld(G, dim)
           px.boss and 1.6 or 1.15, 1, enemyGlow, pp.rot)
       end
     end
+  end
   end
   -- a dead hero is still drawn while the death cinematic films the fall, then
   -- stays where they fell (R.corpse) under the end screen

@@ -423,7 +423,8 @@ local function killMon(m)
     m.arrows = nil
   end
   G.kills = G.kills + 1
-  if not filmed then Game.fx.burst(m.x, m.y, m.def.g, m.def.col) end
+  -- unfilmed: it bursts where it stood, once any shot still flying at it lands
+  if not filmed then Game.fx.burst(m.x, m.y, m.def.g, m.def.col, nil, { id = m.def.id, rx = m.rx, ry = m.ry, boss = m.def.ai == "boss" }) end
   msg(Game.monName(m) .. " died")
   gainXP(math.floor(m.def.xp * (1 + 0.5 * m.plus)))
   if has("fang") then G.p.hp = math.min(G.p.maxhp, G.p.hp + 1) end
