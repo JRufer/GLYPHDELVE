@@ -1051,8 +1051,25 @@ local function updateIdle(dt, p)
   return 1 + IDLE_EXTRA * smooth(idle.shown)
 end
 
-local function updateZoom(dt, p)
-  local target = (cfg.zoom or 1) * updateIdle(dt, p)
+-- Lantern pull-back: an open Hooded Lantern lights further than the usual
+-- view shows, so the camera eases out by the same ratio the lit circle grows
+-- (radius 7 -> 11 tiles at the default zoom fits the whole glow on screen).
+-- It only ever zooms out; a shut hood or no lantern returns to the Zoom setting.
+local lanternK = 1
+local function lanternTarget(G)
+  if not (G and G.p and G.p.lantern) or not Game or not Game.lightRadius then return 1 end
+  local cap = (Game.SIGHT or 11) + 1
+  local r0 = math.min(cap, Game.lightRadius(true) + 1)
+  local r = math.min(cap, Game.lightRadius() + 1)
+  return math.min(1, r0 / r)
+end
+R.lanternTarget = lanternTarget
+local function updateZoom(dt, p, G)
+  -- a slower glide than the slider so opening the hood reads as the view breathing out
+  local lt = lanternTarget(G)
+  lanternK = math.exp(math.log(lanternK) + (math.log(lt) - math.log(lanternK)) * math.min(1, dt * 3))
+  if math.abs(lanternK - lt) < 1e-4 then lanternK = lt end
+  local target = (cfg.zoom or 1) * updateIdle(dt, p) * lanternK
   -- the Zoom slider glides rather than jumps (a cinematic's rig zooms on top of this)
   R.zoom = math.exp(math.log(R.zoom) + (math.log(target) - math.log(R.zoom)) * math.min(1, dt * 10))
   ZTS = TS * R.zoom
@@ -1077,9 +1094,10 @@ function R.update(dt, G, rdt)
   local dl = Game.skyLight()
   if G.snap then
     G.snap = nil; R.cam.x, R.cam.y = p.x, p.y; R.day = dl
+    lanternK = lanternTarget(G)   -- a new level starts already framed for the lantern
     if not G.backdrop and R.onLevelStart then R.onLevelStart() end
   end
-  if G.backdrop then R.zoom = 1; ZTS = TS else updateZoom(rdt, p) end
+  if G.backdrop then R.zoom = 1; ZTS = TS else updateZoom(rdt, p, G) end
   R.day = R.day + (dl - R.day) * math.min(1, dt * 1.5)
   local ox, oy = Tilt.offset()
   local lean, gain = LEAN * cfg.tilt, TILT_GAIN * cfg.tilt   -- cfg.tilt: 1 = build 20, 2 = default
