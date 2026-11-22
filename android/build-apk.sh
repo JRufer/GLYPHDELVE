@@ -33,11 +33,11 @@ export PATH="$HOME/.local/bin:$PATH"
 # Use dist/glyphdelve.love as ./build.sh made it (with its build stamp), but
 # rebuild it when it is missing or older than any game file: run on its own
 # after a code change, this script must never package a stale game.
-if [ ! -f dist/glyphdelve.love ] || [ -n "$(find ./*.lua font.ttf fonts -newer dist/glyphdelve.love -print -quit)" ]; then
+if [ ! -f dist/glyphdelve.love ] || [ -n "$(find ./*.lua font.ttf fonts music -newer dist/glyphdelve.love -print -quit)" ]; then
   echo "dist/glyphdelve.love is missing or older than the sources: rebuilding it"
   mkdir -p dist .cache
   rm -f dist/glyphdelve.love
-  zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt fonts/*
+  zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt fonts/* music/*
 fi
 export ANDROID_SDK_ROOT=$SDK
 

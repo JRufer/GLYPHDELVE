@@ -192,8 +192,10 @@ local function applySettings()
   R.uiScale = save.uiScale or 1
   R.detailed = save.glyphStyle ~= "classic"
   Cine.enabled = save.killcam ~= false
+  S.setVolumes(save.masterVolume or 1, save.musicVolume or 0.5, save.sfxVolume or 1)
 end
 local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
+local function volPct(v) return v == 0 and "off" or pct(v) end
 local function openSettings()
   local items = {
     { label = "Text size", desc = "Size of the HUD and menu text. Phones keep text a readable size at 100%",
@@ -219,8 +221,14 @@ local function openSettings()
         save.killcam = save.killcam == false
         it.right = save.killcam and "on" or "off"; applySettings(); saveGame()
       end },
-    { label = "Sound", right = save.sound and "on" or "off",
+    { label = "Sound", right = save.sound and "on" or "off", desc = "Mute or unmute all sound, keeping the volumes below",
       act = function(it) save.sound = not save.sound; S.set(save.sound); it.right = save.sound and "on" or "off"; saveGame() end },
+    { label = "Master volume", desc = "Everything: music, effects and ambience",
+      slider = { key = "masterVolume", min = 0, max = 1, step = 0.05, def = 1, fmt = volPct } },
+    { label = "Music volume", desc = "The level themes",
+      slider = { key = "musicVolume", min = 0, max = 1, step = 0.05, def = 0.5, fmt = volPct } },
+    { label = "Sound FX volume", desc = "Effects, footsteps, ambience and birdsong",
+      slider = { key = "sfxVolume", min = 0, max = 1, step = 0.05, def = 1, fmt = volPct } },
   }
   if not T.mobile then
     table.insert(items, 7, { label = "Resolution", right = resLabel(),
@@ -709,6 +717,15 @@ end
 -- level 1's forest surface, the sea on level 2 fading as you walk away from the
 -- water, and the usual drone everywhere else.
 local waterMap, waterList, waterAt, waterNear = nil, nil, nil, 0
+-- which music track fits the scene (sfx.lua crossfades between them):
+-- the title screen pans across level 1's forest, so it shares the forest theme
+local function musicFor()
+  if state == "title" then return "forest" end
+  if state ~= "play" or not G or not G.map then return nil end
+  local up = D.outdoor[G.map.biome]
+  if (G.level or 1) == 1 then return up and "forest" or "dungeon" end
+  return up and "desert" or "caves"
+end
 local function ambience()
   if state ~= "play" or not G or not G.map then return nil end
   local m = G.map
@@ -750,6 +767,7 @@ function love.update(dt)
   R.update(wdt, G, dt)
   Cine.late()
   Edge.update(dt, G, state == "play")
+  if state ~= "over" then S.setMusic(musicFor()) end   -- the end screen keeps the run's tune
   S.update(dt, ambience())
   if G then
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end

@@ -2,7 +2,9 @@
 -- Ambience: the old drone (wind and low sines, which reads as the sea on the
 -- island) plays everywhere except level 1's forest, which is quiet apart from
 -- the odd bird. S.update mixes it each frame.
-local S = { on = true, src = {}, birds = {}, pitch = 1 }
+-- Music: streamed, looping tracks from music/ (S.setMusic picks one, S.update
+-- crossfades). Each level has a surface track and a below-ground track.
+local S = { on = true, src = {}, birds = {}, pitch = 1, musicVol = 0.5, sfxVol = 1 }
 local live = {}   -- recently started clones, so a kill cam's slow motion can bend them too
 local RATE = 22050
 
@@ -111,6 +113,56 @@ function S.load()
   if not ok then S.on = false; S.broken = true end
 end
 
+
+-- music --------------------------------------------------------------------
+local TRACKS = {
+  forest = "music/forest.ogg", dungeon = "music/dungeon.ogg",   -- level 1: the Thornwood and below
+  desert = "music/desert.ogg", caves = "music/caves.ogg",       -- level 2: the Isle of Sands and its caves
+}
+local tracks = {}          -- name -> { src = Source, v = 0..1 fade }
+local want                 -- the track that should be playing (nil = none)
+local duck = 1             -- slow motion pulls the music back (1 = full)
+local function track(name)
+  if tracks[name] ~= nil then return tracks[name] or nil end
+  local path = TRACKS[name]
+  local ok, src = pcall(function()
+    assert(path and love.filesystem.getInfo(path), "missing")
+    return love.audio.newSource(path, "stream")
+  end)
+  if not ok then tracks[name] = false; return nil end   -- missing file: stay quiet
+  src:setLooping(true)
+  tracks[name] = { src = src, v = 0 }
+  return tracks[name]
+end
+-- name: a TRACKS key or nil for silence. Changing tracks crossfades in S.update.
+function S.setMusic(name)
+  if name == want then return end
+  want = name
+  if name and not S.broken then track(name) end
+end
+-- Settings volumes, each 0..1 (0 = off). Master scales everything (OpenAL's
+-- listener gain); sound FX covers effects, the ambience and birdsong.
+function S.setVolumes(master, music, fx)
+  S.musicVol, S.sfxVol = music, fx
+  love.audio.setVolume(master)
+end
+local function updateMusic(dt)
+  local master = (S.on and not S.broken) and S.musicVol * duck or 0
+  for name, t in pairs(tracks) do
+    if t then
+      local on = name == want and master > 0
+      -- fade in over ~2.5 s, out over ~1.5 s
+      t.v = on and math.min(1, t.v + dt / 2.5) or math.max(0, t.v - dt / 1.5)
+      if t.v > 0 then
+        t.src:setVolume(t.v * t.v * master)   -- squared: an even-sounding fade
+        if not t.src:isPlaying() then t.src:play() end
+      elseif t.src:isPlaying() then
+        t.src:pause()   -- keeps its place, so returning picks the tune up again
+      end
+    end
+  end
+end
+
 function S.play(name, vol)
   if not S.on or S.broken then return end
   local s = S.src[name]
@@ -118,7 +170,7 @@ function S.play(name, vol)
     local c = s:clone()
     local base = 0.94 + love.math.random() * 0.12
     c:setPitch(base * S.pitch)
-    if vol then c:setVolume(vol) end
+    c:setVolume((vol or 1) * S.sfxVol)
     c:play()
     live[#live + 1] = { c, base }
     if #live > 24 then table.remove(live, 1) end
@@ -128,7 +180,9 @@ end
 -- Slow motion: k = world time scale (1 normal .. 0 frozen). Pitch drops with it
 -- (never below 0.45), for the ambience and every sound still ringing out.
 function S.timeScale(k)
-  local p = 0.45 + 0.55 * math.max(0, math.min(1, k))
+  k = math.max(0, math.min(1, k))
+  duck = 0.35 + 0.65 * k   -- the music steps back during a kill cam rather than bending
+  local p = 0.45 + 0.55 * k
   if math.abs(p - S.pitch) < 0.002 then return end
   S.pitch = p
   if S.amb then S.amb:setPitch(p) end
@@ -157,7 +211,7 @@ local function chirp(b, vol, pan)
   local c = b:clone()
   local base = 0.85 + love.math.random() * 0.3
   c:setPitch(base * S.pitch)    -- a kill cam's slow motion bends birdsong too
-  c:setVolume(vol)
+  c:setVolume(vol * S.sfxVol)
   c:setPosition(pan, 0, -0.5)   -- within the reference distance: panned, not quieter
   c:play()
   live[#live + 1] = { c, base }
@@ -165,11 +219,15 @@ local function chirp(b, vol, pan)
 end
 function S.update(dt, sc)
   if S.broken or not S.amb then return end
+  updateMusic(dt)
   local ta = 0.35
   if sc and sc.nature then ta = 0
   elseif sc and sc.ocean then ta = 0.07 + 0.28 * sc.ocean end
+  -- under a music track the drone is only a faint bed; the sea on the island stays audible
+  local t = want and tracks[want]
+  if t and S.musicVol > 0 then ta = ta * ((sc and sc.ocean) and 0.7 or 0.35) end
   mix.amb = mix.amb + (ta - mix.amb) * math.min(1, dt * 0.8)
-  S.amb:setVolume(mix.amb)
+  S.amb:setVolume(mix.amb * S.sfxVol)
   if not (S.on and sc and sc.nature) then return end
   -- now and then a bird calls from somewhere off to one side; sometimes it calls again
   birdT = birdT - dt

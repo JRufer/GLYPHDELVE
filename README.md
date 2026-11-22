@@ -98,7 +98,8 @@ Things worth knowing:
 | `tools/subset_fonts.py` | Rebuilds the two subset fonts in `fonts/` after a design uses a new glyph |
 | `logo.lua` | The title-screen logo: stacked stone letters between copper bars, built from glyph layers |
 | `fonts/` | Subsets of Noto Sans CJK and DejaVu Sans used by the stacked glyphs, and the logo's typeface (Metamorphous, renamed), with their licences |
-| `sfx.lua` | Synthesised sound effects and ambience |
+| `sfx.lua` | Synthesised sound effects and ambience; streamed music and volume mixing |
+| `music/` | Level music (OGG Vorbis): `forest.ogg`, `dungeon.ogg` (level 1), `desert.ogg`, `caves.ogg` (level 2) |
 | `main.lua` | States, menus, input, save file |
 | `touch.lua` | On-screen touch controls (d-pad, buttons) |
 | `pad.lua` | Game controller input (stick/D-pad, buttons, hold-to-repeat) |
