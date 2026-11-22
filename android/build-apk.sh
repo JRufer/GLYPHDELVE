@@ -30,8 +30,13 @@ if [ -z "${JAVA_HOME:-}" ]; then
 fi
 if [ -n "${JAVA_HOME:-}" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
 export PATH="$HOME/.local/bin:$PATH"
-if [ ! -f dist/glyphdelve.love ]; then
+# Use dist/glyphdelve.love as ./build.sh made it (with its build stamp), but
+# rebuild it when it is missing or older than any game file: run on its own
+# after a code change, this script must never package a stale game.
+if [ ! -f dist/glyphdelve.love ] || [ -n "$(find ./*.lua font.ttf fonts -newer dist/glyphdelve.love -print -quit)" ]; then
+  echo "dist/glyphdelve.love is missing or older than the sources: rebuilding it"
   mkdir -p dist .cache
+  rm -f dist/glyphdelve.love
   zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt fonts/*
 fi
 export ANDROID_SDK_ROOT=$SDK
