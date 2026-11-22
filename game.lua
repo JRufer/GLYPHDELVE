@@ -192,8 +192,11 @@ end
 
 -- Hooded Lantern: hood open +4 light, closed -1 (and quieter, see monstersTurn)
 Game.LANTERN_OPEN, Game.LANTERN_CLOSED, Game.LANTERN_FLOOR_R = 4, -1, 6
-function Game.lightRadius()
-  local l = G.p.lantern
+Game.SIGHT = 11   -- field-of-view radius in tiles (light past this is never seen)
+-- noLantern: the radius as if no lantern were held (the camera frames the
+-- lantern's extra reach against this, see render.lua lanternZoom)
+function Game.lightRadius(noLantern)
+  local l = not noLantern and G.p.lantern
   return 6 + (G.legacy.lantern or 0) + (has("cinder") and 2 or 0)
     + (l and (l.closed and Game.LANTERN_CLOSED or Game.LANTERN_OPEN) or 0)
 end
@@ -202,7 +205,7 @@ function Game.computeFOV()
   local p = G.p
   G.vis = {}
   local i0 = idx(p.x, p.y); G.vis[i0] = true; G.seen[i0] = true
-  for oct = 1, 8 do castLight(p.x, p.y, 1, 1.0, 0.0, 11, mult[1][oct], mult[2][oct], mult[3][oct], mult[4][oct]) end
+  for oct = 1, 8 do castLight(p.x, p.y, 1, 1.0, 0.0, Game.SIGHT, mult[1][oct], mult[2][oct], mult[3][oct], mult[4][oct]) end
   -- a pyramid towers over its own faces: seeing any block shows the whole thing
   if G.map.ph then
     local q = {}

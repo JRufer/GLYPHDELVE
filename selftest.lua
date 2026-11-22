@@ -2,6 +2,7 @@
 local D = require "data"
 local Game = require "game"
 local Gen = require "gen"
+local R = require "render"
 return function(save)
   local menus = 0
   -- the stub "clicks" the first row; a menu that reopens itself (the Pedlar with a full bag) stops after a few
@@ -263,7 +264,11 @@ return function(save)
   local base = Game.lightRadius()
   local lan = equip("lantern")
   assert(p.lantern == lan and Game.lightRadius() == base + Game.LANTERN_OPEN, "open lantern lights further")
+  assert(Game.lightRadius(true) == base, "lantern-free radius ignores the lantern")
+  assert(R.lanternTarget(G) < 1, "an open lantern pulls the camera back")
+  assert(math.abs(R.lanternTarget(G) - (base + 1) / math.min(Game.SIGHT + 1, base + Game.LANTERN_OPEN + 1)) < 1e-6, "by the lit circle's growth")
   Game.useItem(lan); assert(lan.closed and Game.lightRadius() == base + Game.LANTERN_CLOSED, "shut lantern dims")
+  assert(R.lanternTarget(G) == 1, "a shut lantern never zooms in or out")
   equip("shield"); assert(p.shield and not p.lantern and not lan.eq, "a shield takes the lantern's hand")
   Game.useItem(lan); assert(p.lantern == lan and not p.shield, "and back")
   Game.dropItem(lan); Game.computeFOV()
