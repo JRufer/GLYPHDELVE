@@ -79,6 +79,16 @@ sed -i -e 's/android:resizeableActivity="false"/android:resizeableActivity="true
 grep -q 'resizeableActivity="true"' "$M" && grep -q 'density|uiMode' "$M" \
   || { echo "could not patch $M for foldables" >&2; exit 1; }
 
+# Audio after backgrounding: Android closes an idle app's audio stream after a
+# few minutes in the background, and OpenAL Soft's Oboe backend can't restart
+# a closed stream, so the device is marked dead and the game is silent on
+# return. The patch reopens the stream on resume, and also when headphones,
+# Bluetooth or a route change close it mid-game.
+OBOE=love/src/jni/openal-soft/alc/backends/oboe.cpp
+git -C "$LA" checkout -q -- "$OBOE"
+git -C "$LA" apply "$PWD/android/patches/openal-oboe-reopen-stream.patch" \
+  || { echo "could not patch $OBOE" >&2; exit 1; }
+
 (cd "$LA" && ./gradlew --no-daemon --quiet assembleEmbedNoRecordRelease)
 UNSIGNED=$(find "$LA/app/build/outputs/apk/embedNoRecord/release" -name '*.apk' | head -1)
 [ -n "$UNSIGNED" ] || { echo "gradle produced no apk" >&2; exit 1; }

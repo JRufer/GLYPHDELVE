@@ -141,6 +141,10 @@ end
 function S.set(on)
   S.on = on
   if S.amb then if on then S.amb:play() else S.amb:pause() end end
+  -- turning sound off silences what is still ringing out (heartbeats, a long death sweep)
+  if not on then
+    for i = #live, 1, -1 do live[i][1]:stop(); live[i] = nil end
+  end
 end
 
 -- Mix the ambience for the scene, every frame. sc is nil on menus and under
@@ -151,10 +155,13 @@ local mix = { amb = 0.35 }
 local birdT, echoT, echoBird = 3, nil, nil
 local function chirp(b, vol, pan)
   local c = b:clone()
-  c:setPitch(0.85 + love.math.random() * 0.3)
+  local base = 0.85 + love.math.random() * 0.3
+  c:setPitch(base * S.pitch)    -- a kill cam's slow motion bends birdsong too
   c:setVolume(vol)
   c:setPosition(pan, 0, -0.5)   -- within the reference distance: panned, not quieter
   c:play()
+  live[#live + 1] = { c, base }
+  if #live > 24 then table.remove(live, 1) end
 end
 function S.update(dt, sc)
   if S.broken or not S.amb then return end
