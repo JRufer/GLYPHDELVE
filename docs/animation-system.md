@@ -220,7 +220,9 @@ Extra fields a death sequence carries:
 
 Death cues: `bleed = { power, spread, arc, turn }` (`Gibs.bleed`: droplets and mist from the hero along the blow, `turn` degrees off it; droplets splat on the floor), `pool = { at, size }` (`Gibs.pool`: a dark pool spreading on the world clock, `at` tiles along the fallen body). `white` also flashes the hero. `lines` falls back to the hero when there is no proxy.
 
-Test hooks: `GD_TEST=5 GD_DEATHCAM=fallen|kneel|spin [GD_KCMON=<monster>] [GD_HERO=…]` puts a foe next to the hero and deals the fatal blow (stills at `GD_KCTIMES`, plus `kcover.png` of the end screen). `GD_REC=1` (with `GD_KILLCAM` or `GD_DEATHCAM`) steps the clock at a fixed 1/30 s and saves every frame as `recNNNN.png` for a smooth 30 fps video:
+**Not Yet (the Ankh).** When the hero carries the Ankh (a Level II charm), `hurtPlayer` keeps them at 1 HP and calls `Game.fx.ankh(ev)` = `Cine.onAnkh(ev)` instead of `Game.fx.die`. It shares the death cam's pending slot and start (`startDeath`, with `d.ankh`), but plays `A.notyet`: hitstop, a red flash and a little blood, the hero sags to the knees in bullet time and the colour drains; the world freezes, a gold flash (`ring` + `level`) and the hero rises in an outCubic ease while the grade blooms gold, then hands back to play. No corpse; `Cine.selfCheck` asserts the hero ends standing. The game also pulses the screen edges gold (`Game.fx.levelup`). Preview: `GD_TEST=5 GD_LEVEL=2 GD_DEATHCAM=notyet` (gives the hero an Ankh first).
+
+Test hooks: `GD_TEST=5 GD_DEATHCAM=fallen|kneel|spin|notyet [GD_KCMON=<monster>] [GD_HERO=…]` puts a foe next to the hero and deals the fatal blow (stills at `GD_KCTIMES`, plus `kcover.png` of the end screen). `GD_REC=1` (with `GD_KILLCAM` or `GD_DEATHCAM`) steps the clock at a fixed 1/30 s and saves every frame as `recNNNN.png` for a smooth 30 fps video:
 
 ```bash
 GD_TEST=5 GD_REC=1 GD_KCTIMES=99 GD_DEATHCAM=spin xvfb-run -a -s "-screen 0 1280x720x24" love .

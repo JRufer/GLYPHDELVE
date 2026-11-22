@@ -7,7 +7,8 @@ local C = D.C
 local Game = {}
 local G -- current run state
 Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
-  kill = function() return false end, die = function() return false end, levelup = function() end }
+  kill = function() return false end, die = function() return false end, levelup = function() end,
+  ankh = function() return false end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -56,12 +57,12 @@ local function rollLoot(good)
     local d = D.items[l[1]]
     local k = d.kind
     -- relics only for their own hero, and the one-off ones only until found
-    local mine = not d.hero or d.hero == G.hero
+    local mine = (not d.hero or d.hero == G.hero) and (not d.lv or d.lv == (G.level or 1))
     local spent = (k == "relic" and l[1] ~= "vessel" and G.p.relics[l[1]]) or (k == "pack" and G.p.pack)
     -- the Delver's Pack only turns up in good rolls (gilded chests, the Pedlar's best slot)
     local goodOnly = k == "pack"
     if mine and not spent and l[3] <= depth and (not goodOnly or good)
-      and (not good or k == "charm" or k == "weapon" or k == "armor" or k == "shield" or k == "bow" or k == "relic" or k == "pack") then
+      and (not good or k == "charm" or k == "weapon" or k == "armor" or k == "shield" or k == "bow" or k == "relic" or k == "pack" or k == "lantern") then
       pool[#pool + 1] = l; total = total + l[2]
     end
   end
@@ -100,7 +101,9 @@ function Game.relic(id) return G.p.relics[id] end
 -- the slot an item is worn in; the wand is held in the shield hand.
 -- Daggers have their own equipped projectile slot (p.dagger) in addition to
 -- being usable as p.weapon when no other main weapon is in hand.
-local SLOT = { weapon = "weapon", bow = "bow", shield = "shield", armor = "armor", wand = "wand" }
+local SLOT = { weapon = "weapon", bow = "bow", shield = "shield", armor = "armor", wand = "wand", lantern = "lantern" }
+-- the off hand holds one of these at a time
+local OFFHAND = { shield = true, wand = true, lantern = true }
 function Game.slotOf(it)
   if it.id == "dagger" then return "dagger" end
   return SLOT[D.items[it.id].kind]
@@ -172,7 +175,7 @@ local function castLight(cx, cy, row, startS, endS, radius, xx, xy, yx, yy)
         if inb and dx * dx + dy * dy < r2 then
           local i = idx(X, Y); G.vis[i] = true; G.seen[i] = true
         end
-        local op = (not inb) or Gen.opaque[G.map.t[idx(X, Y)]]
+        local op = (not inb) or Gen.opaque[G.map.t[idx(X, Y)]] or (G.smoke and G.smoke[idx(X, Y)])
         if blocked then
           if op then newStart = rS
           else blocked = false; startS = newStart end
@@ -187,8 +190,12 @@ local function castLight(cx, cy, row, startS, endS, radius, xx, xy, yx, yy)
   end
 end
 
+-- Hooded Lantern: hood open +4 light, closed -1 (and quieter, see monstersTurn)
+Game.LANTERN_OPEN, Game.LANTERN_CLOSED, Game.LANTERN_FLOOR_R = 4, -1, 6
 function Game.lightRadius()
+  local l = G.p.lantern
   return 6 + (G.legacy.lantern or 0) + (has("cinder") and 2 or 0)
+    + (l and (l.closed and Game.LANTERN_CLOSED or Game.LANTERN_OPEN) or 0)
 end
 
 function Game.computeFOV()
@@ -231,6 +238,11 @@ function Game.computeFOV()
   for _, s in ipairs(G.sources) do
     if math.abs(s.x - p.x) < 20 and math.abs(s.y - p.y) < 14 then addSource(s.x, s.y, s.r, s.p) end
   end
+  for i, it in pairs(G.items) do   -- a Hooded Lantern set down on the floor stays lit
+    if it.id == "lantern" and not it.closed then
+      addSource((i - 1) % G.map.w + 1, math.floor((i - 1) / G.map.w) + 1, Game.LANTERN_FLOOR_R, 0.9)
+    end
+  end
   if D.outdoor[G.map.biome] then -- pale daylight under the canopy, moonlight on the sand
     for i in pairs(G.vis) do L[i] = math.max(L[i] or 0, 0.3) end
   end
@@ -265,6 +277,7 @@ function Game.enter(depth)
   local m = Gen.make(depth, G.level)
   G.map = m
   G.mons, G.monAt, G.items, G.seen, G.vis, G.light, G.trapSeen, G.shops, G.used = {}, {}, {}, {}, {}, {}, {}, {}, {}
+  G.smoke, G.snares, G.salt, G.lure = {}, {}, nil, nil   -- smoke clouds, set snares, a salt ring, a ringing bell
   G.sources = {}
   for y = 1, m.h do for x = 1, m.w do
     local t = m.t[idx(x, y)]
@@ -456,6 +469,61 @@ local function wearWeapon(w, slot)
   elseif w.dur == 8 then msg(Game.itemName(w) .. " is about to break") end
 end
 
+-- SNARES & KNOCKBACK ------------------------------------------------------------
+-- A snare the hero set (Snare Kit) springs when a monster steps on it.
+Game.SNARE_KINDS = { "spike", "dart", "alarm" }
+local function springSnare(m, i)
+  local k = G.snares[i]
+  if not k then return end
+  G.snares[i] = nil
+  Game.fx.sfx("trap")
+  if k == "spike" then Game.fx.float(m.x, m.y - 0.6, "SPIKED", C.red); hurtMon(m, 4 + G.depth)
+  elseif k == "dart" then
+    Game.fx.float(m.x, m.y - 0.6, "DARTED", C.lime)
+    if not hurtMon(m, 2) then m.stun = math.max(m.stun, 2) end
+  else
+    msg("A snare bell rings")
+    for _, o in ipairs(G.mons) do if cheb(o.x, o.y, m.x, m.y) <= 8 then o.awake = true end end
+  end
+end
+Game.springSnare = springSnare
+
+-- Maul: the struck foe flies KNOCK tiles along the blow. Something solid in
+-- the way (wall, pillar, another monster, the hero) stops it: +KNOCK_SLAM
+-- damage (to both monsters) and a 1-turn stun. Landing on lava sears it, a web
+-- tangles it, a trap or a set snare springs on it. Heavy foes don't budge.
+Game.KNOCK, Game.KNOCK_SLAM = 2, 3
+local function knockBack(m, dx, dy)
+  if Game.hookHeavy(m) then Game.fx.float(m.x, m.y - 0.6, "UNMOVED", C.grey) return end
+  local p = G.p
+  for _ = 1, Game.KNOCK do
+    local nx, ny = m.x + dx, m.y + dy
+    local t = tile(nx, ny)
+    local o = G.monAt[idx(nx, ny)]
+    if nx < 1 or ny < 1 or nx > G.map.w or ny > G.map.h or not Gen.walk[t] or t == "door" or o or (nx == p.x and ny == p.y) then
+      Game.fx.float(m.x, m.y - 0.6, "SLAM", C.orange)
+      Game.fx.shake(3)
+      local dead = hurtMon(m, Game.KNOCK_SLAM, true)
+      if o and o.hp > 0 then hurtMon(o, Game.KNOCK_SLAM, true) end
+      if not dead then m.stun = math.max(m.stun, 1) end
+      return
+    end
+    G.monAt[idx(m.x, m.y)] = nil
+    m.x, m.y = nx, ny
+    G.monAt[idx(nx, ny)] = m
+  end
+  local i, t = idx(m.x, m.y), tile(m.x, m.y)
+  if t == "lava" and m.def.id ~= "imp" then
+    Game.fx.float(m.x, m.y - 0.6, "SEARED", C.ember); Game.fx.sfx("fire"); hurtMon(m, 6 + G.depth, true)
+  elseif t == "web" then
+    setTile(m.x, m.y, "floor"); m.stun = math.max(m.stun, 2); Game.fx.float(m.x, m.y - 0.6, "TANGLED", C.bone)
+  elseif t == "trap" then
+    setTile(m.x, m.y, "floor"); G.trapSeen[i] = nil
+    G.snares[i] = Game.SNARE_KINDS[rnd(3)]
+    springSnare(m, i)
+  elseif G.snares[i] then springSnare(m, i) end
+end
+
 local function attack(m, dx, dy)
   local p = G.p
   local w = p.weapon
@@ -486,6 +554,7 @@ local function attack(m, dx, dy)
   else
     local dead = hurtMon(m, roll(m))
     if not dead and wd and wd.stun and rnd() < 0.35 then m.stun = 2; Game.fx.float(m.x, m.y - 0.6, "STUN", C.cyan) end
+    if not dead and wd and wd.knock then knockBack(m, dx, dy) end
     if wd and wd.reach then
       local o = G.monAt[idx(m.x + dx, m.y + dy)]
       if o and o ~= m then hurtMon(o, roll(o)) end
@@ -504,7 +573,19 @@ end
 local function hurtPlayer(dmg, source, pierce, from)
   local p = G.p
   if not pierce then
-    if p.shield and rnd() < (p.brace and 0.8 or 0.25) then
+    local sd = p.shield and D.items[p.shield.id]
+    -- Bronze Mirror, braced: a projectile goes back the way it came
+    if sd and sd.reflect and p.brace and from and from.hp and from.hp > 0 and cheb(from.x, from.y, p.x, p.y) > 1 then
+      msg("The mirror throws it back")
+      Game.fx.float(p.x, p.y, "REFLECT", C.gold)
+      Game.fx.shot(p.x, p.y, from.x, from.y, "*", C.gold)
+      Game.fx.sfx("block")
+      hitCtx = { kind = "reflect", weapon = "mirror", dx = from.x - p.x, dy = from.y - p.y }
+      hurtMon(from, dmg)
+      wearWeapon(p.shield, "shield")
+      return
+    end
+    if sd and rnd() < (p.brace and (sd.brace or 0.8) or (sd.block or 0.25)) then
       msg("Blocked " .. source)
       Game.fx.float(p.x, p.y, "BLOCK", C.cyan)
       Game.fx.sfx("block")
@@ -519,6 +600,21 @@ local function hurtPlayer(dmg, source, pierce, from)
   Game.fx.shake(2 + dmg * 0.4)
   Game.fx.sfx("hurt")
   if p.hp <= 0 then
+    local ankh = has("ankh")
+    if ankh then   -- the Ankh takes the killing blow: 1 HP, and it crumbles
+      for i, it in ipairs(p.bag) do if it == ankh then table.remove(p.bag, i) break end end
+      p.hp = 1
+      msg("The Ankh crumbles. Not yet")
+      local dx, dy = 0, 0
+      if from then dx, dy = p.x - from.x, p.y - from.y end
+      Game.fx.float(p.x, p.y - 0.6, "NOT YET", C.gold)
+      Game.fx.levelup()
+      if not Game.fx.ankh({ x = p.x, y = p.y, rx = p.rx, ry = p.ry, dx = dx, dy = dy, cause = source, dmg = dmg, turn = G.turn }) then
+        Game.fx.burst(p.x, p.y, "+", C.gold)
+      end
+      Game.fx.sfx("level")
+      return
+    end
     p.hp = 0
     G.dead = true
     G.cause = source
@@ -535,8 +631,16 @@ end
 Game.hurt = hurtPlayer   -- tests (GD_DEATHCAM): deal a fatal blow
 
 -- MONSTER AI -----------------------------------------------------------
+-- Grave Salt: a ring (radius SALT_R) where phasing monsters lose their power
+Game.SALT_R, Game.SALT_TURNS = 2, 15
+function Game.salted(x, y) local s = G.salt; return s and cheb(x, y, s.x, s.y) <= Game.SALT_R end
 local function monFree(x, y, m)
   local t = tile(x, y)
+  if m.def.ai == "phase" and G.salt then
+    local inT, inM = Game.salted(x, y), Game.salted(m.x, m.y)
+    if inT and not inM then return false end       -- can't cross the salt
+    if inM and not Gen.walk[t] then return false end -- inside it, solid: no walking through walls
+  end
   if m.def.ai == "phase" then
     if x < 2 or y < 2 or x > G.map.w - 1 or y > G.map.h - 1 then return false end
   else
@@ -555,9 +659,11 @@ local function monMove(m, nx, ny)
   if m.def.ai == "web" and rnd() < 0.2 and tile(m.x, m.y) == "floor" then setTile(m.x, m.y, "web") end
   m.x, m.y = nx, ny
   G.monAt[idx(nx, ny)] = m
+  if G.snares[idx(nx, ny)] then springSnare(m, idx(nx, ny)) end
 end
 
 local function monApproach(m)
+  if (m.root or 0) > 0 then return end   -- bolas
   local best, bx, by = 1e9, nil, nil
   local p = G.p
   for dy = -1, 1 do for dx = -1, 1 do
@@ -578,6 +684,7 @@ local function monApproach(m)
 end
 
 local function monWander(m)
+  if (m.root or 0) > 0 then return end
   local dx, dy = rnd(-1, 1), rnd(-1, 1)
   if (dx ~= 0 or dy ~= 0) and monFree(m.x + dx, m.y + dy, m) then monMove(m, m.x + dx, m.y + dy) end
 end
@@ -591,7 +698,7 @@ local function monAttack(m)
   if p.hp < hp0 and not G.dead then
     if m.def.poison and rnd() < 0.5 then p.poison = p.poison + 6; msg("Poisoned") end
     if m.def.slow and rnd() < 0.5 then p.slow = p.slow + 4; msg("Spores slow you") end
-    if m.def.drain and p.en > 0 then p.en = p.en - 1; msg("The Wraith drinks your vigor") end
+    if m.def.drain and p.en > 0 and not (Game.salted(m.x, m.y) and rnd() < 0.5) then p.en = p.en - 1; msg("The Wraith drinks your vigor") end
   end
 end
 
@@ -601,6 +708,21 @@ local function monAct(m)
   local sees = G.vis[idx(m.x, m.y)]
   local ai = m.def.ai
   if d <= 1 then monAttack(m) return end
+  if m.lured and G.lure then   -- an alarm snare's bell: go see, unless the hero is right there
+    if sees and d <= 3 then m.lured = nil
+    else
+      if (m.root or 0) > 0 then return end
+      local L, best, bx, by = G.lure, 1e9, nil, nil
+      for dy = -1, 1 do for dx = -1, 1 do
+        local nx, ny = m.x + dx, m.y + dy
+        local dd = L.dist[idx(nx, ny)]
+        if (dx ~= 0 or dy ~= 0) and dd and dd < best and monFree(nx, ny, m) then best, bx, by = dd, nx, ny end
+      end end
+      local here = L.dist[idx(m.x, m.y)] or 1e9
+      if bx and best < here then monMove(m, bx, by) else monWander(m) end
+      return
+    end
+  end
   if ai == "erratic" and rnd() < 0.45 then monWander(m) return end
   if (ai == "ranged" or ai == "boss") and sees and d <= 6 and rnd() < (ai == "boss" and 0.35 or 0.65) then
     Game.fx.shot(m.x, m.y, p.x, p.y, ai == "ranged" and m.def.id == "archer" and "-" or "*", m.def.col)
@@ -641,10 +763,21 @@ local function monstersTurn()
     if G.dead then return end
     if m.hp > 0 then
       m.tick = m.tick + 1
+      local d0 = cheb(m.x, m.y, p.x, p.y)
+      -- smoke: an awake foe that can't see the hero for SMOKE_LOSE turns forgets them
+      local hidden = m.awake and d0 > 1 and not G.vis[idx(m.x, m.y)] and (G.smoke[idx(p.x, p.y)] or G.smoke[idx(m.x, m.y)])
+      if not hidden then m.lost = 0 end
       if m.stun > 0 then m.stun = m.stun - 1
+      elseif hidden then
+        m.lost = (m.lost or 0) + 1
+        if m.lost >= Game.SMOKE_LOSE then m.awake, m.lost, m.lured = false, 0, nil; Game.fx.float(m.x, m.y - 0.5, "?", C.grey)
+        else monWander(m) end
       elseif not m.awake then
         local d = cheb(m.x, m.y, p.x, p.y)
         local sneak = (p.weapon and p.weapon.id == "dagger") and 0.2 or 0.4
+        local l = p.lantern
+        if l and l.closed then sneak = sneak * 0.5
+        elseif l and d <= Game.lightRadius() then sneak = sneak * 1.5 end
         local heard = not p.sneak and (d <= 1 or (G.vis[idx(m.x, m.y)] and d <= 7 and rnd() < sneak))
         if heard or G.alarm then
           m.awake = true
@@ -657,6 +790,7 @@ local function monstersTurn()
           if m.def.fast and not G.dead and m.hp > 0 then monAct(m) end
         end
       end
+      if (m.root or 0) > 0 then m.root = m.root - 1 end
     end
   end
   G.alarm = nil
@@ -697,6 +831,13 @@ local function endTurn()
     if G.turn % 2 == 0 then monstersTurn() end
   end
   p.brace = false
+  p.digging = nil
+  for i, v in pairs(G.smoke) do G.smoke[i] = v > 1 and v - 1 or nil end
+  if G.salt then G.salt.t = G.salt.t - 1; if G.salt.t <= 0 then G.salt = nil; msg("The salt ring scatters") end end
+  if G.lure then
+    G.lure.t = G.lure.t - 1
+    if G.lure.t <= 0 then G.lure = nil; for _, m in ipairs(G.mons) do m.lured = nil end end
+  end
   Game.computeFOV()
 end
 
@@ -820,6 +961,10 @@ function Game.act(dx, dy)
       endTurn()
     else msg(Gen.sandy[G.map.biome] and "An empty sarcophagus" or "An empty coffin") end
     return
+  end
+  if p.digging and not Gen.walk[t] then return Game.dig(nx, ny) end
+  if t == "trap" and G.trapSeen[idx(nx, ny)] and has("snarekit") and not has("feather") then
+    if Game.disarm(nx, ny) then return end
   end
   if not Gen.walk[t] then return end
   if dx ~= 0 and dy ~= 0 then -- no squeezing through wall corners
@@ -1069,11 +1214,103 @@ function Game.grapple(it)
   return true
 end
 
+-- PICKAXE --------------------------------------------------------------------
+-- Use it, then move into a wall: digs it to rubble (2 energy, 1 wear). Rock,
+-- trees, pillars and (on the island) dunes and palms give way too. Never the
+-- map's edge, nor anything on a boss floor.
+Game.DIG = { wall = true, rock = true, tree = true, pillar = true, dune = true, palm = true }
+Game.DIG_EN = 2
+function Game.diggable(x, y)
+  if x <= 1 or y <= 1 or x >= G.map.w or y >= G.map.h then return false end
+  return Game.DIG[tile(x, y)] and not G.map.boss
+end
+function Game.dig(x, y)
+  local p = G.p
+  local it = p.digging
+  p.digging = nil
+  if not it then return false end
+  if G.map.boss then msg("This stone will not yield") return false end
+  if not Game.diggable(x, y) then msg("Nothing the pick can bite there") return false end
+  if p.en < Game.DIG_EN then msg("Too tired to dig. Wait to catch your breath") return false end
+  p.en = p.en - Game.DIG_EN
+  setTile(x, y, "rubble")
+  Game.fx.burst(x, y, D.G.RUBBLE or "%", C.stone)
+  Game.fx.shake(3)
+  Game.fx.sfx("hit")
+  p.lunge = { dx = x - p.x, dy = y - p.y, t = 0.12 }
+  p.attacked = true
+  p.sneak = false
+  it.dur = (it.dur or D.items.pick.dur) - 1
+  if it.dur <= 0 then
+    for i, o in ipairs(p.bag) do if o == it then table.remove(p.bag, i) break end end
+    msg("The pickaxe head shears off")
+  else msg("You dig through") end
+  endTurn()
+  return true
+end
+
+-- SNARE KIT ------------------------------------------------------------------
+-- With the kit in the bag, stepping into a trap you've spotted disarms it
+-- instead (SNARE_DISARM chance, 1 wear): you pocket it as a Snare of its kind.
+-- A slip and you step on it. Snares are set on a tile beside you; a monster
+-- that walks onto one springs it (spike hurts, dart stuns, alarm rings).
+-- An alarm snare set down rings at once: foes nearby come to the bell.
+Game.SNARE_DISARM, Game.LURE_TURNS, Game.LURE_R = 0.8, 8, 10
+function Game.disarm(x, y)
+  local p = G.p
+  local kit = has("snarekit")
+  kit.dur = (kit.dur or D.items.snarekit.dur) - 1
+  if kit.dur <= 0 then
+    for i, o in ipairs(p.bag) do if o == kit then table.remove(p.bag, i) break end end
+    msg("The snare kit's last wire is spent")
+  end
+  if rnd() >= Game.SNARE_DISARM then msg("Your hand slips") return false end
+  setTile(x, y, "floor")
+  G.trapSeen[idx(x, y)] = nil
+  local k = Game.SNARE_KINDS[rnd(3)]
+  local it = Game.newItem("snare_" .. k)
+  if not addItem(it) then dropNear(p.x, p.y, it) end
+  msg("Disarmed a " .. k .. " trap")
+  Game.fx.sfx("pickup")
+  endTurn()
+  return true
+end
+local function setSnare(it, kind)
+  local p = G.p
+  local foe = nearestFoe(9)
+  local best, bx, by = 1e9, nil, nil
+  for dy = -1, 1 do for dx = -1, 1 do
+    local x, y = p.x + dx, p.y + dy
+    local t, i = tile(x, y), idx(x, y)
+    if (dx ~= 0 or dy ~= 0) and Gen.walk[t] and t ~= "door" and t ~= "trap" and t ~= "stairs" and t ~= "lava"
+      and not G.monAt[i] and not G.snares[i] then
+      local d = foe and (x - foe.x) ^ 2 + (y - foe.y) ^ 2 or rnd()
+      if d < best then best, bx, by = d, x, y end
+    end
+  end end
+  if not bx then msg("No room to set it") return false end
+  G.snares[idx(bx, by)] = kind
+  msg("Set a " .. kind .. " snare")
+  Game.fx.sfx("trap")
+  if kind == "alarm" then
+    G.lure = { x = bx, y = by, t = Game.LURE_TURNS, dist = Gen.bfs(G.map, bx, by, true) }
+    Game.fx.float(bx, by - 0.6, "RING", C.yellow)
+    for _, m in ipairs(G.mons) do
+      if cheb(m.x, m.y, bx, by) <= Game.LURE_R and m.def.ai ~= "boss" and cheb(m.x, m.y, p.x, p.y) > 1 then
+        m.awake, m.lured = true, true
+      end
+    end
+  end
+  return true
+end
+
 local function consume(it)
   it.n = it.n - 1
   if it.n <= 0 then for i, o in ipairs(G.p.bag) do if o == it then table.remove(G.p.bag, i) break end end end
 end
 
+Game.BOLAS_RANGE, Game.BOLAS_TURNS = 7, 3
+Game.SMOKE_R, Game.SMOKE_TURNS, Game.SMOKE_LOSE = 2, 6, 2
 function Game.useItem(it)
   local p = G.p
   local d = D.items[it.id]
@@ -1097,15 +1334,23 @@ function Game.useItem(it)
     end
     local slot = Game.slotOf(it)
     if d.hero and d.hero ~= G.hero then msg("Only the " .. D.heroById[d.hero].name .. " can use that") return false end
+    if slot == "lantern" and p.lantern == it then   -- the hood: open (bright) or shut (dim and quiet)
+      it.closed = not it.closed
+      msg(it.closed and "You shutter the lantern" or "You open the lantern's hood")
+      Game.fx.sfx("door")
+      endTurn()
+      return true
+    end
     if p[slot] == it then
       it.eq = nil; p[slot] = nil
       if slot == "weapon" and p.dagger then p.weapon = p.dagger end
       msg("Put away " .. Game.itemName(it))
     else
       if p[slot] and p[slot] ~= p.dagger then p[slot].eq = nil end
-      -- the wand and a shield share the off hand
-      local other = slot == "wand" and "shield" or (slot == "shield" and "wand")
-      if other and p[other] then p[other].eq = nil; p[other] = nil end
+      -- the off hand holds a shield, a wand or a lantern
+      if OFFHAND[slot] then
+        for o in pairs(OFFHAND) do if o ~= slot and p[o] then p[o].eq = nil; p[o] = nil end end
+      end
       p[slot] = it; it.eq = true; msg("Readied " .. Game.itemName(it))
     end
     Game.fx.sfx("pickup")
@@ -1113,6 +1358,12 @@ function Game.useItem(it)
     return true
   end
   if it.id == "hook" then return Game.grapple(it) end
+  if it.id == "pick" then
+    if G.map.boss then msg("This stone will not yield") return false end
+    p.digging = it; msg("Move into a wall to dig")
+    return true
+  end
+  if it.id == "snarekit" then msg("Step into a trap you've spotted to disarm it") return false end
   if k ~= "use" then msg(d.desc) return false end
   local id = it.id
   if id == "food" then p.hunger = math.max(0, p.hunger - 750); msg("Ate Food")
@@ -1138,6 +1389,30 @@ function Game.useItem(it)
   elseif id == "whet" then
     if not p.weapon then msg("No weapon to hone") return false end
     p.weapon.dur = D.items[p.weapon.id].dur + 15; msg("Your weapon is keen again")
+  elseif id == "bolas" then
+    local m = nearestFoe(Game.BOLAS_RANGE)
+    if not m then msg("No target in sight") return false end
+    Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
+    Game.fx.sfx("bow")
+    m.awake = true
+    if m.def.ai == "boss" then msg(Game.monName(m) .. " snaps the cords")
+    else m.root = math.max(m.root or 0, Game.BOLAS_TURNS); Game.fx.float(m.x, m.y - 0.6, "ROOTED", C.brown); msg(Game.monName(m) .. " is bound") end
+    p.attacked = true
+  elseif id == "smoke" then
+    for dy = -Game.SMOKE_R, Game.SMOKE_R do for dx = -Game.SMOKE_R, Game.SMOKE_R do
+      local x, y = p.x + dx, p.y + dy
+      if x >= 1 and y >= 1 and x <= G.map.w and y <= G.map.h and not Gen.opaque[tile(x, y)] then G.smoke[idx(x, y)] = Game.SMOKE_TURNS end
+    end end
+    Game.fx.burst(p.x, p.y, "o", C.grey, 3)
+    Game.fx.sfx("fire")
+    msg("Smoke billows around you")
+  elseif id == "salt" then
+    G.salt = { x = p.x, y = p.y, t = Game.SALT_TURNS }
+    Game.fx.burst(p.x, p.y, ".", C.white, 2)
+    Game.fx.sfx("pickup")
+    msg("You pour a ring of grave salt")
+  elseif id == "snare_spike" or id == "snare_dart" or id == "snare_alarm" then
+    if not setSnare(it, id:sub(7)) then return false end
   elseif id == "oil" then
     local m = nearestFoe(7)
     if not m then msg("No target in sight") return false end
@@ -1162,7 +1437,8 @@ end
 
 function Game.dropItem(it)
   local p = G.p
-  for _, s in ipairs { "weapon", "dagger", "bow", "shield", "armor", "wand" } do if p[s] == it then p[s] = nil; it.eq = nil end end
+  for _, s in ipairs { "weapon", "dagger", "bow", "shield", "armor", "wand", "lantern" } do if p[s] == it then p[s] = nil; it.eq = nil end end
+  if it.id == "lantern" then it.closed = nil end   -- set down lit
   for i, o in ipairs(p.bag) do if o == it then table.remove(p.bag, i) break end end
   if not p.dagger then
     for _, o in ipairs(p.bag) do if o.id == "dagger" then o.eq = true; p.dagger = o; break end end

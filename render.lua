@@ -457,10 +457,11 @@ R.drawStackFn = drawStack
 local gearCache = {}
 -- hero: "warrior" uses STK.player; the others their own body from STK.heroes
 local function playerStack(p)
-  local w, sh, bow, wand = p.weapon and p.weapon.id, p.shield ~= nil, p.bow ~= nil, p.wand ~= nil
+  local w, sh, bow, wand = p.weapon and p.weapon.id, p.shield and p.shield.id, p.bow ~= nil, p.wand ~= nil
+  local lan = p.lantern and (p.lantern.closed and "lantern_shut" or "lantern")
   local hero = p.hero or "warrior"
   local pack = p.pack and true or false
-  local key = hero .. (w or "-") .. (sh and "S" or "") .. (bow and "B" or "") .. (wand and "W" or "") .. (pack and "K" or "")
+  local key = hero .. (w or "-") .. (sh or "") .. (bow and "B" or "") .. (wand and "W" or "") .. (lan or "") .. (pack and "K" or "")
   local lay = gearCache[key]
   if lay then return lay end
   local body, gear, split = STK.heroes[hero] or STK.player, STK.gear, STK.heroSplit[hero] or STK.playerSplit
@@ -481,7 +482,8 @@ local function playerStack(p)
     if i == 2 and bow and sh then add(gear.bow_back, "body") end   -- behind the mail and arms
   end
   add(w and gear[w], "weapon")
-  if wand then add(gear.wand, "wand") elseif sh then add(gear.shield, "shield") elseif bow then add(gear.bow_hand, "bow") end
+  if wand then add(gear.wand, "wand") elseif sh then add(gear[sh] or gear.shield, "shield")
+  elseif lan then add(gear[lan], "shield") elseif bow then add(gear.bow_hand, "bow") end
   for i = split + 1, #body do add({ body[i] }, "body") end
   gearCache[key] = lay
   return lay
@@ -1064,6 +1066,16 @@ function R.drawWorld(G, dim)
         windNow = windy and windAt(x, y) or 0
         drawTile(G, t, x, y, b * dim, mem, pd)
         fade, bgk, rip, windNow = 0, 1, 0, 0
+        if G.snares and G.snares[i] and vis then   -- a snare the hero set
+          local k = G.snares[i]
+          put("^", x, y, 0.12, k == "spike" and C.red or (k == "dart" and C.lime or C.yellow), math.max(b, 0.7) * dim, 0.7, 0.9, 0.5)
+        end
+        if G.salt and vis and math.max(math.abs(x - G.salt.x), math.abs(y - G.salt.y)) == 2 then   -- the grave salt ring
+          local tw = 0.5 + 0.5 * math.sin(R.time * 2.5 + x * 1.7 + y * 2.3)
+          put("cjk:・", x - 0.24, y + 0.2, 0.05, C.white, math.max(b, 0.8) * dim, 0.55, 0.95, 0.5 + 0.6 * tw)
+          put("cjk:・", x + 0.22, y - 0.18, 0.05, C.white, math.max(b, 0.8) * dim, 0.5, 0.95, 0.4 + 0.7 * (1 - tw))
+          put("cjk:・", x + 0.04, y + 0.02, 0.06, C.cream, math.max(b, 0.8) * dim, 0.6, 1, 0.6)
+        end
         local it = G.items[i]
         if it and R.hideItems and R.hideItems[i] then it = nil end
         if it and (vis or t ~= "void") then
@@ -1075,6 +1087,20 @@ function R.drawWorld(G, dim)
             local g, col = Game.itemGlyph(it)
             put(g, x, y, 0.35 + (vis and 0.08 * math.sin(R.time * 3 + x + y) or 0), col, (vis and math.max(b, 0.75) or 0.3) * dim, 0.9, 1, vis and 0.55 or 0)
           end
+        end
+      end
+    end
+  end
+  -- smoke bomb clouds: soft grey puffs stacked up, drifting on the wind wave
+  if G.smoke and next(G.smoke) then
+    for i, left in pairs(G.smoke) do
+      local x, y = (i - 1) % map.w + 1, math.floor((i - 1) / map.w) + 1
+      if x >= x0 and x <= x1 and y >= y0 and y <= y1 and G.seen[i] then
+        local a = math.min(1, left / 3) * (G.vis[i] and 0.75 or 0.45)
+        for k = 0, 2 do
+          local ph = R.time * (0.6 + 0.15 * k) + x * 1.3 + y * 0.7 + k * 2.1
+          put("cjk:●", x + 0.18 * math.sin(ph), y + 0.16 * math.cos(ph * 0.8), 0.25 + k * 0.32 + 0.05 * math.sin(ph),
+            k == 1 and C.stone or C.grey, 0.75 * dim, 1.05 - k * 0.15, a * (0.55 - 0.1 * k), 0, nil, nil, 0)
         end
       end
     end
@@ -1113,6 +1139,11 @@ function R.drawWorld(G, dim)
       if m.plus > 0 then put("+", m.rx + 0.4, m.ry - 0.4, 1.0, C.yellow, b * dim, 0.5) end
       if not m.awake and math.floor(R.time * 1.2 + m.x) % 2 == 0 then put("z", m.rx + 0.4, m.ry - 0.4, 1.2, C.grey, 0.8 * dim, 0.5) end
       if m.stun > 0 then put("*", m.rx, m.ry - 0.5, 1.3, C.cyan, dim, 0.5) end
+      if (m.root or 0) > 0 then   -- bolas cords round the legs: two weights and the cord
+        put("cjk:一", m.rx, m.ry + 0.3, 0.3, C.brown, dim, 0.7, 1)
+        put("cjk:●", m.rx - 0.3, m.ry + 0.3, 0.32, C.grey, dim, 0.26, 1)
+        put("cjk:●", m.rx + 0.3, m.ry + 0.3, 0.32, C.grey, dim, 0.26, 1)
+      end
       if m.hp < m.maxhp then -- pips of remaining health hovering above
         local n = math.max(1, math.ceil(4 * m.hp / m.maxhp))
         for k = 1, n do put(".", m.rx + (k - (n + 1) / 2) * 0.22, m.ry - 0.75, 1.0, C.red, dim, 0.5, 1, 0.5) end
@@ -1155,7 +1186,7 @@ function R.drawWorld(G, dim)
     else
       put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
     end
-    if p.brace and p.shield then put("]", p.rx + 0.45, p.ry, 0.7, C.brown, dim, 0.7) end
+    if p.brace and p.shield then put("]", p.rx + 0.45, p.ry, 0.7, p.shield.id == "mirror" and C.gold or C.brown, dim, 0.7) end
   end
   for _, q in ipairs(parts) do
     local a = q.solid and 1 or (q.fadeT and math.min(1, q.life / q.fadeT) or math.min(1, q.life / q.max * 1.6))

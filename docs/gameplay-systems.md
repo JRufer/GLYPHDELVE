@@ -149,9 +149,12 @@ Equipping or unequipping gear from the Bag takes **1 turn**. Weapons and bows fo
 | `axe` | Axe | `P` | `weapon` | 4–7 | 2 | 50 | **Cleave**: hits all adjacent foes around the player. |
 | `spear` | Spear | `\|` | `weapon` | 3–5 | 1 | 55 | **Reach**: attacks 2 tiles in a line and pierces through to the tile behind an adjacent target. |
 | `mace` | Mace | `T` | `weapon` | 5–9 | 2 | 65 | **Stun**: 35% chance to stun target for 2 turns. |
+| `maul` | Maul | `Y` | `weapon` | 4–8 | 2 | 55 | **Knockback** (`knock`): the struck foe flies **2 tiles** (`Game.KNOCK`) along the blow. A wall, door, pillar, another monster or the hero in the way stops it: **+3 damage** (`Game.KNOCK_SLAM`, to both monsters) and a 1-turn stun. Landing on **lava** sears it (`6 + depth`, not Cinder Imps), a **web** tangles it (2-turn stun), a **trap** or a set **snare** springs on it. Ogres, Colossi and bosses don't budge. Loot weight 2, depth 3+. |
 | `bow` | Bow | `)` | `bow` | 3–6 | 0 | 45 | Fires arrows at nearest visible foe within 9 tiles (85% accuracy, 2x on unaware). |
 | `arrows` | Arrows | `-` | `ammo` | — | — | Stack (5–10) | Ammunition consumed by Bow. |
-| `shield` | Shield | `]` | `shield` | — | — | 40 | 25% block chance (80% when braced by waiting). |
+| `shield` | Shield | `]` | `shield` | — | — | 40 | 25% block chance (80% when braced by waiting). Block chances come from the item (`block`, `brace`). |
+| `mirror` | Bronze Mirror | `[` | `shield` (Level II only, `lv = 2`) | — | — | 35 | 15% block (50% braced). **Braced, it reflects** any shot from a foe more than a tile away (archer arrows, cobra spit, imp and boss bolts): the full damage hits the shooter instead, 1 wear. Loot weight 2, depth 2+. |
+| `lantern` | Hooded Lantern | `q` | off hand (`kind = "lantern"`) | — | — | Permanent | Shares the off hand with the Shield, Mirror and Wand. **Use it again to open or shut the hood** (1 turn). Open: light radius **+4** (`Game.LANTERN_OPEN`) and sleeping foes within your light are 1.5x as likely to wake. Shut: light **-1**, wake chance halved (stacks with the Dagger). **Drop it** to set it down lit: a fixed light (radius 6, `Game.LANTERN_FLOOR_R`) until you pick it up. Loot weight 2, depth 1+. |
 | `cloak` | Cloak | `n` | `armor` | — | — | Permanent | Armor +1. |
 | `mail` | Mail | `H` | `armor` | — | — | Permanent | Armor +2. |
 
@@ -166,6 +169,18 @@ Charms do not need to be equipped; carrying them in the bag grants their effect 
 | `leaf` | Leaf | `*` | Slows hunger growth from `1.0`/turn to `0.6`/turn. |
 | `cinder` | Cinder | `*` | Increases personal light radius by `+2` tiles. |
 | `fang` | Fang | `v` | Every monster kill restores `+1` HP. |
+| `ankh` | Ankh | `t` | **Level II only.** The first blow that would kill you leaves you at **1 HP**; the Ankh then crumbles (removed from the bag). Plays the **Not Yet** cinematic and pulses the screen edges gold. Loot weight 1, depth 3+. |
+
+### Level-locked items
+Items with `lv = 2` (Bronze Mirror, Ankh) only roll on the Isle of Sands; `rollLoot` skips them on Level I, the same way monsters use `lv`.
+
+### Tools (`kind = "tool"`, used from the bag; they wear with use)
+
+| ID | Name | Glyph | Uses | Effect |
+| :--- | :--- | :---: | :---: | :--- |
+| `pick` | Pickaxe | `(` | 5 | Use it, then **move into a wall** to dig it to rubble (2 Energy, `Game.DIG_EN`; 1 wear). Digs walls, rock, trees and pillars, and on the island dunes and palms (`Game.DIG`). Never the map's edge, and nothing on a boss floor. Any other action puts it away. Loot weight 2, depth 2+. |
+| `snarekit` | Snare Kit | `+` | 10 | While carried, **stepping into a trap you've spotted disarms it** instead (80%, `Game.SNARE_DISARM`; 1 wear either way): you stay put and pocket it as a Spike, Dart or Alarm Snare. A slip and you step on it. (The Feather takes precedence: you drift over.) Loot weight 2, depth 2+. |
+| `hook` | Grappling Hook | `J` | 20 | See below. |
 
 ### Consumables & Special Items (`kind = "use"` / `"key"` / `"quest"`)
 All consumables stack in the bag and consume 1 turn when used.
@@ -176,6 +191,10 @@ All consumables stack in the bag and consume 1 turn when used.
 | `medicine` | Medicine | `&` | Restores `+14` HP (up to `maxhp`). |
 | `dew` | Dew | `u` | Grants `+20` turns of `regen` (`+1` HP per turn). |
 | `serum` | Serum | `j` | Clears `poison` and `slow` to 0 and restores Energy (`en`) to `maxen`. |
+| `bolas` | Bolas | `:` | Hurled at the nearest visible foe within 7 tiles (`Game.BOLAS_RANGE`): **roots** it for 3 turns (`m.root`): it can still attack whatever is next to it, but can't move. No damage. Bosses snap the cords. Loot weight 4, depth 1+. |
+| `smoke` | Smoke Bomb | `"` | A **5×5 cloud** around you for 6 turns (`G.smoke`, `Game.SMOKE_R/TURNS`) that **blocks line of sight** both ways. An awake foe that can't see you while you or it is in the smoke wanders, and after **2 turns** (`Game.SMOKE_LOSE`) forgets you (unaware again: Dagger 3x, First Strike and sneak kill cams are back). Ranged foes can't shoot what they can't see. Loot weight 3, depth 2+. |
+| `salt` | Grave Salt | `,` | Pours a ring (radius 2, `Game.SALT_R`) around where you stand for **15 turns** (`G.salt`). Phasing monsters (Wraith, Sand Wraith) **can't cross it**; inside it they're solid (no walking through walls) and their vigor drain works only half the time. Loot weight 3, depth 4+. |
+| `snare_spike` / `snare_dart` / `snare_alarm` | Spike / Dart / Alarm Snare | `^` | From the Snare Kit. Use to set it on a free tile beside you (the one nearest the closest foe; `G.snares`). It springs on the next monster to step there, or be knocked there: **spike** `4 + depth` damage; **dart** 2 damage and a 2-turn stun; **alarm** wakes everything within 8. An **alarm snare rings as it's set**: foes within 10 tiles wake and head for the bell for 8 turns (`G.lure`, `Game.LURE_TURNS`) unless they spot you within 3 tiles on the way. |
 | `oil` | Oil | `o` | Hurls a firebomb at the nearest visible foe within 7 tiles. Deals `random(6, 10) + depth` fire damage in a 3x3 area and burns away `web` tiles. |
 | `map` | Chart | `?` | Reveals the layout of all non-wall/non-tree tiles and their adjacent walls on the current floor. |
 | `blink` | Blink Rune | `?` | Teleports the player to a random reachable open tile at least 10 Chebyshev tiles away. |
