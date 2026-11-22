@@ -1,8 +1,17 @@
 diff --git a/love/src/jni/openal-soft/alc/backends/oboe.cpp b/love/src/jni/openal-soft/alc/backends/oboe.cpp
-index f4a9877..9e1ad61 100644
+index f4a9877..3527a46 100644
 --- a/love/src/jni/openal-soft/alc/backends/oboe.cpp
 +++ b/love/src/jni/openal-soft/alc/backends/oboe.cpp
-@@ -29,6 +29,12 @@ struct OboePlayback final : public BackendBase, public oboe::AudioStreamCallback
+@@ -25,10 +25,21 @@ struct OboePlayback final : public BackendBase, public oboe::AudioStreamCallback
+     oboe::DataCallbackResult onAudioReady(oboe::AudioStream *oboeStream, void *audioData,
+         int32_t numFrames) override;
+ 
++    /* GLYPHDELVE: headphones, Bluetooth or a route change disconnect the
++     * stream mid-game; Oboe closes it and calls this from its own thread.
++     */
++    void onErrorAfterClose(oboe::AudioStream *oboeStream, oboe::Result error) override;
++
+     void open(const ALCchar *name) override;
      bool reset() override;
      void start() override;
      void stop() override;
@@ -15,7 +24,7 @@ index f4a9877..9e1ad61 100644
  };
  
  
-@@ -199,9 +205,44 @@ bool OboePlayback::reset()
+@@ -199,9 +210,61 @@ bool OboePlayback::reset()
      return true;
  }
  
@@ -48,6 +57,23 @@ index f4a9877..9e1ad61 100644
 +    return true;
 +}
 +
++void OboePlayback::onErrorAfterClose(oboe::AudioStream *oboeStream, oboe::Result error)
++{
++    WARN("Stream closed: %s\n", oboe::convertToText(error));
++    std::lock_guard<std::mutex> _{mDevice->StateLock};
++    /* Already replaced by start(), or paused (start() reopens on resume). */
++    if(oboeStream != mStream.get() || !mDevice->Flags.get<DeviceRunning>())
++        return;
++    if(reopen())
++    {
++        const oboe::Result result{mStream->start()};
++        if(result == oboe::Result::OK)
++            return;
++        ERR("Failed to restart stream: %s\n", oboe::convertToText(result));
++    }
++    mDevice->handleDisconnect("Stream closed: %s", oboe::convertToText(error));
++}
++
  void OboePlayback::start()
  {
 -    const oboe::Result result{mStream->start()};
@@ -61,7 +87,7 @@ index f4a9877..9e1ad61 100644
      if(result != oboe::Result::OK)
          throw al::backend_exception{ALC_INVALID_DEVICE, "Failed to start stream: %s",
              oboe::convertToText(result)};
-@@ -209,10 +250,13 @@ void OboePlayback::start()
+@@ -209,10 +272,13 @@ void OboePlayback::start()
  
  void OboePlayback::stop()
  {

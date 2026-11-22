@@ -82,7 +82,8 @@ grep -q 'resizeableActivity="true"' "$M" && grep -q 'density|uiMode' "$M" \
 # Audio after backgrounding: Android closes an idle app's audio stream after a
 # few minutes in the background, and OpenAL Soft's Oboe backend can't restart
 # a closed stream, so the device is marked dead and the game is silent on
-# return. The patch reopens the stream on resume (see the patch for details).
+# return. The patch reopens the stream on resume, and also when headphones,
+# Bluetooth or a route change close it mid-game.
 OBOE=love/src/jni/openal-soft/alc/backends/oboe.cpp
 git -C "$LA" checkout -q -- "$OBOE"
 git -C "$LA" apply "$PWD/android/patches/openal-oboe-reopen-stream.patch" \
