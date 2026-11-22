@@ -101,6 +101,7 @@ Peak opacities are kept low (about 0.13 to 0.24) so the tint is felt more than s
 Pressing **F** (or the `FIRE` button) dispatches based on the hero's readied equipment:
 1. **Magic Bolts (`Game.cast`, Mage with Wand)**:
    - Targets the nearest visible monster within **8 tiles** (`Game.CAST_RANGE`).
+   - The bolt is a glowing blue orb that lights the walls and floor around it as it flies, like a carried lamp, and bursts in blue light where it lands. The oil flask's wick, its fire and the Cinder Imp's spat fire light their surroundings warm (technical guide, section 2.5b).
    - Costs **1 mana charge** (`p.mana`), **always hits**, deals `random(3, 6) + wand.plus + floor((lv - 1) / 2)` (doubled on a sleeping target), and never wears out.
    - Mana recharges at `+1` charge every **7 turns** (`Game.MANA_RECHARGE = 7`), or every **5 turns** (`Game.MANA_FOCUS = 5`) with the **Focus Crystal** relic.
 2. **Bow & Arrows (`Game.fire`, Amazon or any hero with an equipped Bow)**:

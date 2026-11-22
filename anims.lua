@@ -68,7 +68,8 @@ A.pose = {
 
 -- STRIKES ---------------------------------------------------------------
 -- What each weapon does on screen. proj = the projectile the camera rides
--- (g = glyph, spin = turns while flying, s = size, glow).
+-- (g = glyph, spin = turns while flying, s = size, glow; kind = "bolt" draws
+-- the Mage's orb; light = a render.lua R.LIGHT entry it carries).
 local C = require("data").C
 A.strike = {
   slash = { pose = "slash" },
@@ -76,9 +77,9 @@ A.strike = {
   thrust = { pose = "thrust" },
   punch = { pose = "punch" },
   arrow = { pose = "loose", proj = { g = "-", col = C.cream, s = 1.1, glow = 0.3 } },
-  bolt = { pose = "cast", proj = { g = "*", col = C.cyan, s = 1.2, glow = 1.4, spin = 9 } },
+  bolt = { pose = "cast", proj = { g = "*", col = C.cyan, s = 1.25, glow = 1.4, spin = 9, kind = "bolt", light = "bolt" } },
   knife = { pose = "hurl", proj = { g = "!", col = C.cream, s = 1.0, glow = 0.4, spin = 22 } },
-  flask = { pose = "lob", proj = { g = "o", col = C.ember, s = 0.9, glow = 1.0, spin = 8, arc = 1.6 }, fire = true },
+  flask = { pose = "lob", proj = { g = "o", col = C.ember, s = 0.9, glow = 1.0, spin = 8, arc = 1.6, light = "flask" }, fire = true },
 }
 -- weapon / attack kind -> strike
 function A.strikeFor(ev)
