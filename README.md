@@ -28,7 +28,7 @@ Install it by opening the `.apk` on the phone and allowing installs from that so
 
 On touchscreens the game shows its own controls: a d-pad on the left (centre = wait; tap to step, hold to keep walking slowly,
 slide between arrows), and ACT / FIRE / BAG / MENU on the right. Only the controls respond to touch during play;
-in menus you can tap rows directly (tap again to use). The phone's Back button pauses or closes menus. The small pill at the bottom centre sets how see-through the controls are (30%, 20% or 10%); the choice is remembered.
+in menus you can tap rows directly (tap again to use). The phone's Back button pauses or closes menus. Text keeps a readable size on any screen (the HUD and menus re-flow to fit), and **Settings > Text size** makes it larger or smaller. The small pill at the bottom centre sets how see-through the controls are (30%, 20% or 10%); the choice is remembered.
 
 Controllers work on every platform. Connecting or using one hides the on-screen controls (touching the
 screen brings them back). Left stick or D-pad moves in 8 directions (tap for one step, hold to keep
