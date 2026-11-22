@@ -1367,6 +1367,7 @@ end
 
 function R.text(s, x, y, col, scale, alpha)
   scale = scale or 1
+  if R.rects and #s > 0 then R.rects[#R.rects + 1] = { s = s, x = x, y = y, w = #s * 8 * scale, h = 8 * scale } end
   local qScale = scale * (CELL / UI_ASZ)
   hudBatch:setColor(col[1], col[2], col[3], alpha or 1)
   x, y = math.floor(x) + 4 * scale, math.floor(y) + 4 * scale   -- glyphs are placed by their cell centre
@@ -1402,12 +1403,8 @@ R.ui = {
   s = 1, W = 640, H = 360,
   m = 26,                                     -- screen-edge margin
   safe = { l = 0, t = 0, r = 0, b = 0 },      -- display cutout insets
-  ctrl = { lw = 0, lh = 0, rw = 0, rh = 0, pill = 0 },   -- touch controls (see R.ctrl)
 }
 R.inset = { l = 0, t = 0, r = 0, b = 0 }       -- display cutout insets, window units
--- Touch controls, window units (set by touch.lua): the bottom-left (d-pad) and
--- bottom-right (buttons) blocks, and how far the opacity pill rises from the bottom.
-R.ctrl = { lw = 0, lh = 0, rw = 0, rh = 0, pill = 0 }
 
 function R.fit()
   local ww, wh = love.graphics.getDimensions()
@@ -1437,8 +1434,6 @@ function R.fit()
   u.s, u.W, u.H = us, ww / us, wh / us
   u.m = math.floor(math.max(10, math.min(26, 26 * v.s / us)))   -- the margin keeps its desktop size in dp
   u.safe.l, u.safe.t, u.safe.r, u.safe.b = n.l / us, n.t / us, n.r / us, n.b / us
-  local c, cw = u.ctrl, R.ctrl
-  c.lw, c.lh, c.rw, c.rh, c.pill = cw.lw / us, cw.lh / us, cw.rw / us, cw.rh / us, cw.pill / us
   return v
 end
 
@@ -1516,35 +1511,13 @@ function R.clip(s, n)
   return n >= 3 and (s:sub(1, n - 2) .. "..") or s:sub(1, math.max(0, n))
 end
 
--- The UI area clear of display cutouts and of the touch controls in the bottom
--- corners, for content minW UI units wide: between the controls when they leave
--- that much room, otherwise above them (squarer screens: 4:3, the unfolded Fold).
--- Returns its left, top, right and bottom edges, and whether it sits between.
-function R.uiArea(minW)
+-- The UI area inside the screen-edge margins, clear of display cutouts. The
+-- touch controls are an overlay: they draw over the UI and never move it.
+-- Returns its left, top, right and bottom edges.
+function R.uiArea()
   local u = R.ui
-  local f, c, m = u.safe, u.ctrl, u.m
-  local l, t, r, b = f.l + m, f.t + m, u.W - f.r - m, u.H - f.b - m
-  local between = false
-  if c.lw > 0 or c.rw > 0 then
-    if u.W - c.lw - c.rw - 2 * m >= minW then
-      l, r, between = math.max(l, c.lw + m), math.min(r, u.W - c.rw - m), true
-    else
-      b = math.min(b, u.H - math.max(c.lh, c.rh) - m)
-    end
-  end
-  return l, t, r, b, between
-end
-
--- The left and right edges free for a line of text at UI y: the screen's
--- margins, stepping in past a bottom-corner touch control block when the line
--- is level with it.
-function R.uiRow(y)
-  local u = R.ui
-  local f, c, m = u.safe, u.ctrl, u.m
-  local l, r = f.l + m, u.W - f.r - m
-  if c.lw > 0 and y + 10 > u.H - c.lh then l = math.max(l, c.lw + 4) end
-  if c.rw > 0 and y + 10 > u.H - c.rh then r = math.min(r, u.W - c.rw - 4) end
-  return l, r
+  local f, m = u.safe, u.m
+  return f.l + m, f.t + m, u.W - f.r - m, u.H - f.b - m
 end
 
 -- HUD -------------------------------------------------------------------------
@@ -1696,26 +1669,9 @@ local function fitRows(rows, n)
   return rows
 end
 
--- Where a bottom-corner stack of n rows goes: above that corner's touch
--- controls when it all fits there (keeping the middle of the screen clear),
--- otherwise beside them, down to the screen's bottom margin. With no controls
--- both are the same. Returns its inner edge (x from the screen edge), its
--- bottom row's y and how many rows fit under `top`.
-local function corner(n, ctrlW, ctrlH, edge, top)
-  local u = R.ui
-  local bottom = u.H - u.m - u.safe.b - 8
-  local function fit(by) return math.max(0, math.floor((by - top) / LH) + 1) end
-  local aboveY = math.min(bottom, u.H - ctrlH - 10 - 8)
-  if ctrlW == 0 or fit(aboveY) >= n then return edge, aboveY, fit(aboveY), false end
-  local besideX = math.max(edge, ctrlW + 10)
-  if fit(bottom) > fit(aboveY) then return besideX, bottom, fit(bottom), true end
-  return edge, aboveY, fit(aboveY), false
-end
-
 function R.drawHud(G)
   local p = G.p
   local u = R.ui
-  local c = u.ctrl
   local EL, ER = u.m + u.safe.l, u.m + u.safe.r     -- screen-edge insets
   local TP, TR = u.m + u.safe.t, u.W - ER
   -- top-right: coins, depth, clock
@@ -1741,45 +1697,37 @@ function R.drawHud(G)
     for i = 1, math.min(3, #lines) do R.text(lines[i], mx, my + (i - 1) * LH, C.white, 1, math.min(1, G.msgT)) end
     if my > TP then topL = my + math.min(3, #lines) * LH - 4 end
   end
-  -- bottom-left: the stat stack, built upward
+  -- bottom-left: the stat stack, built upward, as many rows as fit under the minimap
+  local bottom = u.H - u.m - u.safe.b - 8
   local rows = statRows(G)
-  local lx, ly, ln, lBeside = corner(#rows, c.lw, c.lh, EL, topL + 8)
-  rows = fitRows(rows, ln)
+  local lx, ly = EL, bottom
+  rows = fitRows(rows, math.max(0, math.floor((ly - topL - 8) / LH) + 1))
   local lw = 0
   for _, r in ipairs(rows) do lw = math.max(lw, r.w) end
   local leftEnd = lx + lw                              -- the stack's right edge
   local y = ly
   for _, r in ipairs(rows) do r.f(lx, y); y = y - LH end
   local leftTop = ly - (#rows - 1) * LH
-  -- bottom-right: what is nearby; beside the controls only when that clears the stat stack
+  -- bottom-right: what is nearby, as many as fit under the top-right block,
+  -- with names cut short rather than run into the stat stack
   local near = Game.nearby()
-  local function width(n)
-    local w = 0
-    for i = 1, math.min(n, #near) do w = math.max(w, #near[i].name * 8 + 14) end
-    return w
-  end
-  local topR = TP + 3 * LH + 8
-  local rEdge, ry, rn, rBeside = corner(#near, c.rw, c.rh, ER, topR)
-  if rBeside and u.W - rEdge - width(rn) < leftEnd + 16 then
-    local aboveY = math.min(u.H - u.m - u.safe.b - 8, u.H - c.rh - 18)
-    rEdge, ry, rn = ER, aboveY, math.max(0, math.floor((aboveY - topR) / LH) + 1)
-  end
-  local shown = math.min(#near, rn)
+  local shown = math.min(#near, math.max(0, math.floor((bottom - (TP + 3 * LH + 8)) / LH) + 1))
+  local chars = math.floor((u.W - ER - leftEnd - 16 - 14) / 8)
   local wmax = 0
-  for i = 1, shown do wmax = math.max(wmax, #near[i].name) end
-  local nx = u.W - rEdge - wmax * 8
-  local ny = ry - (shown - 1) * LH
+  for i = 1, shown do wmax = math.max(wmax, math.min(chars, #near[i].name)) end
+  local nx = u.W - ER - wmax * 8
+  local ny = bottom - (shown - 1) * LH
   local rightStart, rightTop = nx - 14, ny
   for i = 1, shown do
     local n = near[i]
     R.icon(n.icon, nx - 14, ny, n.g, n.col, false, G)
-    R.text(n.name, nx, ny, C.white)
+    R.text(R.clip(n.name, chars), nx, ny, C.white)
     ny = ny + LH
   end
-  -- area name: bottom centre above the opacity pill, lifted over any stack it would cross
+  -- area name: bottom centre, lifted over any stack it would cross
   if G.areaT > 0 then
     local name = G.map.name
-    local by = u.H - u.safe.b - math.max(u.m, c.pill + 6) - 8
+    local by = bottom
     local x0, x1 = u.W / 2 - #name * 4 - 8, u.W / 2 + #name * 4 + 8
     if #rows > 0 and x0 < leftEnd and by + 8 > leftTop then by = math.min(by, leftTop - LH - 4) end
     if shown > 0 and x1 > rightStart and by + 8 > rightTop then by = math.min(by, rightTop - LH - 4) end

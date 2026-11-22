@@ -593,8 +593,26 @@ local kcShot, kcStarted = 1, false
 -- 1/30 s steps, so the frames make a smooth 30 fps video however slow the
 -- (software) renderer is
 local rec, recN = os.getenv("GD_REC") ~= nil, 0
+local sweep   -- GD_SWEEP=1 (with GD_CHECK and an open menu): step through screen densities, text sizes and rows, one per frame
 local function testDrive(dt)
   frame = frame + 1
+  if os.getenv("GD_SWEEP") and menu then
+    if not sweep then
+      sweep = {}
+      for _, dp in ipairs { 1, 1.5, 2, 2.25, 2.625, 3, 3.5, 4 } do
+        for _, sc in ipairs { 0.8, 1, 1.25, 1.5 } do
+          for sel = 1, math.min(#menu.items, 4) do sweep[#sweep + 1] = { dp, sc, sel } end
+        end
+      end
+      sweep.i = 0
+    end
+    sweep.i = sweep.i + 1
+    local c = sweep[sweep.i]
+    if not c then love.event.quit() return end
+    R.DP, R.uiScale, menu.sel = c[1], c[2], c[3]
+    print("CASE", c[1], c[2], c[3])
+    return
+  end
   if rec and frame >= 22 then   -- GD_REC=1: every frame (fixed 1/30 s steps) as recNNNN.png
     recN = recN + 1
     love.graphics.captureScreenshot(string.format("rec%04d.png", recN))
@@ -771,7 +789,7 @@ local CODEX_PANEL, PANEL_MIN, PANEL_GAP = 156, 64, 22   -- portrait card: larges
 --   card   the portrait card { x, y, size } (codex, bag, heroes), or nil
 local function menuLayout()
   local ui, items = R.ui, menu.items
-  local l, t, r, b, between = R.uiArea(LIST_MIN + 14)
+  local l, t, r, b = R.uiArea()
   local cw = r - l
   local lw = math.max(LIST_MIN, math.min(LIST_W, cw - 14))
   -- room below the list: the hero stats, the longest description, the footer
@@ -818,12 +836,7 @@ local function menuLayout()
     else                                                   -- the list keeps right; the card takes what is left
       x0 = r - lw
       local right = x0 - 14 - PANEL_GAP
-      local size = math.min(cardMax, right - l)                        -- inside the column
-      if between then                                                  -- or out over the d-pad, above it
-        local over = math.min(cardMax, right - (ui.safe.l + ui.m), ui.H - ui.ctrl.lh - ui.m - ly)
-        size = math.max(size, over)
-      end
-      size = math.floor(size)
+      local size = math.floor(math.min(cardMax, right - l))
       if size >= PANEL_MIN then card = { x = right - size, y = ly, size = size }
       else x0 = math.floor(l + (cw - listW) / 2) + 14 end              -- no room: just the list
     end
@@ -834,7 +847,7 @@ local function menuLayout()
   for _, it in ipairs(items) do glyphs = glyphs or it.glyph ~= nil; marks = marks or it.mark ~= nil end
   local lx = glyphs and 30 or marks and 16 or 2
   local sp = lw >= 240 and 6 or 4                          -- slider pip spacing: tighter in a narrow list
-  return { stats = stats, x0 = x0, rx = rx, lx = lx, sp = sp, slx = rx - 40 - SLIDER_CELLS * sp, y0 = y0, ly = ly, rows = rows, top = top,
+  return { r = r, stats = stats, x0 = x0, rx = rx, lx = lx, sp = sp, slx = rx - 40 - SLIDER_CELLS * sp, y0 = y0, ly = ly, rows = rows, top = top,
     cx = (l + r) / 2, cw = cw, descY = descY, footY = descY + (descN > 0 and descN * 11 + 8 or 0), foot = foot, card = card }
 end
 
@@ -882,11 +895,9 @@ local function drawMenu()
     local sy = y + 10
     for _, st in ipairs(it.stats) do
       -- stats sit under the rows, clear of the cursor, and may run past the list
-      -- wherever the touch controls are not beside them
       local sx = x0 + math.max(2, L.lx - 14)
-      local _, right = R.uiRow(sy)
       R.text(st[1], sx, sy, C.dgrey)
-      R.text(R.clip(st[2], (right - sx - 64) / 8), sx + 64, sy, st[3] or C.white)
+      R.text(R.clip(st[2], (L.r - sx - 64) / 8), sx + 64, sy, st[3] or C.white)
       sy = sy + 12
     end
   end
@@ -921,7 +932,7 @@ local function titleLayout()
   local ui = R.ui
   local wl = 14 + 8 * 12                                        -- cursor + "Level select"
   local wr = 8 * math.max(#VERSION_LINE, 14)
-  local l, t, r, b = R.uiArea(wl + 24 + wr)
+  local l, t, r, b = R.uiArea()
   local roomy = b - t >= 300
   local rowH = roomy and 14 or 12
   local g1, g2 = roomy and 16 or 10, roomy and 34 or 16         -- logo to tagline, tagline to the columns
@@ -964,7 +975,7 @@ end
 -- END SCREEN: centred in the room there is; a smaller headline on short screens.
 local function drawOver()
   local e = endInfo
-  local l, t, r, b = R.uiArea(240)
+  local l, t, r, b = R.uiArea()
   local roomy = b - t >= 260
   local big, rowH = roomy and 3 or 2, roomy and 14 or 12
   local lines = {
@@ -994,7 +1005,27 @@ function love.draw()
     if state == "play" and not menu and not Cine.hudHidden() then R.drawHud(G) end   -- a menu covers the HUD
     if state == "over" then R.veil(math.min(0.8, endT * 0.8)); drawOver() end
   end
-  if menu then R.flushHud(); drawMenu() end
+  if menu then
+    R.flushHud()
+    -- GD_CHECK=1: report menu text that overlaps other menu text or leaves the screen (layout tests)
+    if os.getenv("GD_CHECK") then R.rects = {} end
+    drawMenu()
+    if R.rects then
+      local rs, u = R.rects, R.ui
+      for i = 1, #rs do
+        local a = rs[i]
+        if a.x < -0.5 or a.y < -0.5 or a.x + a.w > u.W + 0.5 or a.y + a.h > u.H + 0.5 then print("OFFSCREEN", a.s) end
+        for j = i + 1, #rs do
+          local b = rs[j]
+          local pips = #a.s == 1 and #b.s == 1   -- slider pips sit closer than a cell on purpose
+          if not pips and a.x < b.x + b.w - 1 and b.x < a.x + a.w - 1 and a.y < b.y + b.h - 1 and b.y < a.y + a.h - 1 then
+            print("OVERLAP", a.s, "|", b.s)
+          end
+        end
+      end
+      R.rects = nil
+    end
+  end
   R.finish()
   if state == "title" and not menu then local L = titleLayout(); Logo.draw(L.cx, L.logoY, L.logoW) end
   if menu and menu.portraits then drawCodexPortrait() end
