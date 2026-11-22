@@ -256,6 +256,7 @@ ffmpeg -framerate 30 -i ~/.local/share/love/glyphdelve/rec%04d.png -c:v libx264 
 | `R.hole` | `{ x, y }` (the `hole` cue): the hero on this tile is cut at floor level (`o.clip`). |
 | `R.cinematic` | True while anything plays (the idle zoom creep waits). |
 | `R.onLevelStart` | Called on a new level's camera snap. |
+| `R.burst(x, y, g, col, n, body)`, `R.slain` | Unfilmed kills (`killMon` when the kill cam passes). Every player shot (`R.shot`: arrows, knives, bolts, oil) registers where and when it lands; a burst inside that spot waits until the shot arrives, and with `body = { id, rx, ry, boss }` the dead monster stays drawn where it stood (in `R.slain`, blinking white on the hit) until then. Without this, logic removes the foe the moment the shot is fired. |
 | `R.addPart(q)`, `R.clearShots(glyph)` | Particles: `x, y, z, vx, vy, vz, life, max, grav, g, col, scale` plus `rot, spin, glow, th` (extruded), `fadeT`, `alpha`, `grow`, `bounce`, `floor`, `splat` (chance of a floor decal on first landing), `gib = true` (keep its colour). |
 | `R.addDecal(x, y, g, col, s, r)` | Floor splat that fades over 40 turns. Cleared on a new map. |
 | `drawStack(lay, x, y, z0, b, o)` | `o.pose`, `o.solid`, `o.only = part`, `o.look`, `o.clip` (layers fade out below this height), plus the old options. |
