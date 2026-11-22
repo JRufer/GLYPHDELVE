@@ -153,18 +153,20 @@ local function atHeight(z)
   love.graphics.translate(-cam.x, -cam.y)
 end
 
--- Height of the logo for a given width, in the same units (canvas px).
+-- Height of the logo for a given width, in the same units (UI units).
 function Logo.height(width) return width / 7.75 * HEIGHT_EM end
+-- Width of the logo for a given height.
+function Logo.width(height) return height / HEIGHT_EM * 7.75 end
 
--- Draw the logo centred on canvas x cx with its top bar at canvas y topY,
--- width canvas px wide. Call after R.finish (screen space).
+-- Draw the logo centred on UI x cx with its top bar at UI y topY, width UI
+-- units wide. Call after R.finish (window space), so it renders at full resolution.
 function Logo.draw(cx, topY, width)
-  local v = R.view
-  local F = math.max(8, math.floor(width * v.s / 7.75 + 0.5))
+  local us = R.ui.s
+  local F = math.max(8, math.floor(width * us / 7.75 + 0.5))
   local f = font(STONE, F)
   local sx = WIDTH_EM * F / f:getWidth(WORD)
-  local X = v.x + cx * v.s
-  local by = v.y + topY * v.s + (-TOP_RAIL + TOP_T) * F   -- baseline
+  local X = cx * us
+  local by = topY * us + (-TOP_RAIL + TOP_T) * F   -- baseline
   local x0, ytop = X - WIDTH_EM * F / 2, by - f:getBaseline()
   local sway = math.sin(R.time * 0.35) * 0.25
   cam.x, cam.y, cam.h = X, by - CAPH / 2 * F + CAMY * F, CAMZ * F
