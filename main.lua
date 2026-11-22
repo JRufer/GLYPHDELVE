@@ -13,7 +13,6 @@ local Portrait = require "portrait"
 local Logo = require "logo"
 local Gen = require "gen"
 local Edge = require "edge"
-local drawCodexPortrait
 local VERSION = "v0.1"
 -- build.sh writes buildinfo.lua ("build 61") into packaged builds; running from source has none
 local okB, BUILD = pcall(require, "buildinfo")
@@ -68,6 +67,7 @@ if not os.getenv("GD_LOGIC") then
   Game.fx.kill = Cine.onKill
   -- every death is filmed (anims.lua: fallen, kneel, spin); the end screen waits for it
   Game.fx.die = function(ev) deathFilmed = Cine.onDeath(ev); return deathFilmed end
+  Game.fx.ankh = Cine.onAnkh   -- the Ankh saves the hero: A.notyet
 end
 Game.locked = Cine.blocking
 -- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
@@ -189,12 +189,17 @@ end
 local function applySettings()
   R.setConfig { tilt = save.tiltStrength or 2.0, contrast = save.enemyContrast or 0.5, saturation = save.enemySaturation or 0.5,
     zoom = save.cameraZoom or 1.25 }
+  R.uiScale = save.uiScale or 1
   R.detailed = save.glyphStyle ~= "classic"
   Cine.enabled = save.killcam ~= false
+  S.setVolumes(save.masterVolume or 1, save.musicVolume or 0.5, save.sfxVolume or 1)
 end
 local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
+local function volPct(v) return v == 0 and "off" or pct(v) end
 local function openSettings()
   local items = {
+    { label = "Text size", desc = "Size of the HUD and menu text. Phones keep text a readable size at 100%",
+      slider = { key = "uiScale", min = 0.8, max = 1.5, step = 0.05, def = 1, fmt = pct } },
     { label = "Zoom", desc = "Camera zoom. 100% = the original view; right = closer",
       slider = { key = "cameraZoom", min = 0.75, max = 3, step = 0.05, def = 1.25, fmt = pct } },
     { label = "Tilt", desc = "How far the view leans when you tip the phone. 0 = off",
@@ -216,20 +221,26 @@ local function openSettings()
         save.killcam = save.killcam == false
         it.right = save.killcam and "on" or "off"; applySettings(); saveGame()
       end },
-    { label = "Sound", right = save.sound and "on" or "off",
+    { label = "Sound", right = save.sound and "on" or "off", desc = "Mute or unmute all sound, keeping the volumes below",
       act = function(it) save.sound = not save.sound; S.set(save.sound); it.right = save.sound and "on" or "off"; saveGame() end },
+    { label = "Master volume", desc = "Everything: music, effects and ambience",
+      slider = { key = "masterVolume", min = 0, max = 1, step = 0.05, def = 1, fmt = volPct } },
+    { label = "Music volume", desc = "The level themes",
+      slider = { key = "musicVolume", min = 0, max = 1, step = 0.05, def = 0.5, fmt = volPct } },
+    { label = "Sound FX volume", desc = "Effects, footsteps, ambience and birdsong",
+      slider = { key = "sfxVolume", min = 0, max = 1, step = 0.05, def = 1, fmt = volPct } },
   }
   if not T.mobile then
-    table.insert(items, 6, { label = "Resolution", right = resLabel(),
+    table.insert(items, 7, { label = "Resolution", right = resLabel(),
       desc = "Desktop window resolution (Enter or Left/Right to change)",
       step = function(it, dir) cycleResolution(dir); it.right = resLabel() end,
       act = function(it) cycleResolution(1); it.right = resLabel() end })
-    table.insert(items, 7, { label = "Fullscreen", right = save.fullscreen and "on" or "off",
+    table.insert(items, 8, { label = "Fullscreen", right = save.fullscreen and "on" or "off",
       desc = "Toggle fullscreen mode (F11)",
       act = function(it) toggleFullscreen(); it.right = save.fullscreen and "on" or "off" end })
   end
   if T.mobile or T.enabled then
-    table.insert(items, 5, { label = "Touch controls", desc = "Opacity of the on-screen controls",
+    table.insert(items, 6, { label = "Touch controls", desc = "Opacity of the on-screen controls",
       slider = { min = 0.1, max = 1, step = 0.05, def = 0.35, fmt = pct,
         get = function() return T.opacity end, set = function(v) T.opacity = v; save.touchOpacity = v end } })
   end
@@ -274,12 +285,11 @@ local function openPause()
   end
   openMenu { title = "Paused", hint = "", items = items,
     foot = P.active and "Stick move  A act/wait  X bag  Y fire  Back codex"
-      or T.enabled and "Pad move  ACT interact  hold WAIT rest  tap map to walk"
-      or "Arrows/WASD move  Space wait  E interact  I bag  F fire  T throw  C codex" }
+      or T.enabled and "Pad move  ACT interact  hold WAIT rest  BAG items"
+      or "Arrows/WASD move  Space wait  E interact  I bag  F fire  T throw  G hook  C codex" }
 end
 
 local titleSel = 1
-local LOGO_W = 440   -- title logo width, canvas px
 local titleItems = T.mobile and { "Start", "Level select", "Legacy", "Codex", "Settings", "Quit" }
   or { "Start", "Level select", "Legacy", "Codex", "Settings", "Fullscreen", "Quit" }
 
@@ -494,14 +504,15 @@ function love.load()
     local dd = tonumber(os.getenv("GD_DEPTH") or "")
     if dd then Game.enter(dd); R.snapCam(G) end
     if os.getenv("GD_MANA") then G.p.mana = tonumber(os.getenv("GD_MANA")) end -- GD_MANA=n: charges left (Mage)
-    -- GD_MENU=codex|bag: open that menu (GD_SEL picks the row; GD_KNOWN=1 fills the codex)
+    -- GD_MENU=codex|bag|settings|pause|legacy: open that menu (GD_SEL picks the row; GD_KNOWN=1 fills the codex)
     local gm = os.getenv("GD_MENU")
     if gm then
       if os.getenv("GD_KNOWN") then
         for _, m in ipairs(D.monsters) do save.codex[m.id] = true end
         for id in pairs(D.items) do save.codex[id] = true end
       end
-      if gm == "codex" then openCodex() else openInventory() end
+      local open = { codex = openCodex, settings = openSettings, pause = openPause, legacy = openLegacy }
+      ;(open[gm] or openInventory)()
       menu.sel = math.min(#menu.items, tonumber(os.getenv("GD_SEL") or "") or 1)
     end
     -- GD_PEEK=1: stand a few steps in front of the way down (the pyramid door on the island)
@@ -535,6 +546,8 @@ function love.load()
     -- a fatal blow; stills through the death cam, then one of the end screen
     if os.getenv("GD_DEATHCAM") then
       local p = G.p
+      -- GD_DEATHCAM=notyet: the hero carries an Ankh, so the blow films A.notyet instead
+      if os.getenv("GD_DEATHCAM") == "notyet" then Game.addItem(Game.newItem("ankh")) end
       local def = D.monById[os.getenv("GD_KCMON") or "skel"] or D.monsters[1]
       for _, m in ipairs(G.mons) do if math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) <= 6 then m.hp = -1 end end
       for i = #G.mons, 1, -1 do local m = G.mons[i]; if m.hp < 0 then G.monAt[(m.y - 1) * G.map.w + m.x] = nil; table.remove(G.mons, i) end end
@@ -591,8 +604,26 @@ local rec, recN = os.getenv("GD_REC") ~= nil, 0
 -- GD_NOCAM=n (with GD_KILLCAM): strike without a kill cam and film n frames of
 -- plain play (the shot, its light, the burst)
 local nocam = os.getenv("GD_NOCAM") ~= nil
+local sweep   -- GD_SWEEP=1 (with GD_CHECK and an open menu): step through screen densities, text sizes and rows, one per frame
 local function testDrive(dt)
   frame = frame + 1
+  if os.getenv("GD_SWEEP") and menu then
+    if not sweep then
+      sweep = {}
+      for _, dp in ipairs { 1, 1.5, 2, 2.25, 2.625, 3, 3.5, 4 } do
+        for _, sc in ipairs { 0.8, 1, 1.25, 1.5 } do
+          for sel = 1, math.min(#menu.items, 4) do sweep[#sweep + 1] = { dp, sc, sel } end
+        end
+      end
+      sweep.i = 0
+    end
+    sweep.i = sweep.i + 1
+    local c = sweep[sweep.i]
+    if not c then love.event.quit() return end
+    R.DP, R.uiScale, menu.sel = c[1], c[2], c[3]
+    print("CASE", c[1], c[2], c[3])
+    return
+  end
   if rec and frame >= 22 then   -- GD_REC=1: every frame (fixed 1/30 s steps) as recNNNN.png
     recN = recN + 1
     love.graphics.captureScreenshot(string.format("rec%04d.png", recN))
@@ -686,7 +717,7 @@ local function testDrive(dt)
     love.graphics.captureScreenshot("shot" .. shots .. ".png")
     if shots == 3 and state == "play" then openInventory() end
     if shots == 4 then closeMenu() end
-    if shots >= 9 then love.event.quit() end
+    if shots >= (tonumber(os.getenv("GD_SHOTS") or "") or 9) then love.event.quit() end   -- GD_SHOTS=n: stop after n
   end
 end
 
@@ -694,6 +725,15 @@ end
 -- level 1's forest surface, the sea on level 2 fading as you walk away from the
 -- water, and the usual drone everywhere else.
 local waterMap, waterList, waterAt, waterNear = nil, nil, nil, 0
+-- which music track fits the scene (sfx.lua crossfades between them):
+-- the title screen pans across level 1's forest, so it shares the forest theme
+local function musicFor()
+  if state == "title" then return "forest" end
+  if state ~= "play" or not G or not G.map then return nil end
+  local up = D.outdoor[G.map.biome]
+  if (G.level or 1) == 1 then return up and "forest" or "dungeon" end
+  return up and "desert" or "caves"
+end
 local function ambience()
   if state ~= "play" or not G or not G.map then return nil end
   local m = G.map
@@ -735,6 +775,7 @@ function love.update(dt)
   R.update(wdt, G, dt)
   Cine.late()
   Edge.update(dt, G, state == "play")
+  if state ~= "over" then S.setMusic(musicFor()) end   -- the end screen keeps the run's tune
   S.update(dt, ambience())
   if G then
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
@@ -747,33 +788,107 @@ function love.update(dt)
   if state == "over" then endT = endT + dt end
 end
 
--- Menus, title and end screen are laid out for 640x360 and centred in the
--- canvas, which can be wider (phones) or taller (4:3, unfolded Fold).
-local function origin()
-  return math.floor((R.W - R.MINW) / 2), math.floor((R.H - R.MINH) / 2)
-end
-local function menuOrigin()
-  local ox, oy = origin()
-  -- keep the footer clear of the touch controls on squarer screens
-  local bottom = R.H - math.max(R.ctrl.lh, R.ctrl.rh) - 8
-  return ox + 208, math.max(8, math.min(oy + 70, bottom - 258))
-end
+-- SCREEN LAYOUT ----------------------------------------------------------
+-- Menus, the title and the end screen are laid out in UI space (R.ui, see
+-- render.lua). On a desktop window that is the canvas, at least 640x360; on a
+-- phone it is much shorter (a folded Fold is about 500x200), because text keeps
+-- a readable physical size there. Each screen measures the room it has and
+-- flows into it, and one layout function per screen gives the geometry that
+-- drawing, taps and the portrait card all share.
 
-local function menuRows()
-  local rows = 15
-  return rows, math.max(1, math.min(menu.sel - 7, #menu.items - rows + 1))
-end
+-- MENUS
+local ROW = 12                        -- row pitch
+local LIST_W, LIST_MIN = 250, 194     -- label column origin to the right column's edge: preferred, narrowest
+local MAX_ROWS = 15
+local DESC_LINES, FOOT_LINES = 3, 2   -- most wrapped lines of description and footer
+local SLIDER_CELLS = 10               -- slider bar: pips, 6 units apart, ending 40 units left of the value
+local CODEX_PANEL, PANEL_MIN, PANEL_GAP = 156, 64, 22   -- portrait card: largest, smallest, gap before the cursor
 
-local SLIDER_X, SLIDER_CELLS = 150, 10 -- slider bar: x offset in the menu, number of pips
+-- Geometry of the open menu:
+--   x0     label column origin (cursor at x0-14, mark x0+2, glyph x0+16, label x0+30)
+--   rx     right edge of the right-hand column (values, slider readouts, the hint)
+--   slx    left end of the slider bars
+--   y0, ly title row, first row
+--   rows, top   rows shown and the first item shown (the list scrolls with the cursor)
+--   cx, cw centre and width of the column the description and footer wrap in
+--   desc, descY, foot, footY   wrapped lines and where they start
+--   card   the portrait card { x, y, size } (codex, bag, heroes), or nil
+local function menuLayout()
+  local ui, items = R.ui, menu.items
+  local l, t, r, b = R.uiArea()
+  local cw = r - l
+  local lw = math.max(LIST_MIN, math.min(LIST_W, cw - 14))
+  -- room below the list: the hero stats, the longest description, the footer
+  local chars = math.floor(cw / 8)
+  local descN, statsN = 0, 0
+  for _, it in ipairs(items) do
+    if it.desc then descN = math.max(descN, math.min(DESC_LINES, #R.wrap(it.desc, chars))) end
+    if it.stats and SHOW_HERO_STATS then statsN = math.max(statsN, #it.stats) end
+  end
+  local foot = menu.foot and R.wrap(menu.foot, chars) or {}
+  while #foot > FOOT_LINES do table.remove(foot) end
+  local head = b - t >= 300 and 30 or 20                  -- title row to the first row
+  -- the rows: as many as fit (the slot is reserved whatever the item count, so the
+  -- description sits still); the hero stats are drawn inside it under the rows.
+  -- When the screen is short the footer goes first, then the description
+  -- shortens, and last the hero stats give way to the rows.
+  local statRows = statsN > 0 and math.ceil((statsN * 12 + 10) / ROW) or 0
+  local want = math.min(#items, 6) + statRows
+  local below, slot
+  for _ = 1, 3 do
+    below = (descN > 0 and descN * 11 + 2 or 0) + (#foot > 0 and #foot * 11 + 8 or 0)
+    slot = math.floor((b - t - head - 14 - below) / ROW)
+    if slot >= want then break end
+    if #foot > 0 then foot = {} elseif descN > 2 then descN = 2 end
+  end
+  slot = math.max(3, math.min(MAX_ROWS, slot, #items + statRows))   -- a short menu keeps its description close
+  local stats = statRows > 0 and slot - statRows >= math.min(#items, 3)
+  local rows = math.max(1, math.min(#items, slot - (stats and statRows or 0)))
+  local top = math.max(1, math.min(menu.sel - math.floor(rows / 2), #items - rows + 1))
+  local blockH = head + slot * ROW + 14 + below
+  local y0 = math.floor(t + math.max(0, (b - t - blockH) / 2))
+  local ly = y0 + head
+  local descY = ly + slot * ROW + 14
+  local cardMax = math.min(CODEX_PANEL, descY - 8 - ly)   -- the card never reaches the description
+  -- across: the list centred in the column, or with a portrait card to its left
+  local listW = 14 + lw                                    -- cursor column + list
+  local x0 = math.floor(l + (cw - listW) / 2) + 14
+  local card
+  if menu.portraits then
+    if cw >= cardMax + PANEL_GAP + listW then              -- card and list side by side, centred
+      local bx = math.floor(l + (cw - cardMax - PANEL_GAP - listW) / 2)
+      card = { x = bx, y = ly, size = math.floor(cardMax) }
+      x0 = bx + cardMax + PANEL_GAP + 14
+    else                                                   -- the list keeps right; the card takes what is left
+      x0 = r - lw
+      local right = x0 - 14 - PANEL_GAP
+      local size = math.floor(math.min(cardMax, right - l))
+      if size >= PANEL_MIN then card = { x = right - size, y = ly, size = size }
+      else x0 = math.floor(l + (cw - listW) / 2) + 14 end              -- no room: just the list
+    end
+  end
+  local rx = x0 + lw
+  -- the label column starts after the mark and glyph columns, when the menu has them
+  local glyphs, marks = false, false
+  for _, it in ipairs(items) do glyphs = glyphs or it.glyph ~= nil; marks = marks or it.mark ~= nil end
+  local lx = glyphs and 30 or marks and 16 or 2
+  local sp = lw >= 240 and 6 or 4                          -- slider pip spacing: tighter in a narrow list
+  return { r = r, stats = stats, x0 = x0, rx = rx, lx = lx, sp = sp, slx = rx - 40 - SLIDER_CELLS * sp, y0 = y0, ly = ly, rows = rows, top = top,
+    cx = (l + r) / 2, cw = cw, descY = descY, footY = descY + (descN > 0 and descN * 11 + 8 or 0), foot = foot, card = card }
+end
 
 local function drawMenu()
   R.veil(0.86)
-  local x0, y0 = menuOrigin()
-  R.text(menu.title, x0, y0, C.white)
-  R.textR(menu.hint or "", x0 + 250, y0, C.white)
-  local rows, top = menuRows()
-  local y = y0 + 30
-  for i = top, math.min(#menu.items, top + rows - 1) do
+  local L = menuLayout()
+  local x0, rx = L.x0, L.rx
+  -- the title, from the cursor column; the hint, right-aligned, gives way to it
+  local tx = x0 - 14
+  local title = R.clip(menu.title, (rx - tx) / 8)
+  local hint = R.clip(menu.hint or "", (rx - tx) / 8 - #title - 2)
+  R.text(title, tx, L.y0, C.white)
+  if #hint >= 4 or hint == (menu.hint or "") then R.textR(hint, rx, L.y0, C.white) end
+  local y = L.ly
+  for i = L.top, L.top + L.rows - 1 do
     local it = menu.items[i]
     local sel = i == menu.sel
     local col = sel and C.yellow or (it.dim and C.dgrey or C.white)
@@ -783,105 +898,162 @@ local function drawMenu()
       if it.portrait and not it.dim then R.icon(it.portrait, x0 + 16, y, it.glyph, it.col, false, G)
       else R.text(it.glyph, x0 + 16, y, it.dim and C.dgrey or it.col) end
     end
-    R.text(it.label, x0 + 30, y, col)
-    if it.right then R.textR(it.right, x0 + 250, y, it.dim and C.dgrey or C.white) end
+    -- the label gets what the right-hand column leaves it
+    local labelEnd = it.slider and L.slx - 6 or (it.right and rx - #it.right * 8 - 8 or rx)
+    R.text(R.clip(it.label, (labelEnd - x0 - L.lx) / 8), x0 + L.lx, y, col)
+    if it.right and not it.slider then R.textR(it.right, rx, y, it.dim and C.dgrey or C.white) end
     if it.slider then
       local sl = it.slider
       local v = sl.get()
       local f = (v - sl.min) / (sl.max - sl.min)
-      local n = SLIDER_CELLS
-      local lit = math.floor(f * n + 0.5)
-      for c = 1, n do
-        R.text(GL.PIP, x0 + SLIDER_X + (c - 1) * 6, y, c <= lit and (sel and C.yellow or C.white) or C.dgrey)
+      local lit = math.floor(f * SLIDER_CELLS + 0.5)
+      for c = 1, SLIDER_CELLS do
+        R.text(GL.PIP, L.slx + (c - 1) * L.sp, y, c <= lit and (sel and C.yellow or C.white) or C.dgrey)
       end
-      R.textR(sl.fmt(v), x0 + 250, y, sel and C.yellow or C.white)
+      R.textR(sl.fmt(v), rx, y, sel and C.yellow or C.white)
     end
-    y = y + 12
+    y = y + ROW
   end
-  if top + rows - 1 < #menu.items then R.text("...", x0 + 30, y, C.dgrey) end
+  if L.top + L.rows - 1 < #menu.items then R.text("...", x0 + L.lx, y, C.dgrey) end
+  if L.top > 1 then R.text("...", rx - 24, L.ly - ROW + 2, C.dgrey) end
   local it = menu.items[menu.sel]
-  if it and it.stats and SHOW_HERO_STATS then
+  if it and it.stats and SHOW_HERO_STATS and L.stats then
     local sy = y + 10
     for _, st in ipairs(it.stats) do
-      R.text(st[1], x0 + 16, sy, C.dgrey)
-      R.text(st[2], x0 + 80, sy, st[3] or C.white)
+      -- stats sit under the rows, clear of the cursor, and may run past the list
+      local sx = x0 + math.max(2, L.lx - 14)
+      R.text(st[1], sx, sy, C.dgrey)
+      R.text(R.clip(st[2], (L.r - sx - 64) / 8), sx + 64, sy, st[3] or C.white)
       sy = sy + 12
     end
   end
-  if it and it.desc then R.textC(it.desc, R.W / 2, y0 + 224, C.grey) end
-  if menu.foot then R.textC(menu.foot, R.W / 2, y0 + 250, C.dgrey) end
+  if it and it.desc then
+    local lines = R.wrap(it.desc, L.cw / 8)
+    for i = 1, math.min(DESC_LINES, #lines) do R.textC(lines[i], L.cx, L.descY + (i - 1) * 11, C.grey) end
+  end
+  for i, f in ipairs(L.foot) do R.textC(f, L.cx, L.footY + (i - 1) * 11, C.dgrey) end
 end
 
--- Codex and bag: the selected entry as a large papercraft portrait (portrait.lua)
--- in the free space left of the list. Drawn after R.finish at full screen resolution, so
--- the paper detail survives; undiscovered entries show as a dark silhouette. On a
--- phone the card tilts with it and its paper pieces slide against each other.
-local CODEX_PANEL = 156     -- largest portrait, canvas px
-local PANEL_EDGE, PANEL_GAP = 20, 22  -- margin from the screen edge, gap before the list's cursor
-drawCodexPortrait = function()
+-- Codex, bag and heroes: the selected entry as a large papercraft portrait
+-- (portrait.lua) on the layout's card. Drawn after R.finish at full screen
+-- resolution, so the paper detail survives; undiscovered entries show as a dark
+-- silhouette. On a phone the card tilts with it and its paper pieces slide
+-- against each other.
+local function drawCodexPortrait()
   local it = menu.items[menu.sel]
   if not (it and it.portrait and R.detailed) then return end
-  local x0, y0 = menuOrigin()
-  local left = math.max(PANEL_EDGE, R.safe.l + PANEL_EDGE)
-  local right = x0 - 14 - PANEL_GAP                     -- the cursor sits 14 px left of the list
-  local size = math.min(CODEX_PANEL, right - left, R.H - y0 - 60)
-  if size < 64 then return end
-  local cx, cy = right - size, y0 + 30                  -- top aligned with the first row
-  local v = R.view
-  local px = size * v.s * love.window.getDPIScale()     -- device pixels on screen
-  local img = Portrait.get(it.portrait, math.ceil(px), it.dim)
+  local card = menuLayout().card
+  if not card then return end
+  local us = R.ui.s
+  local img = Portrait.get(it.portrait, math.ceil(card.size * us * love.window.getDPIScale()), it.dim)
   if not img then return end
   local tx, ty = R.tiltNorm()                           -- the card turns with the phone
-  Portrait.drawCard(img, v.x + cx * v.s, v.y + cy * v.s, size * v.s, tx, ty)
+  Portrait.drawCard(img, card.x * us, card.y * us, card.size * us, tx, ty)
+end
+
+-- TITLE: the logo, the tagline, then two columns: the menu, and the embers,
+-- the best scores and the build. The logo takes the height that is left.
+local LOGO_W = 440   -- widest logo, UI units
+local function titleLayout()
+  local ui = R.ui
+  local wl = 14 + 8 * 12                                        -- cursor + "Level select"
+  local wr = 8 * math.max(#VERSION_LINE, 14)
+  local l, t, r, b = R.uiArea()
+  local roomy = b - t >= 300
+  local rowH = roomy and 14 or 12
+  local g1, g2 = roomy and 16 or 10, roomy and 34 or 16         -- logo to tagline, tagline to the columns
+  local n = math.max(#titleItems, 7)                            -- right column: embers, five scores, build
+  local fixed = g1 + 8 + g2 + n * rowH
+  local logoW = math.min(LOGO_W, 0.85 * (ui.W - ui.safe.l - ui.safe.r - 2 * ui.m))   -- room for the rails' arrowheads
+  logoW = math.max(120, math.min(logoW, Logo.width(b - t - fixed)))
+  local y = math.floor(t + math.max(0, (b - t - fixed - Logo.height(logoW)) / 2))
+  -- the two columns, centred under the logo
+  local gap = math.max(24, math.min(150, r - l - wl - wr))
+  local x = math.floor((l + r - wl - gap - wr) / 2)
+  local tagY = y + Logo.height(logoW) + g1
+  return { cx = (l + r) / 2, logoY = y, logoW = logoW, tagY = tagY, listY = tagY + 8 + g2, rowH = rowH,
+    lx = x + 14, rxs = x + wl + gap }
+end
+
+local function drawTitle()
+  local T_ = titleLayout()
+  R.textC("eight stairs down, one light up", R.ui.W / 2, T_.tagY, C.grey)
+  for i, name in ipairs(titleItems) do
+    local sel = i == titleSel
+    local label = name
+    if name == "Sound" then label = "Sound " .. (save.sound and "on" or "off") end
+    local y = T_.listY + (i - 1) * T_.rowH
+    if sel then R.text(GL.CURSOR, T_.lx - 12, y, C.yellow) end
+    R.text(label, T_.lx, y, sel and C.yellow or C.white)
+  end
+  local x, y = T_.rxs, T_.listY
+  R.text(GL.FLAME .. " " .. save.embers .. " embers", x, y, C.ember)
+  local medal = { C.gold, C.grey, C.brown, C.dgrey, C.dgrey }
+  for i = 1, 5 do
+    if save.scores[i] then
+      R.text(GL.COIN, x, y + i * T_.rowH, medal[i])
+      R.text(tostring(save.scores[i]), x + 14, y + i * T_.rowH, C.white)
+    end
+  end
+  R.text(VERSION_LINE, x, y + 6 * T_.rowH, C.dgrey)
+end
+
+-- END SCREEN: centred in the room there is; a smaller headline on short screens.
+local function drawOver()
+  local e = endInfo
+  local l, t, r, b = R.uiArea()
+  local roomy = b - t >= 260
+  local big, rowH = roomy and 3 or 2, roomy and 14 or 12
+  local lines = {
+    e.won and e.level.winLine or ("Slain by " .. (e.cause or "the dark") .. " on depth " .. e.depth),
+    e.hero.name .. ", " .. e.level.name,
+    "", "Foes felled    " .. e.kills, "Coins          " .. G.p.gold, "Score          " .. e.score,
+  }
+  local blockH = 8 * big + 20 + #lines * rowH + 12 + 8 + 24 + 8
+  local cx, chars = (l + r) / 2, (r - l) / 8
+  local y = math.floor(t + math.max(0, (b - t - blockH) / 2))
+  R.textC(e.won and e.level.winTitle or "YOU DIED", cx, y, e.won and C.yellow or C.red, big)
+  y = y + 8 * big + 20
+  for _, l_ in ipairs(lines) do R.textC(R.clip(l_, chars), cx, y, C.white); y = y + rowH end
+  y = y + 12
+  R.textC(R.clip(GL.FLAME .. " +" .. e.embers .. " embers for your legacy", chars), cx, y, C.ember)
+  if endT > 0.8 then R.textC(P.active and "Press A" or T.enabled and "Tap to continue" or "Press Enter", cx, y + 32, C.dgrey) end
 end
 
 function love.draw()
   R.begin()
+  R.drawWorld(G, state == "title" and 0.55 or 1)
+  R.beginUI()
   if state == "title" then
-    R.drawWorld(G, 0.55)
     R.veil(0.2)
-    if not menu then
-      local ox, oy = origin()
-      -- the logo itself is drawn after R.finish, at full resolution (Logo.draw below)
-      R.textC("eight stairs down, one light up", R.W / 2, oy + 24 + Logo.height(LOGO_W) + 16, C.grey)
-      for i, name in ipairs(titleItems) do
-        local sel = i == titleSel
-        local label = name
-        if name == "Sound" then label = "Sound " .. (save.sound and "on" or "off") end
-        if sel then R.text(GL.CURSOR, ox + 132, oy + 168 + i * 14, C.yellow) end
-        R.text(label, ox + 144, oy + 168 + i * 14, sel and C.yellow or C.white)
-      end
-      local medal = { C.gold, C.grey, C.brown, C.dgrey, C.dgrey }
-      for i = 1, 5 do
-        if save.scores[i] then
-          R.text(GL.COIN, ox + 430, oy + 168 + i * 14, medal[i])
-          R.text(tostring(save.scores[i]), ox + 444, oy + 168 + i * 14, C.white)
+    if not menu then drawTitle() end   -- the logo itself is drawn after R.finish, at full resolution
+  else
+    if state == "play" and not menu and not Cine.hudHidden() then R.drawHud(G) end   -- a menu covers the HUD
+    if state == "over" then R.veil(math.min(0.8, endT * 0.8)); drawOver() end
+  end
+  if menu then
+    R.flushHud()
+    -- GD_CHECK=1: report menu text that overlaps other menu text or leaves the screen (layout tests)
+    if os.getenv("GD_CHECK") then R.rects = {} end
+    drawMenu()
+    if R.rects then
+      local rs, u = R.rects, R.ui
+      for i = 1, #rs do
+        local a = rs[i]
+        if a.x < -0.5 or a.y < -0.5 or a.x + a.w > u.W + 0.5 or a.y + a.h > u.H + 0.5 then print("OFFSCREEN", a.s) end
+        for j = i + 1, #rs do
+          local b = rs[j]
+          local pips = #a.s == 1 and #b.s == 1   -- slider pips sit closer than a cell on purpose
+          if not pips and a.x < b.x + b.w - 1 and b.x < a.x + a.w - 1 and a.y < b.y + b.h - 1 and b.y < a.y + a.h - 1 then
+            print("OVERLAP", a.s, "|", b.s)
+          end
         end
       end
-      R.textC(GL.FLAME .. " " .. save.embers .. " embers", R.W / 2, oy + 286, C.ember)
-      R.textC(VERSION_LINE, R.W / 2, oy + 310, C.grey)
-    end
-  else
-    R.drawWorld(G, 1)
-    if state == "play" and not Cine.hudHidden() then R.drawHud(G) end
-    if state == "over" then
-      R.veil(math.min(0.8, endT * 0.8))
-      local e = endInfo
-      local _, oy = origin()
-      R.textC(e.won and e.level.winTitle or "YOU DIED", R.W / 2, oy + 90, e.won and C.yellow or C.red, 3)
-      local lines = {
-        e.won and e.level.winLine or ("Slain by " .. (e.cause or "the dark") .. " on depth " .. e.depth),
-        e.hero.name .. ", " .. e.level.name,
-        "", "Foes felled    " .. e.kills, "Coins          " .. G.p.gold, "Score          " .. e.score, "",
-      }
-      for i, l in ipairs(lines) do R.textC(l, R.W / 2, oy + 140 + i * 14, C.white) end
-      R.textC(GL.FLAME .. " +" .. e.embers .. " embers for your legacy", R.W / 2, oy + 250, C.ember)
-      if endT > 0.8 then R.textC(P.active and "Press A" or T.enabled and "Tap to continue" or "Press Enter", R.W / 2, oy + 290, C.dgrey) end
+      R.rects = nil
     end
   end
-  if menu then R.flushHud(); drawMenu() end
   R.finish()
-  if state == "title" and not menu then local _, oy = origin(); Logo.draw(R.W / 2, oy + 24, LOGO_W) end
+  if state == "title" and not menu then local L = titleLayout(); Logo.draw(L.cx, L.logoY, L.logoW) end
   if menu and menu.portraits then drawCodexPortrait() end
   if state ~= "title" then Edge.draw(Cine.active and 0.35 or 1) end   -- status tint at the screen edges
   Cine.draw()
@@ -941,6 +1113,7 @@ local function handleKey(key, isrepeat)
     elseif key == "i" or key == "tab" then openInventory()
     elseif key == "f" then Game.fire()
     elseif key == "t" then Game.throw()
+    elseif key == "g" then Game.grapple()
     elseif key == "c" then openCodex()
     elseif key == "escape" then openPause() end
   elseif state == "over" then
@@ -959,23 +1132,22 @@ function love.keypressed(key, _, isrepeat)
 end
 
 -- TOUCH / MOUSE ----------------------------------------------------------
-local function tapAt(cx, cy)
+local function tapAt(cx, cy)   -- UI units
   if menu then
-    local rows, top = menuRows()
-    local x0, y0 = menuOrigin()
-    local i = top + math.floor((cy - y0 - 28) / 12)
-    if cx >= x0 - 28 and cx <= x0 + 262 and i >= top and i < top + rows and menu.items[i] then
+    local L = menuLayout()
+    local i = L.top + math.floor((cy - L.ly + 2) / ROW)
+    if cx >= L.x0 - 28 and cx <= L.rx + 12 and cy >= L.ly - 2 and i < L.top + L.rows and menu.items[i] then
       local it = menu.items[i]
-      local bx0, bx1 = x0 + SLIDER_X - 3, x0 + SLIDER_X + SLIDER_CELLS * 6 + 3
+      local bx0, bx1 = L.slx - 3, L.slx + SLIDER_CELLS * L.sp + 3
       if it.slider and cx >= bx0 - 10 and cx <= bx1 + 10 then
         menu.sel = i
         nudgeSlider(it, 0, math.max(0, math.min(1, (cx - bx0) / (bx1 - bx0))))
       elseif i == menu.sel then it.act(it) else menu.sel = i; S.play("select") end
     end
   elseif state == "title" then
-    local ox, oy = origin()
-    local i = math.floor((cy - oy - 172) / 14 + 0.5)
-    if cx >= ox + 110 and cx <= ox + 330 and titleItems[i] then titleSel = i; handleKey("return", false) end
+    local L = titleLayout()
+    local i = math.floor((cy - L.listY + 2) / L.rowH) + 1
+    if cy >= L.listY - 2 and cx >= L.lx - 24 and cx <= L.lx + 120 and titleItems[i] then titleSel = i; handleKey("return", false) end
   elseif state == "over" then
     handleKey("return", false)
   end
@@ -992,7 +1164,7 @@ function love.touchmoved(id, x, y) T.moved(id, x, y) end
 function love.touchreleased(id) T.released(id) end
 function love.mousepressed(x, y, button, istouch)
   if istouch or button ~= 1 then return end
-  tapAt(R.toCanvas(x, y))
+  tapAt(R.toUI(x, y))
 end
 
 -- CONTROLLERS ------------------------------------------------------------

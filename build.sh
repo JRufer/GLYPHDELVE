@@ -20,7 +20,7 @@ else STAMP="local $(git rev-parse --short HEAD 2>/dev/null || echo build)"; fi
 printf 'return "%s"\n' "$STAMP" > buildinfo.lua
 trap 'rm -f buildinfo.lua' EXIT
 # every Lua module in the repo root, so a new file can never be left out of a build
-zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt fonts/*
+zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt fonts/* music/*
 
 fetch() { [ -f ".cache/$1" ] || curl -sSL -o ".cache/$1" "https://github.com/love2d/love/releases/download/$V/$1"; }
 

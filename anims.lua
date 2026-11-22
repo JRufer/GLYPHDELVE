@@ -83,12 +83,12 @@ A.strike = {
 }
 -- weapon / attack kind -> strike
 function A.strikeFor(ev)
-  if ev.kind == "bow" then return "arrow"
+  if ev.kind == "bow" or ev.kind == "reflect" then return "arrow"
   elseif ev.kind == "wand" then return "bolt"
   elseif ev.kind == "throw" then return "knife"
   elseif ev.kind == "oil" then return "flask" end
   local w = ev.weapon
-  if w == "axe" or w == "mace" then return "chop"
+  if w == "axe" or w == "mace" or w == "maul" then return "chop"
   elseif w == "spear" then return "thrust"
   elseif w == "sword" or w == "dagger" then return "slash" end
   return "punch"
@@ -397,6 +397,47 @@ local function spin(o)   -- 3: inked impact frame from overhead, the blow spins 
       { t = 1.16, sfx = "thud" }, { t = 1.16, shake = 3 },
       { t = 1.25, pool = { at = 0.75, size = 1.1 } },
       { t = 1.8, sfx = "heartbeat" },
+    },
+  }
+end
+
+-- NOT YET: the Ankh (a Level II charm) takes a killing blow. The death begins
+-- (hitstop, red flash, a little blood, the hero sags to the knees in bullet
+-- time), freezes, the Ankh flares gold and the hero rises. Not a death: no
+-- corpse, the hero ends standing. Started by Cine.onAnkh (Game.fx.ankh).
+function A.notyet(o)
+  local s = o.side
+  return {
+    name = "Not Yet", pre = 0, post = 3.0, unlock = 2.3, side = s, skipTo = 2.3,
+    body = {
+      { t = 0, fa = pi },
+      { t = 0.1, fwd = 0.12, rot = 0.1 * s, ease = "outQuad" },
+      { t = 1.05, fwd = 0.08, kneel = 0.9, fall = 0.38, rot = 0.06 * s, ease = "inOutCubic" },
+      { t = 1.3, kneel = 0.9, fall = 0.38 },
+      { t = 2.05, fwd = 0, side = 0, kneel = 0, fall = 0, rot = 0, ease = "outCubic" },
+    },
+    cam = {
+      { t = 0, w = 0, focus = "hero", zoom = 1, h = 9, la = 0, lr = 0, roll = 0 },
+      { t = 0.4, w = 1, zoom = 3.0, h = 5.0, la = pi + 0.5 * s, lr = 1.9, ease = "outCubic" },
+      { t = 1.25, zoom = 3.3, h = 4.8, la = pi + 0.35 * s, ease = "inOutSine" },
+      { t = 2.1, zoom = 2.6, h = 6.5, la = pi + 0.15 * s, lr = 1.2, ease = "outCubic" },
+      { t = 3.0, w = 0, zoom = 1, h = 9, la = 0, lr = 0, ease = "inOutCubic" },
+    },
+    time = { { 0, 0 }, { 0.06, 0 }, { 0.08, 0.25 }, { 1.05, 0.2 }, { 1.12, 0 }, { 1.3, 0 }, { 1.45, 0.5, "outQuad" }, { 2.3, 1, "inQuad" } },
+    grade = {
+      { t = 0 },
+      { t = 0.1, sat = 0.2, keepRed = 1, vig = 0.55, bars = 0.1, glow = 1.2, ease = "outQuad" },
+      { t = 1.2, sat = 0, keepRed = 1, vig = 0.75, bars = 0.12, bright = 0.7, glow = 1.2 },
+      { t = 1.28, sat = 1.25, vig = 0.3, bars = 0.12, glow = 2.2, bright = 1.15, ease = "outQuad" },
+      { t = 2.2, sat = 1.1, vig = 0.2, bars = 0.06, glow = 1.5, ease = "inOutSine" },
+      { t = 3.0, ease = "inOutQuad" },
+    },
+    cues = {
+      { t = 0, white = 0.06 }, { t = 0, flash = { 0.85, 0.05, 0.04, 0.4, 0.2 } }, { t = 0, shake = 5 }, { t = 0, sfx = "thud" },
+      { t = 0.06, bleed = { power = 0.45, spread = 0.5, arc = 0.7 } },
+      { t = 0.5, sfx = "heartbeat" }, { t = 1.0, sfx = "heartbeat" },
+      { t = 1.26, flash = { 1, 0.82, 0.3, 0.7, 0.45 } }, { t = 1.26, white = 0.14 }, { t = 1.26, sfx = "ring" },
+      { t = 1.28, sfx = "level" }, { t = 1.3, shake = 4 },
     },
   }
 end

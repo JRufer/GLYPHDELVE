@@ -28,7 +28,7 @@ Install it by opening the `.apk` on the phone and allowing installs from that so
 
 On touchscreens the game shows its own controls: a d-pad on the left (centre = wait; tap to step, hold to keep walking slowly,
 slide between arrows), and ACT / FIRE / BAG / MENU on the right. Only the controls respond to touch during play;
-in menus you can tap rows directly (tap again to use). The phone's Back button pauses or closes menus. The small pill at the bottom centre sets how see-through the controls are (30%, 20% or 10%); the choice is remembered.
+in menus you can tap rows directly (tap again to use). The phone's Back button pauses or closes menus. Text keeps a readable size on any screen (the HUD and menus re-flow to fit), and **Settings > Text size** makes it larger or smaller. The small pill at the bottom centre sets how see-through the controls are (30%, 20% or 10%); the choice is remembered.
 
 Controllers work on every platform. Connecting or using one hides the on-screen controls (touching the
 screen brings them back). Left stick or D-pad moves in 8 directions (tap for one step, hold to keep
@@ -98,7 +98,8 @@ Things worth knowing:
 | `tools/subset_fonts.py` | Rebuilds the two subset fonts in `fonts/` after a design uses a new glyph |
 | `logo.lua` | The title-screen logo: stacked stone letters between copper bars, built from glyph layers |
 | `fonts/` | Subsets of Noto Sans CJK and DejaVu Sans used by the stacked glyphs, and the logo's typeface (Metamorphous, renamed), with their licences |
-| `sfx.lua` | Synthesised sound effects and ambience |
+| `sfx.lua` | Synthesised sound effects and ambience; streamed music and volume mixing |
+| `music/` | Level music (OGG Vorbis): `forest.ogg`, `dungeon.ogg` (level 1), `desert.ogg`, `caves.ogg` (level 2) |
 | `main.lua` | States, menus, input, save file |
 | `touch.lua` | On-screen touch controls (d-pad, buttons) |
 | `pad.lua` | Game controller input (stick/D-pad, buttons, hold-to-repeat) |

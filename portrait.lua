@@ -66,9 +66,11 @@ end
 -- hero: nil/"warrior", "mage" or "amazon"; gear defaults to that hero's starting kit
 local KIT = { warrior = "sword", mage = "wand,dagger", amazon = "bow,dagger" }
 local function heroStack(gear, hero)
-  local w, sh, bow, wand
+  local w, sh, bow, wand, pack
   for id in (gear or KIT[hero or "warrior"]):gmatch("[^,]+") do
     if id == "shield" then sh = true elseif id == "bow" then bow = true elseif id == "wand" then wand = true
+    elseif id == "pack" then pack = true
+    elseif id == "mirror" or id == "lantern" or id == "lantern_shut" then sh = id
     elseif id ~= "none" then w = id end
   end
   local body, gr, split = STK.heroes[hero] or STK.player, STK.gear, STK.heroSplit[hero] or STK.playerSplit
@@ -76,10 +78,11 @@ local function heroStack(gear, hero)
   local function add(t) if t then for _, L in ipairs(t) do lay[#lay + 1] = L end end end
   for i = 1, split do
     lay[#lay + 1] = body[i]
+    if i == 2 and pack then add(gr.pack) end
     if i == 2 and bow and sh then add(gr.bow_back) end
   end
   add(w and gr[w])
-  if wand then add(gr.wand) elseif sh then add(gr.shield) elseif bow then add(gr.bow_hand) end
+  if wand then add(gr.wand) elseif sh then add(gr[sh == true and "shield" or sh]) elseif bow then add(gr.bow_hand) end
   for i = split + 1, #body do lay[#lay + 1] = body[i] end
   return lay, 1.4
 end

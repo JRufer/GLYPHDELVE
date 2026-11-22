@@ -75,6 +75,37 @@ GEAR = {
   'bow_back': [
     L('弓', 0.40, '#7a4e24', s=0.85, r=-40, dx=-0.12, dy=-0.16),   # slung across the back
   ],
+  'maul': [
+    L('丨', 0.72, '#6b4226', s=1.1, dx=R, dy=-0.14),                 # long haft
+    L('■', 0.86, '#6e737a', s=0.46, dx=R, dy=-0.62),                # iron block head
+    L('一', 0.90, '#9aa4ae', s=0.5, dx=R, dy=-0.62),                # banded face
+    L('・', 0.92, '#e8eef5', s=0.12, dx=R + 0.14, dy=-0.7, glow=0.3),
+  ],
+  'mirror': [                                                     # Bronze Mirror, left hand
+    L('●', 0.70, '#8a5a20', s=0.64, dx=LH, dy=0.06),
+    L('◯', 0.74, '#e0b040', s=0.68, dx=LH, dy=0.06),
+    L('●', 0.78, '#f6d890', s=0.36, dx=LH - 0.05, dy=0.02, glow=0.5),
+    L('・', 0.82, '#ffffff', s=0.14, dx=LH - 0.14, dy=-0.08, glow=1.0),
+  ],
+  'lantern': [                                                    # Hooded Lantern, hood open
+    L('冂', 0.72, '#4a4a50', s=0.42, dx=LH, dy=0.04),
+    L('回', 0.76, '#ffb040', s=0.34, dx=LH, dy=0.06, glow=1.2),
+    L('・', 0.80, '#fff0a0', s=0.16, dx=LH, dy=0.06, glow=1.6),
+    L('▲', 0.84, '#3a3a40', s=0.26, dx=LH, dy=-0.18),
+  ],
+  'lantern_shut': [                                               # hood down: a dull glint
+    L('冂', 0.72, '#4a4a50', s=0.42, dx=LH, dy=0.04),
+    L('回', 0.76, '#5a3a1a', s=0.34, dx=LH, dy=0.06),
+    L('■', 0.80, '#3a3a40', s=0.36, dx=LH, dy=0.0),
+    L('・', 0.82, '#a06020', s=0.1, dx=LH, dy=0.16, glow=0.3),
+  ],
+  'pack': [                                                       # the Delver's Pack, on the back
+    L('■', 0.36, '#6b4226', s=0.62, dy=-0.2),                      # leather body
+    L('冖', 0.46, '#8a5a2a', s=0.6, dy=-0.24),                     # flap
+    L('・', 0.50, '#e0b040', s=0.14, dy=-0.14),                    # brass buckle
+    L('一', 0.56, '#d8c8a0', s=0.7, dy=-0.34),                     # bedroll strapped on top
+    L('一', 0.58, '#b8a478', s=0.7, dy=-0.30),
+  ],
 }
 
 # --------------------------------------------------------------- HEROES
@@ -526,6 +557,98 @@ ITEMS = {
     L('◆', 0.04, '#3a2050', s=0.6),
     L('◇', 0.08, '#ad61bd', s=0.62),
     L('己', 0.12, '#e0a0ff', s=0.3, glow=1.0),
+  ],
+  'maul': [   # Maul: a long haft with a banded iron block
+    L('丨', 0.04, '#6b4226', s=0.8, r=45),
+    L('■', 0.08, '#6e737a', s=0.36, dx=0.22, dy=-0.22, r=45),
+    L('一', 0.11, '#9aa4ae', s=0.38, dx=0.22, dy=-0.22, r=45),
+    L('・', 0.13, '#e8eef5', s=0.1, dx=0.28, dy=-0.3, glow=0.5),
+  ],
+  'bolas': [   # Bolas: three weights on knotted cords
+    L('人', 0.04, '#8a5a2a', s=0.56),
+    L('●', 0.07, '#5a5a60', s=0.22, dx=-0.24, dy=0.2),
+    L('●', 0.07, '#5a5a60', s=0.22, dx=0.24, dy=0.2),
+    L('●', 0.07, '#5a5a60', s=0.22, dy=-0.26),
+    L('・', 0.09, '#c8d0d8', s=0.08, dx=-0.27, dy=0.16, glow=0.4),
+    L('・', 0.09, '#c8d0d8', s=0.08, dx=0.21, dy=0.16, glow=0.4),
+  ],
+  'smoke': [   # Smoke Bomb: a black clay ball with a lit fuse
+    L('●', 0.04, '#2a2a2e', s=0.46),
+    L('一', 0.07, '#6e737a', s=0.4),
+    L('丿', 0.09, '#8a5a2a', s=0.2, dx=0.12, dy=-0.24),
+    L('火', 0.12, '#ff9030', s=0.16, dx=0.18, dy=-0.34, glow=1.2),
+  ],
+  'lantern': [   # Hooded Lantern: iron frame, amber glass, hood up
+    L('■', 0.04, '#3a2a1a', s=0.42),
+    L('回', 0.08, '#ffb040', s=0.4, glow=0.8),
+    L('冂', 0.12, '#4a4a50', s=0.46),
+    L('▲', 0.16, '#3a3a40', s=0.3, dy=-0.22),
+    L('・', 0.18, '#fff0a0', s=0.14, glow=1.2),
+  ],
+  'pick': [   # Pickaxe: a curved iron head on an ash handle
+    L('丨', 0.04, '#8a5a2a', s=0.72, r=-30),
+    L('⌒', 0.08, '#9aa4ae', s=0.62, dx=0.14, dy=-0.26, r=-30),
+    L('▲', 0.10, '#c8d0d8', s=0.12, dx=-0.12, dy=-0.36, r=-120),
+    L('・', 0.12, '#ffffff', s=0.08, dx=0.2, dy=-0.34, glow=0.6),
+  ],
+  'mirror': [   # Bronze Mirror: a polished disc in a gilt rim
+    L('●', 0.04, '#8a5a20', s=0.6),
+    L('◯', 0.07, '#e0b040', s=0.64),
+    L('●', 0.10, '#f6d890', s=0.36, dx=-0.04, dy=-0.04, glow=0.4),
+    L('・', 0.13, '#ffffff', s=0.12, dx=-0.12, dy=-0.12, glow=1.0),
+  ],
+  'snarekit': [   # Snare Kit: a leather roll, a coil of wire and pliers
+    L('■', 0.04, '#6b4226', s=0.52, r=20),
+    L('一', 0.07, '#3a2414', s=0.5, r=20, dy=0.06),
+    L('◯', 0.09, '#9aa4ae', s=0.28, dx=0.18, dy=-0.12),
+    L('十', 0.11, '#c8d0d8', s=0.22, dx=-0.16, dy=-0.1, r=30),
+  ],
+  'snare_spike': [   # a sprung-jaw trap, kept: spikes
+    L('凵', 0.04, '#6e737a', s=0.5),
+    L('一', 0.06, '#3a3a40', s=0.5, dy=0.12),
+    L('▲', 0.09, '#e83a30', s=0.14, dx=-0.12, dy=-0.06),
+    L('▲', 0.09, '#e83a30', s=0.14, dx=0.12, dy=-0.06),
+  ],
+  'snare_dart': [   # ...a dart tube
+    L('凵', 0.04, '#6e737a', s=0.5),
+    L('一', 0.06, '#3a3a40', s=0.5, dy=0.12),
+    L('丨', 0.09, '#9ec65a', s=0.3, dy=-0.08, glow=0.3),
+  ],
+  'snare_alarm': [   # ...a little bell
+    L('凵', 0.04, '#6e737a', s=0.5),
+    L('一', 0.06, '#3a3a40', s=0.5, dy=0.12),
+    L('◓', 0.09, '#ffd050', s=0.26, dy=-0.06, glow=0.5),
+  ],
+  'salt': [   # Grave Salt: a tied linen pouch, grains spilling
+    L('●', 0.04, '#d8d0c0', s=0.42),
+    L('〃', 0.07, '#8a7a60', s=0.2, dy=-0.2),
+    L('・', 0.08, '#ffffff', s=0.08, dx=0.26, dy=0.14, glow=0.6),
+    L('・', 0.08, '#ffffff', s=0.07, dx=0.32, dy=0.02, glow=0.6),
+    L('・', 0.08, '#ffffff', s=0.06, dx=0.2, dy=0.26, glow=0.6),
+  ],
+  'ankh': [   # Ankh: gold, warm with borrowed life
+    L('☥', 0.06, '#a07018', s=0.74, f='sym'),
+    L('☥', 0.10, '#ffd050', s=0.64, f='sym', glow=0.8),
+  ],
+  'hook': [   # Grappling Hook: a coil of rope tied to an iron J-hook
+    L('◯', 0.04, '#8a5a2a', s=0.6, dx=-0.12, dy=0.1),             # rope coil
+    L('◯', 0.06, '#b07a40', s=0.4, dx=-0.12, dy=0.1),
+    L('丿', 0.08, '#b07a40', s=0.3, dx=0.08, dy=-0.12, r=-30),      # rope running to the ring
+    L('◯', 0.10, '#9aa4ae', s=0.14, dx=0.2, dy=-0.32),             # ring
+    L('丨', 0.10, '#9aa4ae', s=0.36, dx=0.26, dy=-0.12),            # shank
+    L('◡', 0.12, '#9aa4ae', s=0.32, dx=0.17, dy=0.06, f='sym'),     # the curve
+    L('▲', 0.13, '#c8d0d8', s=0.1, dx=0.08, dy=-0.04),             # barb point
+    L('・', 0.16, '#ffffff', s=0.08, dx=0.28, dy=-0.2, glow=0.8),   # glint
+  ],
+  'pack': [   # Delver's Pack: leather pack with a bedroll strapped on top
+    L('■', 0.04, '#6b4226', s=0.6),                                 # leather body
+    L('冖', 0.08, '#8a5a2a', s=0.6, dy=0.04),                       # flap
+    L('丨', 0.10, '#3a2414', s=0.56, dx=-0.16, dy=0.04),            # straps
+    L('丨', 0.10, '#3a2414', s=0.56, dx=0.16, dy=0.04),
+    L('・', 0.12, '#e0b040', s=0.12, dx=-0.16, dy=0.12, glow=0.4),  # brass buckles
+    L('・', 0.12, '#e0b040', s=0.12, dx=0.16, dy=0.12, glow=0.4),
+    L('一', 0.14, '#d8c8a0', s=0.72, dy=-0.3),                      # bedroll
+    L('一', 0.16, '#b8a478', s=0.72, dy=-0.26),
   ],
   'whet': [
     L('■', 0.04, '#6e737a', s=0.5, r=20),

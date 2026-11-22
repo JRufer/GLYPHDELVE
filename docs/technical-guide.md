@@ -51,7 +51,7 @@ flowchart TD
 | [`touch.lua`](../touch.lua) | Builds and renders responsive on-screen touch controls (8-way D-pad with center `WAIT`, context-sensitive action buttons, bottom-center opacity pill, and tap-and-hold world walking). |
 | [`pad.lua`](../pad.lua) | Polls connected SDL gamepads for 8-way left-stick/D-pad movement and handles button presses, auto-hiding touch controls when active. |
 | [`tilt.lua`](../tilt.lua) | Uses LuaJIT `ffi` to call SDL2's sensor API (`SDL_NumSensors`, `SDL_SensorOpen`, `SDL_SensorGetData`) directly, reading Android's hardware gravity sensor (`type 9`) or accelerometer (`type 1`) and rotating axes to match `love.window.getDisplayOrientation()`. |
-| [`sfx.lua`](../sfx.lua) | Synthesizes 17 PCM sound effects, an 8-second looping ambient drone, and five bird calls at startup into static LÖVE audio sources; `S.update` mixes the ambience per scene (forest birds, sea distance, drone). |
+| [`sfx.lua`](../sfx.lua) | Synthesizes 17 PCM sound effects, an 8-second looping ambient drone, and five bird calls at startup into static LÖVE audio sources; `S.update` mixes the ambience per scene (forest birds, sea distance, drone) and crossfades the streamed music tracks in `music/` (`S.setMusic`); `S.setVolumes` applies the Master / Music / Sound FX settings. |
 | [`selftest.lua`](../selftest.lua) | Headless verification suite invoked via `GD_LOGIC=1 love .`. |
 | [`cine.lua`](../cine.lua) | Cinematic director (the kill cam): trigger roll, camera rig blending, world time scale, colour grade, poses, overlays (letterbox, vignette, flashes, lens splats, damage stamp), skipping. Never writes game state. |
 | [`anims.lua`](../anims.lua) | Cinematic data: easing, hero pose clips, one strike per weapon type and the three kill-cam styles, composed by `A.compose(strike, style)`. |
@@ -69,8 +69,23 @@ At startup (`R.load()`):
 4. Initializes three streaming `SpriteBatch`es:
    - `batch` (capacity 40,000) for world glyphs, drop shadows, & knockout outlines
    - `glowBatch` (capacity 2,000) for bloom sources
-   - `hudBatch` (capacity 3,000) for UI & menu text
-5. During `R.begin()` / `R.finish()`, `love.graphics.scale(R.view.s, R.view.s)` scales logical game coordinates (at least `640x360`, expanding to match any aspect ratio) directly to the native window backbuffer (`640x360` up to `3840x2160`), while keeping the bloom buffers (`glowA`, `glowB`) at fixed half-logical resolution (`~320x180`) for constant-cost shader performance.
+   - `hudBatch` (capacity 3,000) for UI & menu text, on a second atlas (below)
+5. During `R.begin()`, `love.graphics.scale(R.view.s, R.view.s)` scales logical game coordinates (at least `640x360`, expanding to match any aspect ratio) directly to the native window backbuffer (`640x360` up to `3840x2160`), while keeping the bloom buffers (`glowA`, `glowB`) at fixed half-logical resolution (`~320x180`) for constant-cost shader performance. `R.beginUI()` then switches to UI space for the rest of the frame (2.1.1), and `R.finish()` ends it.
+
+`buildAtlas` makes the atlas twice: the world atlas above, and a **UI atlas** with the same glyphs at 48 px per text cell (the font at 60 px, an advance of 6 of the cell's 8 units, in 80 px cells), with mipmaps. UI text therefore stays crisp at a phone's larger UI scale and reads as words rather than spaced-out letters; the world's glyphs are unchanged. `R.text`, `R.icon` and `R.screenText` draw from it.
+
+### 2.1.1 UI Space: Readable Text on Every Screen
+The HUD, menus, title and end screens are laid out in **UI units** (`R.ui`), not canvas px. A text cell is 8x8 units and a line 12. `R.fit()` sets:
+- `R.ui.s`, window units per UI unit: the world scale `R.view.s`, but **never less than `UI_MIN_DP` (1.5) dp**, times the player's **Text size** setting (`R.uiScale`, 80% to 150%, saved as `uiScale`). Text size never squeezes the UI space below `UI_MIN_W x UI_MIN_H` (360x180), so the largest sizes are limited on small screens.
+- `R.ui.W`, `R.ui.H` (the UI space's size), `R.ui.m` (the screen-edge margin, which keeps its desktop size in dp), and `R.ui.safe` (camera cutouts). `R.uiArea()` gives the area inside the margins. The touch controls are an **overlay**: they draw over the UI and never move it, so a layout depends only on the screen, never on whether touch controls are showing.
+
+On a desktop window a UI unit is a canvas px, so nothing moves. On a phone the world still shrinks to fit the screen (a folded Galaxy Fold's canvas is about 920x360 at under 1 dp per px) but text keeps a readable physical size (capitals about 10 dp tall), so the UI space is smaller (about 590x230 on the folded Fold) and every layout flows into it:
+- **HUD** (`R.drawHud`): edge-anchored. The message wraps beside the minimap (or below it when the gap is narrow); the stat stack shows as many rows as fit under the minimap, dropping relics, then charms, first (`statRows`, `fitRows`); the nearby list shows as many as fit under the top-right block. The minimap keeps the world's scale (two canvas px per tile), not the text's. The stacks sit in the bottom corners (the touch controls draw over them); nearby names are cut short rather than run into the stat stack, and the area name lifts over a stack it would cross.
+- **Menus** (`menuLayout` in `main.lua`): one function gives the geometry that drawing, taps and the portrait card share. The list is centred, the portrait card to its left (smaller when the screen is narrow), and the rows, wrapped description and footer take the height there is (the footer goes first, then the description shortens, then the hero stats). The card never reaches the description, a short menu keeps its description close, the label column drops the glyph gutter in menus without glyphs, slider bars tighten in a narrow list, and the hero stats may run past the list to the screen margin. Long labels and values are clipped (`R.clip`), the list scrolls with `...` above and below, and a menu covers the HUD.
+- **Title** (`titleLayout`): the logo takes the height left over by the tagline and two columns (the menu; embers, best scores and the build).
+- **End screen** (`drawOver`): centred, with a smaller headline on short screens.
+
+Window units are dp on Android and iOS (LÖVE is always high-dpi there) and about a dp per px on a desktop monitor; `R.DP` is window units per dp. To see a phone on desktop: `GD_WIN=2316x904 GD_DP=2.625 GD_MOBILE=1` (a folded Fold at full resolution) or `GD_WIN=2176x1812 GD_DP=2.25 GD_MOBILE=1` (unfolded).
 
 ### 2.2 Perspective Projection & Z-Bucketing
 Every world glyph is submitted through:
@@ -101,7 +116,7 @@ The codex and the bag show the selected entry as a large **papercraft** portrait
 
 ### 2.5 Title Screen: Logo & Backdrop
 
-The menu screen's logo ([`logo.lua`](../logo.lua)) is drawn live after `R.finish`, at full screen resolution, with no backdrop of its own. It is built the way the world is: the word **GLYPHDELVE** in `fonts/logo-stone.ttf` is printed nine times at rising heights, dark sides to a light top face, each layer scaled out from a camera below the word (the same `k = H / (H - z)` fan as the world). The top face (cap colour with a texture of small `石` and `∴` glyphs, clipped to the letters with a stencil) is drawn once per size into a canvas. The copper bars are squashed `■` glyphs in three layers with `◀` end caps, and each letter has a `●`/`・` rivet beneath it. The whole logo leans with phone tilt (`R.lean`) and the camera's idle sway. `Logo.draw(cx, topY, width)` takes canvas coordinates; `main.lua` places it 440 canvas px wide above the menu.
+The menu screen's logo ([`logo.lua`](../logo.lua)) is drawn live after `R.finish`, at full screen resolution, with no backdrop of its own. It is built the way the world is: the word **GLYPHDELVE** in `fonts/logo-stone.ttf` is printed nine times at rising heights, dark sides to a light top face, each layer scaled out from a camera below the word (the same `k = H / (H - z)` fan as the world). The top face (cap colour with a texture of small `石` and `∴` glyphs, clipped to the letters with a stencil) is drawn once per size into a canvas. The copper bars are squashed `■` glyphs in three layers with `◀` end caps, and each letter has a `●`/`・` rivet beneath it. The whole logo leans with phone tilt (`R.lean`) and the camera's idle sway. `Logo.draw(cx, topY, width)` takes UI coordinates; `main.lua` places it at most 440 UI units wide above the menu (smaller when the screen is short, see 2.1.1).
 
 Behind it, `toTitle` builds level 1's first floor as before, then `startBackdrop` reveals the whole map and hides the hero (`G.backdrop`). `panBackdrop` glides the camera at `PAN_SPEED` (0.55 tiles/s) toward an open clearing 14-40 tiles away (chosen by how many walkable cells surround it), following the map's BFS distance field a few steps ahead with eased velocity, then picks the next clearing.
 
@@ -199,6 +214,7 @@ return {
   ["cameraZoom"] = 1.25,
   ["enemyContrast"] = 0.5,
   ["enemySaturation"] = 0.5,
+  ["uiScale"] = 1.0,
 }
 ```
 
@@ -239,7 +255,13 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_FRAMES=<n>` | Used with `GD_TEST`: captures `n` frames (every 4th, `frame001.png`...) and quits, for checking animation such as the surf. | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=start GD_FRAMES=48 love .` |
 | `GD_INTRO=1` | Used with `GD_TEST`: play the level-intro close-up (test runs skip it by default). | `GD_TEST=3 GD_INTRO=1 GD_PEEK=start GD_FRAMES=45 love .` |
 | `GD_TITLE=levels` | Like `GD_TITLE=1` but opens the Level select menu. | `GD_TEST=1 GD_TITLE=levels love .` |
-| `GD_MENU=codex\|bag` | Used with `GD_TEST`: opens the codex or the bag at the start. `GD_SEL=<n>` picks the row; `GD_KNOWN=1` marks every codex entry discovered. | `GD_TEST=5 GD_MENU=codex GD_SEL=20 GD_KNOWN=1 love .` |
+| `GD_MENU=codex\|bag\|settings\|pause\|legacy` | Used with `GD_TEST`: opens that menu at the start. `GD_SEL=<n>` picks the row; `GD_KNOWN=1` marks every codex entry discovered. | `GD_TEST=5 GD_MENU=codex GD_SEL=20 GD_KNOWN=1 love .` |
+| `GD_SHOTS=<n>` | Used with `GD_TEST`: quit after `n` screenshots instead of 9 (`GD_SHOTS=1`: one still of the opening screen). | `GD_TEST=3 GD_MENU=settings GD_SHOTS=1 love .` |
+| `GD_WIN=<W>x<H>` | Start with this window size. | `GD_WIN=1024x768 love .` |
+| `GD_MOBILE=1` | Behave as on a phone: touch controls, phone menus (no Fullscreen or Resolution). | `GD_MOBILE=1 love .` |
+| `GD_CHECK=1` | Prints `OVERLAP` for any two pieces of menu text that overlap and `OFFSCREEN` for menu text off the screen. | `GD_TEST=3 GD_MENU=codex GD_CHECK=1 love .` |
+| `GD_SWEEP=1` | With `GD_CHECK` and an open menu (`GD_MENU`, `GD_TITLE=heroes\|levels`): one frame per case through densities (1 to 4), text sizes (80% to 150%) and the first rows, printing `CASE dp size row` before each, then quits. Run it at several `GD_WIN` shapes to check a layout everywhere. | `GD_WIN=1972x1248 GD_MOBILE=1 GD_TEST=3 GD_TITLE=heroes GD_CHECK=1 GD_SWEEP=1 love .` |
+| `GD_DP=<density>` | Window units per dp: simulates a phone's screen density, so the UI space and touch controls take their phone sizes (2.1.1). With `GD_WIN` and `GD_MOBILE`, a phone screen at full resolution. | `GD_WIN=2316x904 GD_DP=2.625 GD_MOBILE=1 GD_TEST=3 GD_SHOTS=1 love .` |
 | `GD_PORTRAIT=<name>` | Writes portrait PNGs to `portraits/` in the save folder and quits (no game). `player`, `mon:<id>`, `item:<id>`, `terrain:<id>` or `all`. `GD_PORTRAIT_STYLE=paper` for the papercraft look (as in the codex), `GD_PORTRAIT_VIEW=top\|angle`, `GD_PORTRAIT_SIZE=<px>` (default 1024), `GD_GEAR` for the hero's loadout. | `GD_PORTRAIT=all GD_PORTRAIT_STYLE=paper love .` |
 | `GD_GEAR=<ids>` | Used with `GD_TEST`: equips the listed items at the start of the run (comma-separated, e.g. `axe,shield,bow`; `none` leaves the hands empty) so each loadout's look can be screenshotted. | `GD_TEST=1 GD_GEAR=spear,bow love .` |
 | `GD_KILLCAM=<style>` | Used with `GD_TEST`: every kill plays a kill cam (`executioner`, `vertigo`, `impact` or `any`). Clears the area, puts a 1 HP foe (`GD_KCMON=<id>`, default `skel`) beside the hero (3 tiles away for ranged), strikes with `GD_KCACT=melee\|fire\|throw\|oil`, saves stills `kc01.png...` at fixed cine times (`GD_KCTIMES="-0.6,0.2,1.0"` to choose) and quits. Pick the weapon with `GD_GEAR` and the hero with `GD_HERO`. | `GD_TEST=5 GD_KILLCAM=impact GD_GEAR=mace love .` |

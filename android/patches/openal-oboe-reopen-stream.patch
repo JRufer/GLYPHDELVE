@@ -1,0 +1,106 @@
+diff --git a/love/src/jni/openal-soft/alc/backends/oboe.cpp b/love/src/jni/openal-soft/alc/backends/oboe.cpp
+index f4a9877..3527a46 100644
+--- a/love/src/jni/openal-soft/alc/backends/oboe.cpp
++++ b/love/src/jni/openal-soft/alc/backends/oboe.cpp
+@@ -25,10 +25,21 @@ struct OboePlayback final : public BackendBase, public oboe::AudioStreamCallback
+     oboe::DataCallbackResult onAudioReady(oboe::AudioStream *oboeStream, void *audioData,
+         int32_t numFrames) override;
+ 
++    /* GLYPHDELVE: headphones, Bluetooth or a route change disconnect the
++     * stream mid-game; Oboe closes it and calls this from its own thread.
++     */
++    void onErrorAfterClose(oboe::AudioStream *oboeStream, oboe::Result error) override;
++
+     void open(const ALCchar *name) override;
+     bool reset() override;
+     void start() override;
+     void stop() override;
++
++    /* GLYPHDELVE: Android closes the audio streams of an app left in the
++     * background for a while, so the stream is dead when the app returns.
++     * Open a fresh one in the format OpenAL is already mixing in.
++     */
++    bool reopen();
+ };
+ 
+ 
+@@ -199,9 +210,61 @@ bool OboePlayback::reset()
+     return true;
+ }
+ 
++bool OboePlayback::reopen()
++{
++    oboe::AudioStreamBuilder builder;
++    builder.setDirection(oboe::Direction::Output);
++    builder.setPerformanceMode(oboe::PerformanceMode::LowLatency);
++    builder.setCallback(this);
++    /* The mixer's format is fixed now, so let Oboe convert to whatever the
++     * (possibly different) new output wants.
++     */
++    builder.setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium);
++    builder.setChannelConversionAllowed(true);
++    builder.setFormatConversionAllowed(true);
++    builder.setSampleRate(static_cast<int32_t>(mDevice->Frequency));
++    builder.setChannelCount(static_cast<int32_t>(mDevice->channelsFromFmt()));
++    builder.setFormat((mDevice->FmtType == DevFmtFloat) ? oboe::AudioFormat::Float
++        : oboe::AudioFormat::I16);
++
++    oboe::ManagedStream stream;
++    const oboe::Result result{builder.openManagedStream(stream)};
++    if(result != oboe::Result::OK)
++    {
++        ERR("Failed to reopen stream: %s\n", oboe::convertToText(result));
++        return false;
++    }
++    mStream = std::move(stream);
++    TRACE("Reopened stream with properties:\n%s", oboe::convertToText(mStream.get()));
++    return true;
++}
++
++void OboePlayback::onErrorAfterClose(oboe::AudioStream *oboeStream, oboe::Result error)
++{
++    WARN("Stream closed: %s\n", oboe::convertToText(error));
++    std::lock_guard<std::mutex> _{mDevice->StateLock};
++    /* Already replaced by start(), or paused (start() reopens on resume). */
++    if(oboeStream != mStream.get() || !mDevice->Flags.get<DeviceRunning>())
++        return;
++    if(reopen())
++    {
++        const oboe::Result result{mStream->start()};
++        if(result == oboe::Result::OK)
++            return;
++        ERR("Failed to restart stream: %s\n", oboe::convertToText(result));
++    }
++    mDevice->handleDisconnect("Stream closed: %s", oboe::convertToText(error));
++}
++
+ void OboePlayback::start()
+ {
+-    const oboe::Result result{mStream->start()};
++    oboe::Result result{mStream ? mStream->start() : oboe::Result::ErrorClosed};
++    if(result != oboe::Result::OK)
++    {
++        WARN("Failed to start stream (%s), reopening\n", oboe::convertToText(result));
++        if(reopen())
++            result = mStream->start();
++    }
+     if(result != oboe::Result::OK)
+         throw al::backend_exception{ALC_INVALID_DEVICE, "Failed to start stream: %s",
+             oboe::convertToText(result)};
+@@ -209,10 +272,13 @@ void OboePlayback::start()
+ 
+ void OboePlayback::stop()
+ {
+-    oboe::Result result{mStream->stop()};
++    /* A stream Android has already disconnected can't be stopped, and needn't
++     * be: start() replaces it. Failing here would mark the device dead.
++     */
++    if(!mStream) return;
++    const oboe::Result result{mStream->stop()};
+     if(result != oboe::Result::OK)
+-        throw al::backend_exception{ALC_INVALID_DEVICE, "Failed to stop stream: %s",
+-            oboe::convertToText(result)};
++        WARN("Failed to stop stream: %s\n", oboe::convertToText(result));
+ }
+ 
+ } // namespace

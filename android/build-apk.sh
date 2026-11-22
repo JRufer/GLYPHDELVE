@@ -30,9 +30,14 @@ if [ -z "${JAVA_HOME:-}" ]; then
 fi
 if [ -n "${JAVA_HOME:-}" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
 export PATH="$HOME/.local/bin:$PATH"
-if [ ! -f dist/glyphdelve.love ]; then
+# Use dist/glyphdelve.love as ./build.sh made it (with its build stamp), but
+# rebuild it when it is missing or older than any game file: run on its own
+# after a code change, this script must never package a stale game.
+if [ ! -f dist/glyphdelve.love ] || [ -n "$(find ./*.lua font.ttf fonts music -newer dist/glyphdelve.love -print -quit)" ]; then
+  echo "dist/glyphdelve.love is missing or older than the sources: rebuilding it"
   mkdir -p dist .cache
-  zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt fonts/*
+  rm -f dist/glyphdelve.love
+  zip -q -9 dist/glyphdelve.love ./*.lua font.ttf FONT-LICENSE.txt fonts/* music/*
 fi
 export ANDROID_SDK_ROOT=$SDK
 
@@ -73,6 +78,16 @@ sed -i -e 's/android:resizeableActivity="false"/android:resizeableActivity="true
        -e 's/android:configChanges="[^"]*"/android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation"/' "$M"
 grep -q 'resizeableActivity="true"' "$M" && grep -q 'density|uiMode' "$M" \
   || { echo "could not patch $M for foldables" >&2; exit 1; }
+
+# Audio after backgrounding: Android closes an idle app's audio stream after a
+# few minutes in the background, and OpenAL Soft's Oboe backend can't restart
+# a closed stream, so the device is marked dead and the game is silent on
+# return. The patch reopens the stream on resume, and also when headphones,
+# Bluetooth or a route change close it mid-game.
+OBOE=love/src/jni/openal-soft/alc/backends/oboe.cpp
+git -C "$LA" checkout -q -- "$OBOE"
+git -C "$LA" apply "$PWD/android/patches/openal-oboe-reopen-stream.patch" \
+  || { echo "could not patch $OBOE" >&2; exit 1; }
 
 (cd "$LA" && ./gradlew --no-daemon --quiet assembleEmbedNoRecordRelease)
 UNSIGNED=$(find "$LA/app/build/outputs/apk/embedNoRecord/release" -name '*.apk' | head -1)

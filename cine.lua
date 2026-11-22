@@ -178,6 +178,15 @@ function Cine.onDeath(ev)
   return true
 end
 
+-- The Ankh took a killing blow (game.lua hurtPlayer -> Game.fx.ankh): the
+-- death starts, then the hero rises (A.notyet). Always filmed, like a death.
+function Cine.onAnkh(ev)
+  local G = Game.state()
+  if not G or G.backdrop then return false end
+  deathPending = { G = G, ev = ev, ankh = true }
+  return true
+end
+
 -- Every cinematic starts here: fill the keyframes, set up the run state.
 -- extra = what this kind of sequence binds (a kill's event and direction...).
 local function begin(seq, G, extra)
@@ -234,17 +243,18 @@ local function startDeath(d)
   if G ~= d.G then return end
   local ev = d.ev
   local style = Cine.forceDeath
-  if not style then
+  if d.ankh then style = "notyet"
+  elseif not style then
     repeat style = A.deaths[rng:random(#A.deaths)] until style ~= lastDeath or #A.deaths < 2
   end
-  lastDeath = style
+  if not d.ankh then lastDeath = style end
   local dx, dy = ev.dx or 0, ev.dy or 0
   local dl = math.sqrt(dx * dx + dy * dy)
   if dl < 1e-6 then   -- nothing struck the blow: fall any way
     local a = rng:random() * 2 * math.pi
     dx, dy, dl = math.cos(a), math.sin(a), 1
   end
-  local seq = A.deathFn[style]({ side = rng:random() < 0.5 and -1 or 1 })
+  local seq = (d.ankh and A.notyet or A.deathFn[style])({ side = rng:random() < 0.5 and -1 or 1 })
   R.clearShots()
   begin(seq, G, { ev = ev, dirx = dx / dl, diry = dy / dl, ang = math.atan2(dy, dx), dying = true })
 end
@@ -599,6 +609,14 @@ function Cine.selfCheck()
       assert(seq.unlock <= seq.post and seq.cam[#seq.cam].w == 0 and seq.time[#seq.time][2] == 1, name .. ": hand back")
       n = n + 1
     end
+  end
+  for _, side in ipairs { -1, 1 } do   -- the Ankh: the hero ends standing, no corpse
+    local seq = A.notyet({ side = side })
+    local fall, kneel = 1, 1
+    for _, k in ipairs(seq.body) do fall, kneel = k.fall or fall, k.kneel or kneel end
+    assert(not seq.corpse and fall == 0 and kneel == 0, "notyet: the hero must end standing")
+    assert(seq.unlock <= seq.post and seq.cam[#seq.cam].w == 0 and seq.time[#seq.time][2] == 1, "notyet: hand back")
+    n = n + 1
   end
   local intro = A.sequences.intro()
   assert(intro.skipTo and intro.look and intro.hud == "hold", "intro sequence")

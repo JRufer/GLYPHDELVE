@@ -7,10 +7,10 @@ local C = D.C
 
 local T = {}
 local os_ = love.system.getOS()
-T.mobile = os_ == "Android" or os_ == "iOS"
+T.mobile = os_ == "Android" or os_ == "iOS" or os.getenv("GD_MOBILE") ~= nil  -- GD_MOBILE=1: act like a phone (tests)
 T.enabled = T.mobile
 T.press = function() end   -- set by main.lua: press(key, isrepeat)
-T.tap = function() end     -- set by main.lua: tap(canvasX, canvasY) for menus/title
+T.tap = function() end     -- set by main.lua: tap(uiX, uiY) for menus/title
 
 local held = {}            -- touch id -> { b = button, t = time held, key = current key }
 local btns = {}            -- current layout
@@ -36,13 +36,12 @@ local function build(ctx)
   btns = {}
   mode = ctx.mode
   local ww, wh = love.graphics.getDimensions()
-  local u = math.max(34, math.min(64, wh / 8.2))      -- one d-pad cell
+  local dp = R.DP                                      -- window units per dp
+  local u = math.max(34, math.min(64, wh / dp / 8.2)) * dp   -- one d-pad cell
   local m = math.floor(u * 0.35)
-  local c = R.ctrl
-  if not T.enabled then c.lw, c.lh, c.rw, c.rh = 0, 0, 0, 0 return end
-  -- step in from camera cutouts (safe area is in canvas px; controls are in window units)
-  local vs = R.view.s
-  local sl, sr, sb = R.safe.l * vs, R.safe.r * vs, R.safe.b * vs
+  if not T.enabled then return end
+  -- step in from camera cutouts
+  local sl, sr, sb = R.inset.l, R.inset.r, R.inset.b
 
   -- d-pad, bottom-left. In menus only up/down matter.
   local cx, cy = sl + m + 1.5 * u, wh - sb - m - 1.5 * u
@@ -70,12 +69,9 @@ local function build(ctx)
   end
   local r = u * 0.62
   local bx, by = ww - sr - m - r, wh - sb - m - r
-  -- tell the HUD how much of each bottom corner the controls take (canvas px)
-  c.lw, c.lh = (sl + 2 * m + 3 * u) / vs, (sb + 2 * m + 3 * u) / vs
-  c.rw, c.rh = (sr + 1.5 * m + 4.3 * r) / vs, (sb + 1.5 * m + 4.3 * r) / vs
 
   -- opacity pill, bottom centre, below the area name
-  local ph = math.max(18, u * 0.42)
+  local ph = math.max(18 * dp, u * 0.42)
   btns[#btns + 1] = { kind = "opt", x = ww / 2, y = wh - sb - ph * 0.5 - 3, w = ph * 2.6, h = ph,
     r = ph * 0.5, label = math.floor(T.opacity * 100 + 0.5) .. "%" }
   -- primary action sits closest to the thumb
@@ -95,7 +91,7 @@ local function hit(x, y)
     local d = dx * dx + dy * dy
     local hitIt
     if b.kind == "opt" then
-      hitIt = math.abs(dx) <= b.w * 0.5 + 6 and math.abs(dy) <= b.h * 0.5 + 8
+      hitIt = math.abs(dx) <= b.w * 0.5 + 6 * R.DP and math.abs(dy) <= b.h * 0.5 + 8 * R.DP
     else
       local reach = b.kind == "pad" and (b.r * 1.45) or (b.r * 1.2)
       hitIt = d <= reach * reach
@@ -141,7 +137,7 @@ function T.pressed(id, x, y, ctx)
     T.press(b.key, false)
   elseif ctx.mode ~= "play" then
     -- menus/title: taps on their rows are UI too
-    T.tap(R.toCanvas(x, y))
+    T.tap(R.toUI(x, y))
   end
   -- during play, touches that miss the on-screen controls do nothing
 end

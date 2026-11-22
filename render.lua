@@ -14,6 +14,11 @@ R.STK = STK
 R.W, R.H = 640, 360         -- internal resolution; grows to match the window's shape (see R.fit)
 R.MINW, R.MINH = 640, 360    -- the canvas is never smaller than this
 R.smooth = false             -- true on phones: scale to fit exactly instead of whole-pixel steps
+-- Window units per density-independent px. LÖVE is always high-dpi on Android
+-- and iOS, so window units are dp there, and a desktop px is about a dp. The
+-- GD_DP test hook simulates a phone's density on desktop (GD_WIN=2316x904
+-- GD_DP=2.625: a folded Galaxy Fold at full resolution).
+R.DP = tonumber(os.getenv("GD_DP") or "") or 1
 local TS = 20               -- ground tile pitch in px
 local CAMH = 9              -- camera height in tiles
 local CELL, PITCH = 8, 10
@@ -124,14 +129,15 @@ function R.getConfig() return cfg end
 R.time = 0
 R.shakeAmt = 0
 local parts, motes = {}, {}
-local quads = {}
+local quads, QI = {}, {}
 local atlas, batch, hudBatch, canvas
 local buckets, NB = {}, 80
 local STRIDE = 13           -- glyph, x, y, scale, r, g, b, alpha, glow, rot, flip, shadow alpha, shadow offset
-local QI = {}               -- glyph key -> { q = quad, ox, oy = origin, unit = px per scale unit at k 1 }
+-- QI: glyph key -> { q = quad, ox, oy = origin, unit = px per scale unit at k 1 } (see buildAtlas)
 local SZ, CB = 64, 80       -- stacked glyphs: high-res vector em size and atlas cell in px
-local ASZ = 24              -- vector ASCII / custom glyph cell size in px (3x super-sampled over 8px)
-local APITCH = 30
+local ASZ = 24              -- world atlas: vector ASCII / custom glyph cell size in px (3x super-sampled over 8px)
+local UI_ASZ, UI_CELL = 48, 80   -- UI atlas: px per text cell (6x) and per atlas cell (see buildAtlas)
+local uiAtlas, uiQuads, uiQI
 R.detailed = true           -- stacked-glyph art (Settings > Glyph style)
 -- Glow: "pop" glyphs (creatures, items, the player, flames) are also drawn into a
 -- fixed half-logical-resolution canvas (~320x180), blurred, and added back on top.
@@ -148,28 +154,37 @@ vec4 effect(vec4 c, Image t, vec2 uv, vec2 sc) {
 }
 ]]
 
-function R.load()
-  love.graphics.setDefaultFilter("linear", "linear")
-  local font = love.graphics.newFont("fonts/glyphs-mono.ttf", 21, "normal", 1)
+-- A high-resolution vector glyph atlas: ASCII and the custom 8x8 glyphs at
+-- top-left, the 64px stacked-glyph art to the right. Returns the image, the
+-- ASCII quads by byte and the quad info by glyph key (QI). Built twice:
+--   world: 24 px per 8-unit text cell, the font at 21 px, in 24 px cells;
+--   UI: 48 px per text cell, with mipmaps, so text stays crisp at a phone's larger
+--   UI scale, and the font at 60 px (an advance of 6 of the cell's 8 units) in
+--   80 px cells, so UI text reads as words rather than spaced-out letters.
+-- o: asz (px per text cell), cell (px per atlas cell), font (px), pad, mipmaps.
+local function buildAtlas(o)
+  local asz, csz, pad = o.asz, o.cell, o.pad
+  local pitch = csz + 2 * pad
+  local font = love.graphics.newFont("fonts/glyphs-mono.ttf", o.font, "normal", 1)
   font:setFilter("linear", "linear")
   local cols = 16
-  -- one high-resolution vector atlas: 24px vector ASCII/custom glyphs at top-left, 64px stacked-glyph art to the right
   local big = {}
   for _, f in ipairs { "cjk", "sym" } do
     for _, g in ipairs(STK.glyphs[f] or {}) do big[#big + 1] = { f = f, g = g } end
   end
   local bcols = math.ceil(math.sqrt(#big))
-  local bx0 = cols * APITCH
-  local aw, ah = bx0 + bcols * CB, math.max(16 * APITCH, math.ceil(#big / bcols) * CB)
+  local bx0 = cols * pitch
+  local aw, ah = bx0 + bcols * CB, math.max(16 * pitch, math.ceil(#big / bcols) * CB)
   local cv = love.graphics.newCanvas(aw, ah, { dpiscale = 1 })
   love.graphics.setCanvas(cv)
   love.graphics.clear(0, 0, 0, 0)
   love.graphics.setFont(font)
   love.graphics.setColor(1, 1, 1, 1)
+  local function cell(code) return (code % cols) * pitch + pad, math.floor(code / cols) * pitch + pad end
   for code = 33, 126 do
     local ch = string.char(code)
-    local cx, cy = (code % cols) * APITCH + 3, math.floor(code / cols) * APITCH + 3
-    love.graphics.print(ch, cx + math.floor((ASZ - font:getWidth(ch)) / 2), cy + math.floor((ASZ - font:getHeight()) / 2))
+    local cx, cy = cell(code)
+    love.graphics.print(ch, cx + math.floor((csz - font:getWidth(ch)) / 2), cy + math.floor((csz - font:getHeight()) / 2))
   end
   local fonts = {
     cjk = love.graphics.newFont("fonts/glyphs-cjk.otf", SZ, "normal", 1),
@@ -186,9 +201,11 @@ function R.load()
   love.graphics.setFont(font)
   love.graphics.setCanvas()
   local img = cv:newImageData()
-  local cs = ASZ / 8
+  cv:release()
+  local cs = asz / 8                     -- custom glyphs fill the text cell, centred in the atlas cell
   for code, rows in pairs(D.custom) do
-    local cx, cy = (code % cols) * APITCH + 3, math.floor(code / cols) * APITCH + 3
+    local cx, cy = cell(code)
+    cx, cy = cx + (csz - asz) / 2, cy + (csz - asz) / 2
     for y = 1, 8 do for x = 1, 8 do
       if rows[y]:sub(x, x) == "1" then
         for dy = 0, cs - 1 do for dx = 0, cs - 1 do
@@ -214,20 +231,33 @@ function R.load()
     e.qx, e.qy, e.qw, e.qh = e.cx + x0, e.cy + y0, x1 - x0 + 1, y1 - y0 + 1
     e.ox, e.oy = cx - x0, cy - y0
   end
-  atlas = love.graphics.newImage(img)
-  atlas:setFilter("linear", "linear")
-  local aScale = CELL / ASZ
+  local image = love.graphics.newImage(img, { mipmaps = o.mipmaps or false })
+  image:setFilter("linear", "linear")
+  if o.mipmaps then image:setMipmapFilter("linear") end
+  local q, qi = {}, {}
+  local aScale = CELL / asz
   for code = 32, 143 do
-    quads[code] = love.graphics.newQuad((code % cols) * APITCH + 3, math.floor(code / cols) * APITCH + 3, ASZ, ASZ, aw, ah)
-    QI[string.char(code)] = { q = quads[code], ox = ASZ / 2, oy = ASZ / 2, unit = 2 * aScale, rScale = 1 / aScale }
+    local cx, cy = cell(code)
+    q[code] = love.graphics.newQuad(cx, cy, csz, csz, aw, ah)
+    -- icon: the factor that draws this glyph in R.icon at the size the art was made
+    -- for (the world atlas: letters at 21 px, custom glyphs at 24 px)
+    qi[string.char(code)] = { q = q[code], ox = csz / 2, oy = csz / 2, unit = 2 * aScale, rScale = 1 / aScale,
+      icon = code >= 128 and 24 / asz or 21 / o.font }
   end
   for _, e in ipairs(big) do
-    QI[e.f .. ":" .. e.g] = { q = love.graphics.newQuad(e.qx, e.qy, e.qw, e.qh, aw, ah), ox = e.ox, oy = e.oy, unit = TS / SZ, big = true }
+    qi[e.f .. ":" .. e.g] = { q = love.graphics.newQuad(e.qx, e.qy, e.qw, e.qh, aw, ah), ox = e.ox, oy = e.oy, unit = TS / SZ, big = true, icon = 1 }
   end
+  return image, q, qi
+end
+
+function R.load()
+  love.graphics.setDefaultFilter("linear", "linear")
+  atlas, quads, QI = buildAtlas { asz = ASZ, cell = ASZ, font = 21, pad = 3 }
+  uiAtlas, uiQuads, uiQI = buildAtlas { asz = UI_ASZ, cell = UI_CELL, font = 60, pad = 12, mipmaps = true }
   batch = love.graphics.newSpriteBatch(atlas, 40000, "stream")
   glowBatch = love.graphics.newSpriteBatch(atlas, 2000, "stream")
   blur = love.graphics.newShader(BLUR_SRC)
-  hudBatch = love.graphics.newSpriteBatch(atlas, 3000, "stream")
+  hudBatch = love.graphics.newSpriteBatch(uiAtlas, 3000, "stream")
   local pd = love.image.newImageData(128, 128)
   pd:mapPixel(function(x, y)
     local r = math.sqrt((x - 63.5) ^ 2 + (y - 63.5) ^ 2) / 63.5
@@ -496,9 +526,11 @@ R.drawStackFn = drawStack
 local gearCache = {}
 -- hero: "warrior" uses STK.player; the others their own body from STK.heroes
 local function playerStack(p)
-  local w, sh, bow, wand = p.weapon and p.weapon.id, p.shield ~= nil, p.bow ~= nil, p.wand ~= nil
+  local w, sh, bow, wand = p.weapon and p.weapon.id, p.shield and p.shield.id, p.bow ~= nil, p.wand ~= nil
+  local lan = p.lantern and (p.lantern.closed and "lantern_shut" or "lantern")
   local hero = p.hero or "warrior"
-  local key = hero .. (w or "-") .. (sh and "S" or "") .. (bow and "B" or "") .. (wand and "W" or "")
+  local pack = p.pack and true or false
+  local key = hero .. (w or "-") .. (sh or "") .. (bow and "B" or "") .. (wand and "W" or "") .. (lan or "") .. (pack and "K" or "")
   local lay = gearCache[key]
   if lay then return lay end
   local body, gear, split = STK.heroes[hero] or STK.player, STK.gear, STK.heroSplit[hero] or STK.playerSplit
@@ -515,10 +547,12 @@ local function playerStack(p)
   end
   for i = 1, split do
     add({ body[i] }, "body")
+    if i == 2 and pack then add(gear.pack, "body") end             -- the Delver's Pack, worn on the back
     if i == 2 and bow and sh then add(gear.bow_back, "body") end   -- behind the mail and arms
   end
   add(w and gear[w], "weapon")
-  if wand then add(gear.wand, "wand") elseif sh then add(gear.shield, "shield") elseif bow then add(gear.bow_hand, "bow") end
+  if wand then add(gear.wand, "wand") elseif sh then add(gear[sh] or gear.shield, "shield")
+  elseif lan then add(gear[lan], "shield") elseif bow then add(gear.bow_hand, "bow") end
   for i = split + 1, #body do add({ body[i] }, "body") end
   gearCache[key] = lay
   return lay
@@ -1220,6 +1254,16 @@ function R.drawWorld(G, dim)
         windNow = windy and windAt(x, y) or 0
         drawTile(G, t, x, y, b * dim, mem, pd)
         fade, bgk, rip, windNow = 0, 1, 0, 0
+        if G.snares and G.snares[i] and vis then   -- a snare the hero set
+          local k = G.snares[i]
+          put("^", x, y, 0.12, k == "spike" and C.red or (k == "dart" and C.lime or C.yellow), math.max(b, 0.7) * dim, 0.7, 0.9, 0.5)
+        end
+        if G.salt and vis and math.max(math.abs(x - G.salt.x), math.abs(y - G.salt.y)) == 2 then   -- the grave salt ring
+          local tw = 0.5 + 0.5 * math.sin(R.time * 2.5 + x * 1.7 + y * 2.3)
+          put("cjk:・", x - 0.24, y + 0.2, 0.05, C.white, math.max(b, 0.8) * dim, 0.55, 0.95, 0.5 + 0.6 * tw)
+          put("cjk:・", x + 0.22, y - 0.18, 0.05, C.white, math.max(b, 0.8) * dim, 0.5, 0.95, 0.4 + 0.7 * (1 - tw))
+          put("cjk:・", x + 0.04, y + 0.02, 0.06, C.cream, math.max(b, 0.8) * dim, 0.6, 1, 0.6)
+        end
         local it = G.items[i]
         if it and R.hideItems and R.hideItems[i] then it = nil end
         if it and (vis or t ~= "void") then
@@ -1231,6 +1275,20 @@ function R.drawWorld(G, dim)
             local g, col = Game.itemGlyph(it)
             put(g, x, y, 0.35 + (vis and 0.08 * math.sin(R.time * 3 + x + y) or 0), col, (vis and math.max(b, 0.75) or 0.3) * dim, 0.9, 1, vis and 0.55 or 0)
           end
+        end
+      end
+    end
+  end
+  -- smoke bomb clouds: soft grey puffs stacked up, drifting on the wind wave
+  if G.smoke and next(G.smoke) then
+    for i, left in pairs(G.smoke) do
+      local x, y = (i - 1) % map.w + 1, math.floor((i - 1) / map.w) + 1
+      if x >= x0 and x <= x1 and y >= y0 and y <= y1 and G.seen[i] then
+        local a = math.min(1, left / 3) * (G.vis[i] and 0.75 or 0.45)
+        for k = 0, 2 do
+          local ph = R.time * (0.6 + 0.15 * k) + x * 1.3 + y * 0.7 + k * 2.1
+          put("cjk:●", x + 0.18 * math.sin(ph), y + 0.16 * math.cos(ph * 0.8), 0.25 + k * 0.32 + 0.05 * math.sin(ph),
+            k == 1 and C.stone or C.grey, 0.75 * dim, 1.05 - k * 0.15, a * (0.55 - 0.1 * k), 0, nil, nil, 0)
         end
       end
     end
@@ -1269,6 +1327,11 @@ function R.drawWorld(G, dim)
       if m.plus > 0 then put("+", m.rx + 0.4, m.ry - 0.4, 1.0, C.yellow, b * dim, 0.5) end
       if not m.awake and math.floor(R.time * 1.2 + m.x) % 2 == 0 then put("z", m.rx + 0.4, m.ry - 0.4, 1.2, C.grey, 0.8 * dim, 0.5) end
       if m.stun > 0 then put("*", m.rx, m.ry - 0.5, 1.3, C.cyan, dim, 0.5) end
+      if (m.root or 0) > 0 then   -- bolas cords round the legs: two weights and the cord
+        put("cjk:一", m.rx, m.ry + 0.3, 0.3, C.brown, dim, 0.7, 1)
+        put("cjk:●", m.rx - 0.3, m.ry + 0.3, 0.32, C.grey, dim, 0.26, 1)
+        put("cjk:●", m.rx + 0.3, m.ry + 0.3, 0.32, C.grey, dim, 0.26, 1)
+      end
       if m.hp < m.maxhp then -- pips of remaining health hovering above
         local n = math.max(1, math.ceil(4 * m.hp / m.maxhp))
         for k = 1, n do put(".", m.rx + (k - (n + 1) / 2) * 0.22, m.ry - 0.75, 1.0, C.red, dim, 0.5, 1, 0.5) end
@@ -1311,7 +1374,7 @@ function R.drawWorld(G, dim)
     else
       put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
     end
-    if p.brace and p.shield then put("]", p.rx + 0.45, p.ry, 0.7, C.brown, dim, 0.7) end
+    if p.brace and p.shield then put("]", p.rx + 0.45, p.ry, 0.7, p.shield.id == "mirror" and C.gold or C.brown, dim, 0.7) end
   end
   for _, q in ipairs(parts) do
     local a = q.solid and 1 or (q.fadeT and math.min(1, q.life / q.fadeT) or math.min(1, q.life / q.max * 1.6))
@@ -1460,11 +1523,11 @@ function R.icon(spec, x, y, fbG, fbCol, dim, G)
   local isz = px / SZ
   for i = 1, #lay do
     local L = lay[i]
-    local qi = QI[L.g]
+    local qi = uiQI[L.g]
     if qi then
       local dz = (L.z or 0) - zmid
       local k = CAMH / math.max(2.5, CAMH - dz * 0.6)
-      local s = (L.s or 1) * isz * k
+      local s = (L.s or 1) * isz * k * qi.icon
       local lx = cx + (L.dx or 0) * px * k
       local ly = cy + (L.dy or 0) * px * k - dz * 1.0 * fit
       local fs = L.flip and -s or s
@@ -1485,48 +1548,50 @@ end
 
 function R.text(s, x, y, col, scale, alpha)
   scale = scale or 1
-  local qScale = scale * (CELL / ASZ)
+  if R.rects and #s > 0 then R.rects[#R.rects + 1] = { s = s, x = x, y = y, w = #s * 8 * scale, h = 8 * scale } end
+  local qScale = scale * (CELL / UI_ASZ)
   hudBatch:setColor(col[1], col[2], col[3], alpha or 1)
-  x, y = math.floor(x), math.floor(y)
+  x, y = math.floor(x) + 4 * scale, math.floor(y) + 4 * scale   -- glyphs are placed by their cell centre
+  local o = UI_CELL / 2
   for i = 1, #s do
     local c = s:byte(i)
-    if c ~= 32 and quads[c] then hudBatch:add(quads[c], x + (i - 1) * 8 * scale, y, 0, qScale, qScale) end
+    if c ~= 32 and uiQuads[c] then hudBatch:add(uiQuads[c], x + (i - 1) * 8 * scale, y, 0, qScale, qScale, o, o) end
   end
 end
 function R.textR(s, x, y, col, scale, alpha) R.text(s, x - #s * 8 * (scale or 1), y, col, scale, alpha) end
 function R.textC(s, x, y, col, scale, alpha) R.text(s, x - #s * 4 * (scale or 1), y, col, scale, alpha) end
 
-function R.begin()
-  R.fit()
-  local inv = R.grade.invert   -- the impact frame turns the void pale
-  love.graphics.clear(BG[1] + (0.9 - BG[1]) * inv, BG[2] + (0.88 - BG[2]) * inv, BG[3] + (0.84 - BG[3]) * inv, 1)
-  love.graphics.push()
-  love.graphics.scale(R.view.s, R.view.s)
-  hudBatch:clear()
-end
-function R.veil(a)
-  love.graphics.setColor(BG[1], BG[2], BG[3], a)
-  love.graphics.rectangle("fill", 0, 0, R.W, R.H)
-  love.graphics.setColor(1, 1, 1, 1)
-end
-function R.flushHud()
-  love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(hudBatch)
-  hudBatch:clear()
-end
--- Render directly to the backbuffer at native screen resolution while keeping
--- logical coordinates at least 640x360 game units (growing in whichever direction
--- the screen is longer), and keep the bloom buffers at fixed half-logical size
--- (~320x180) so rendering thousands of vector glyphs runs at maximum speed.
--- R.view.s is window units (DPI-scaled) per logical game unit.
+-- FRAME: WORLD SPACE, THEN UI SPACE ----------------------------------------
+-- A frame draws in two spaces. First the world, in canvas px: the screen's
+-- shape at least R.MINW x R.MINH, R.view.s window units each. The renderer
+-- draws straight to the backbuffer at native resolution, and the bloom buffers
+-- stay at a fixed half-logical size (~320x180) so thousands of vector glyphs
+-- run at full speed. Then the UI (HUD, menus, title and end screens) in UI
+-- units, R.ui.s window units each, R.ui.W x R.ui.H in all. A text cell is 8x8
+-- UI units and a line 12.
+--
+-- On a desktop window a UI unit is a canvas px, as it has always been. On a
+-- phone the world shrinks to fit the screen, but a UI unit never drops below
+-- UI_MIN_DP dp, so text keeps a readable physical size (capitals at least
+-- 10 dp tall) and the layouts flow into the smaller UI space instead. R.uiScale is
+-- the player's Text size setting on top, kept from squeezing the UI space below
+-- UI_MIN_W x UI_MIN_H. Window units are dp (see R.DP).
+local UI_MIN_DP = 1.5
+local UI_MIN_W, UI_MIN_H = 360, 180
+R.uiScale = 1
 R.view = { x = 0, y = 0, s = 1 }
-R.ctrl = { lw = 0, lh = 0, rw = 0, rh = 0 }   -- touch-control blocks, canvas px (set by touch.lua)
-R.safe = { l = 0, t = 0, r = 0, b = 0 }       -- display cutout insets, canvas px
+R.ui = {
+  s = 1, W = 640, H = 360,
+  m = 26,                                     -- screen-edge margin
+  safe = { l = 0, t = 0, r = 0, b = 0 },      -- display cutout insets
+}
+R.inset = { l = 0, t = 0, r = 0, b = 0 }       -- display cutout insets, window units
+
 function R.fit()
   local ww, wh = love.graphics.getDimensions()
   local dpi = love.window.getDPIScale()
   local pw, ph = ww * dpi, wh * dpi
-  local s = math.min(pw / R.MINW, ph / R.MINH)          -- device pixels per logical game unit
+  local s = math.min(pw / R.MINW, ph / R.MINH)          -- device pixels per canvas px
   s = math.max(s, 0.25)
   local W, H = math.ceil(pw / s - 0.01), math.ceil(ph / s - 0.01)
   if W ~= R.W or H ~= R.H or not glowA then
@@ -1539,59 +1604,111 @@ function R.fit()
   local v = R.view
   v.s = s / dpi
   v.x, v.y = 0, 0
-  -- keep HUD and controls clear of camera cutouts (Android fullscreen draws under them)
+  -- Android fullscreen draws under camera cutouts: the UI keeps clear of them
   local sx, sy, sw, sh = love.window.getSafeArea()
-  local f = R.safe
-  f.l, f.t = math.max(0, sx) / v.s, math.max(0, sy) / v.s
-  f.r, f.b = math.max(0, ww - sx - sw) / v.s, math.max(0, wh - sy - sh) / v.s
+  local n = R.inset
+  n.l, n.t = math.max(0, sx), math.max(0, sy)
+  n.r, n.b = math.max(0, ww - sx - sw), math.max(0, wh - sy - sh)
+  local u = R.ui
+  local us = math.max(v.s, UI_MIN_DP * R.DP) * R.uiScale
+  us = math.min(us, math.max(v.s, math.min(ww / UI_MIN_W, wh / UI_MIN_H)))
+  u.s, u.W, u.H = us, ww / us, wh / us
+  u.m = math.floor(math.max(10, math.min(26, 26 * v.s / us)))   -- the margin keeps its desktop size in dp
+  u.safe.l, u.safe.t, u.safe.r, u.safe.b = n.l / us, n.t / us, n.r / us, n.b / us
   return v
 end
-function R.toCanvas(px, py)
-  local v = R.view
-  return (px - v.x) / v.s, (py - v.y) / v.s
+
+-- Start a frame in world space.
+function R.begin()
+  R.fit()
+  local inv = R.grade.invert   -- the impact frame turns the void pale
+  love.graphics.clear(BG[1] + (0.9 - BG[1]) * inv, BG[2] + (0.88 - BG[2]) * inv, BG[3] + (0.84 - BG[3]) * inv, 1)
+  love.graphics.push()
+  love.graphics.scale(R.view.s, R.view.s)
+  hudBatch:clear()
 end
+-- Switch from world space to UI space; the rest of the frame is UI.
+function R.beginUI()
+  love.graphics.pop()
+  love.graphics.push()
+  love.graphics.scale(R.ui.s, R.ui.s)
+end
+-- Draw the queued UI text and icons (call before drawing anything over them).
+function R.flushHud()
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(hudBatch)
+  hudBatch:clear()
+end
+-- End the frame's UI; what follows draws in window units.
 function R.finish()
   R.flushHud()
   love.graphics.pop()
   love.graphics.setColor(1, 1, 1, 1)
 end
+-- Darken the whole screen (UI space).
+function R.veil(a)
+  love.graphics.setColor(BG[1], BG[2], BG[3], a)
+  love.graphics.rectangle("fill", 0, 0, R.ui.W, R.ui.H)
+  love.graphics.setColor(1, 1, 1, 1)
+end
+-- Window units (a touch, the mouse) to UI units.
+function R.toUI(px, py) return px / R.ui.s, py / R.ui.s end
 
--- Screen-space glyph text (used by the touch controls, drawn over the canvas).
+-- Window-space glyph text (touch control labels, cinematic stamps), drawn after R.finish.
 function R.screenText(s, cx, cy, scale, col, alpha)
   love.graphics.setColor(col[1], col[2], col[3], alpha or 1)
-  local x = math.floor(cx - #s * 4 * scale + 0.5)
-  local y = math.floor(cy - 4 * scale + 0.5)
-  local qScale = scale * (CELL / ASZ)
+  local x = math.floor(cx - #s * 4 * scale + 0.5) + 4 * scale
+  local y = math.floor(cy - 4 * scale + 0.5) + 4 * scale
+  local qScale = scale * (CELL / UI_ASZ)
+  local o = UI_CELL / 2
   for i = 1, #s do
     local c = s:byte(i)
-    if c ~= 32 and quads[c] then love.graphics.draw(atlas, quads[c], x + (i - 1) * 8 * scale, y, 0, qScale, qScale) end
+    if c ~= 32 and uiQuads[c] then love.graphics.draw(uiAtlas, uiQuads[c], x + (i - 1) * 8 * scale, y, 0, qScale, qScale, o, o) end
   end
   love.graphics.setColor(1, 1, 1, 1)
 end
 
-local M = 26 -- margin
--- Where the bottom-corner HUD stacks go. With touch controls on a wide screen
--- they sit beside the controls; on a squarer screen (4:3, unfolded Fold) they
--- sit above them, using the extra height.
-local function hudBox()
-  local f, c = R.safe, R.ctrl
-  local L, Rt = M + f.l, M + f.r
-  local Lb, Rb = M + f.b, M + f.b
-  if c.lw > 0 then
-    if R.W - c.lw - c.rw - 2 * (f.l + f.r) >= 400 then
-      L, Rt = math.max(L, c.lw + 10), math.max(Rt, c.rw + 10)
-    else
-      Lb, Rb = math.max(Lb, c.lh + 10), math.max(Rb, c.rh + 10)
+-- UI LAYOUT HELPERS ------------------------------------------------------------
+-- Split s into lines of at most n characters, breaking at spaces where it can.
+function R.wrap(s, n)
+  n = math.max(1, math.floor(n))
+  local lines, line = {}, ""
+  for word in s:gmatch("%S+") do
+    while #word > n do   -- a word longer than a line is cut
+      if #line > 0 then lines[#lines + 1] = line; line = "" end
+      lines[#lines + 1] = word:sub(1, n); word = word:sub(n + 1)
     end
+    if #line == 0 then line = word
+    elseif #line + 1 + #word <= n then line = line .. " " .. word
+    else lines[#lines + 1] = line; line = word end
   end
-  return L, Rt, Lb, Rb, M + f.t
+  if #line > 0 or #lines == 0 then lines[#lines + 1] = line end
+  return lines
+end
+-- s cut to at most n characters (with ".." when cut).
+function R.clip(s, n)
+  n = math.floor(n)
+  if #s <= n then return s end
+  return n >= 3 and (s:sub(1, n - 2) .. "..") or s:sub(1, math.max(0, n))
 end
 
+-- The UI area inside the screen-edge margins, clear of display cutouts. The
+-- touch controls are an overlay: they draw over the UI and never move it.
+-- Returns its left, top, right and bottom edges.
+function R.uiArea()
+  local u = R.ui
+  local f, m = u.safe, u.m
+  return f.l + m, f.t + m, u.W - f.r - m, u.H - f.b - m
+end
+
+-- HUD -------------------------------------------------------------------------
+local LH = 12     -- HUD line pitch
 -- MINIMAP --------------------------------------------------------------
 -- A tiny map in the top-left that fills in as the player explores (G.seen).
 -- Only pathways are drawn; the sole markers are unopened chests, unopened
 -- doors, the way down and the player. Rebuilt only when something changes.
-local MS = 2                -- canvas px per map tile
+-- Two canvas px per map tile: it keeps the world's scale, not the text's.
+local MS = 2
 local mmData, mmImg, mmKey
 local MM_FLOOR = { 0.44, 0.40, 0.35 }
 local MM_WATER = { sea = { 0.10, 0.20, 0.36 }, surf = { 0.20, 0.38, 0.52 }, beach = { 0.58, 0.52, 0.38 } }
@@ -1619,21 +1736,23 @@ local function mmRebuild(G)
   mmImg:replacePixels(mmData)
 end
 
--- Draws the minimap with its top-left at (x, y); returns its width and height.
+-- Draws the minimap with its top-left at UI (x, y); returns its width and height.
 -- The whole map, backing and markers included, is 30% transparent so the level shows through.
 local MM_ALPHA = 0.7
 function R.drawMinimap(G, x, y)
   local m = G.map
   local key = G.depth .. ":" .. G.turn .. ":" .. G.p.x .. ":" .. G.p.y .. ":" .. tostring(m)
   if key ~= mmKey then mmKey = key; mmRebuild(G) end
-  local w, h = m.w * MS, m.h * MS
+  local ts = MS * R.view.s / R.ui.s     -- one tile, UI units
+  local k = ts / MS                      -- marker sizes were drawn for 2 px tiles
+  local w, h = m.w * ts, m.h * ts
   local lg = love.graphics
   lg.setColor(0, 0, 0, 0.85 * MM_ALPHA)
-  lg.rectangle("fill", x - 3, y - 3, w + 6, h + 6)
+  lg.rectangle("fill", x - 3 * k, y - 3 * k, w + 6 * k, h + 6 * k)
   lg.setColor(C.dgrey[1], C.dgrey[2], C.dgrey[3], 0.6 * MM_ALPHA)
-  lg.rectangle("line", x - 2.5, y - 2.5, w + 5, h + 5)
+  lg.rectangle("line", x - 2.5 * k, y - 2.5 * k, w + 5 * k, h + 5 * k)
   lg.setColor(1, 1, 1, MM_ALPHA)
-  lg.draw(mmImg, x, y, 0, MS, MS)
+  lg.draw(mmImg, x, y, 0, ts, ts)
   -- markers: a 3x3 dot centred on the tile so they read at this size
   local pulse = 0.75 + 0.25 * math.sin(love.timer.getTime() * 4)
   for i, seen in pairs(G.seen) do
@@ -1642,101 +1761,159 @@ function R.drawMinimap(G, x, y)
       local tx, ty = (i - 1) % m.w, math.floor((i - 1) / m.w)
       local a = m.t[i] == "stairs" and pulse or 1
       lg.setColor(col[1], col[2], col[3], a * MM_ALPHA)
-      lg.rectangle("fill", x + tx * MS - 0.5, y + ty * MS - 0.5, MS + 1, MS + 1)
+      lg.rectangle("fill", x + tx * ts - 0.5 * k, y + ty * ts - 0.5 * k, ts + k, ts + k)
     end
   end
   local p = G.p
   local blink = (love.timer.getTime() * 2) % 1 < 0.7 and 1 or 0.35
   lg.setColor(C.red[1], C.red[2], C.red[3], blink * MM_ALPHA)
-  lg.rectangle("fill", x + (p.x - 1) * MS - 1, y + (p.y - 1) * MS - 1, MS + 2, MS + 2)
+  lg.rectangle("fill", x + (p.x - 1) * ts - k, y + (p.y - 1) * ts - k, ts + 2 * k, ts + 2 * k)
   lg.setColor(1, 1, 1, 1)
   return w, h
 end
 
 local MANA_BLUE = { 0.30, 0.56, 1.0 }
-function R.drawHud(G)
+-- The stat stack (bottom-left), as rows from the bottom up. Each row is a draw
+-- function of (x, y) and its width; `drop` rows give way first when the screen
+-- is too short (relics, then charms), from the top of the stack down.
+local function statRows(G)
   local p = G.p
-  local LH = 12
-  local L, Rt, Lb, Rb, Tp = hudBox()
-  -- minimap (top-left); the message line sits beside it, or below it if too long
-  local ML = M + R.safe.l
-  local mw, mh = R.drawMinimap(G, ML, Tp)
-  if G.msgT > 0 then
-    local mx, my = ML + mw + 12, Tp
-    if mx + #G.message * 8 > R.W - M - R.safe.r - 130 then mx, my = ML, Tp + mh + 10 end
-    R.text(G.message, mx, my, C.white, 1, math.min(1, G.msgT))
-  end
-  -- coins / depth
-  local gs = tostring(p.gold)
-  local TR = R.W - M - R.safe.r
-  R.textR(gs, TR, Tp, C.white)
-  R.textR(GL.COIN, TR - #gs * 8 - 4, Tp, C.gold)
-  R.textR("depth " .. G.depth, TR, Tp + LH, C.grey)
-  local hr, dayN = Game.clock()
-  local dl = Game.daylight()
-  local icon = dl > 0.5 and "*" or ")"
-  local clock = string.format("day %d  %02d:%02d", dayN, math.floor(hr), math.floor((hr % 1) * 60))
-  R.textR(clock, TR, Tp + 2 * LH, C.grey)
-  R.textR(icon, TR - #clock * 8 - 4, Tp + 2 * LH, dl > 0.5 and C.yellow or C.cyan)
-  -- bottom-left stat stack, built upward
-  local M = L
-  local y = R.H - Lb - 8
-  R.text("hp " .. p.hp .. "/" .. p.maxhp, M, y, C.red); y = y - LH
-  R.text("en", M, y, C.yellow)
-  for i = 1, p.maxen do R.text(GL.PIP, M + 16 + i * 8, y, i <= p.en and C.yellow or C.dgrey) end
-  y = y - LH
+  local rows = {}
+  local function add(w, f, drop) rows[#rows + 1] = { w = w, f = f, drop = drop } end
+  local function text(s, col) add(#s * 8, function(x, y) R.text(s, x, y, col) end) end
+  text("hp " .. p.hp .. "/" .. p.maxhp, C.red)
+  add(24 + p.maxen * 8, function(x, y)
+    R.text("en", x, y, C.yellow)
+    for i = 1, p.maxen do R.text(GL.PIP, x + 16 + i * 8, y, i <= p.en and C.yellow or C.dgrey) end
+  end)
   if p.maxMana > 0 then -- the Mage's charges
-    R.text("mp", M, y, C.blue)
-    for i = 1, p.maxMana do -- one ampule per charge: blue when ready, grey when spent
-      R.text(GL.AMPULE, M + 14 + i * 10, y, i <= p.mana and MANA_BLUE or C.dgrey)
-    end
-    y = y - LH
+    add(22 + p.maxMana * 10, function(x, y)
+      R.text("mp", x, y, C.blue)
+      for i = 1, p.maxMana do -- one ampule per charge: blue when ready, grey when spent
+        R.text(GL.AMPULE, x + 14 + i * 10, y, i <= p.mana and MANA_BLUE or C.dgrey)
+      end
+    end)
   end
-  R.text("lv " .. p.lv, M, y, C.white)
-  R.text("(" .. p.xp .. "/" .. (40 * p.lv) .. ")", M + (#("lv " .. p.lv) + 1) * 8, y, C.gold); y = y - LH
-  local function line(it, dim)
+  local lv, xp = "lv " .. p.lv, "(" .. p.xp .. "/" .. (40 * p.lv) .. ")"
+  add((#lv + 1 + #xp) * 8, function(x, y)
+    R.text(lv, x, y, C.white)
+    R.text(xp, x + (#lv + 1) * 8, y, C.gold)
+  end)
+  local function item(it, dim, drop)
     local g, col = Game.itemGlyph(it)
-    R.icon("item:" .. it.id, M, y, g, col, false, G)
     local name = Game.itemName(it)
     if it.id == "bow" then local a = Game.has("arrows"); name = name .. " (" .. (a and a.n or 0) .. ")" end
     local low = it.dur and it.dur <= 8
-    R.text(name, M + 16, y, low and C.red or (dim and C.grey or C.white)); y = y - LH
+    add(16 + #name * 8, function(x, y)
+      R.icon("item:" .. it.id, x, y, g, col, false, G)
+      R.text(name, x + 16, y, low and C.red or (dim and C.grey or C.white))
+    end, drop)
   end
-  for _, s in ipairs { "armor", "shield", "bow", "wand", "weapon" } do if p[s] then line(p[s]) end end
+  for _, s in ipairs { "armor", "shield", "bow", "wand", "weapon" } do if p[s] then item(p[s]) end end
   if p.dagger and p.dagger ~= p.weapon then
     local g, col = Game.itemGlyph(p.dagger)
-    R.icon("item:dagger", M, y, g, col, false, G)
     local dn = Game.daggerCount()
     if p.weapon and p.weapon.id == "dagger" then dn = dn - 1 end
     local name = Game.itemName(p.dagger) .. (dn > 1 and (" (" .. dn .. ")") or "")
     local low = p.dagger.dur and p.dagger.dur <= 8
-    R.text(name, M + 16, y, low and C.red or C.white); y = y - LH
+    add(16 + #name * 8, function(x, y)
+      R.icon("item:dagger", x, y, g, col, false, G)
+      R.text(name, x + 16, y, low and C.red or C.white)
+    end)
   end
-  for i = #p.bag, 1, -1 do if D.items[p.bag[i].id].kind == "charm" then line(p.bag[i], true) end end
+  for i = #p.bag, 1, -1 do if D.items[p.bag[i].id].kind == "charm" then item(p.bag[i], true, 2) end end
   for id, n in pairs(p.relics) do -- relics: hero power-ups held for the run
     local d = D.items[id]
-    R.icon("item:" .. id, M, y, d.g, d.col, false, G)
-    R.text(d.name .. (n > 1 and (" x" .. n) or ""), M + 16, y, C.grey); y = y - LH
+    local name = d.name .. (n > 1 and (" x" .. n) or "")
+    add(16 + #name * 8, function(x, y)
+      R.icon("item:" .. id, x, y, d.g, d.col, false, G)
+      R.text(name, x + 16, y, C.grey)
+    end, 1)
   end
   local hn, hc = Game.hungerName()
-  if hn then R.text(hn, M, y, hc); y = y - LH end
-  if p.slow > 0 then R.text("Slowed", M, y, C.cyan); y = y - LH end
-  if p.poison > 0 then R.text("Poisoned", M, y, C.lime); y = y - LH end
-  if p.regen > 0 then R.text("Mending", M, y, C.green); y = y - LH end
-  if p.sneak then R.text("Sneaking", M, y, C.teal); y = y - LH end
-  -- nearby (bottom-right)
+  if hn then text(hn, hc) end
+  if p.slow > 0 then text("Slowed", C.cyan) end
+  if p.poison > 0 then text("Poisoned", C.lime) end
+  if p.regen > 0 then text("Mending", C.green) end
+  if p.sneak then text("Sneaking", C.teal) end
+  return rows
+end
+-- Keep at most n rows, letting `drop` rows go first (lowest drop rank, topmost first).
+local function fitRows(rows, n)
+  for rank = 1, 2 do
+    for i = #rows, 1, -1 do
+      if #rows <= n then return rows end
+      if rows[i].drop == rank then table.remove(rows, i) end
+    end
+  end
+  while #rows > math.max(0, n) do table.remove(rows) end
+  return rows
+end
+
+function R.drawHud(G)
+  local p = G.p
+  local u = R.ui
+  local EL, ER = u.m + u.safe.l, u.m + u.safe.r     -- screen-edge insets
+  local TP, TR = u.m + u.safe.t, u.W - ER
+  -- top-right: coins, depth, clock
+  local gs = tostring(p.gold)
+  R.textR(gs, TR, TP, C.white)
+  R.textR(GL.COIN, TR - #gs * 8 - 4, TP, C.gold)
+  R.textR("depth " .. G.depth, TR, TP + LH, C.grey)
+  local hr, dayN = Game.clock()
+  local dl = Game.daylight()
+  local icon = dl > 0.5 and "*" or ")"
+  local clock = string.format("day %d  %02d:%02d", dayN, math.floor(hr), math.floor((hr % 1) * 60))
+  R.textR(clock, TR, TP + 2 * LH, C.grey)
+  R.textR(icon, TR - #clock * 8 - 4, TP + 2 * LH, dl > 0.5 and C.yellow or C.cyan)
+  local infoW = (#clock + 2) * 8
+  -- top-left: the minimap; the message wraps beside it, or below it when the gap is too narrow
+  local mw, mh = R.drawMinimap(G, EL, TP)
+  local topL = TP + mh                                -- the left column's top content ends here
+  if G.msgT > 0 then
+    local mx, my = EL + mw + 12, TP
+    local maxW = TR - infoW - 12 - mx
+    if maxW < 160 then mx, my, maxW = EL, TP + mh + 10, TR - infoW - 12 - EL end
+    local lines = R.wrap(G.message, maxW / 8)
+    for i = 1, math.min(3, #lines) do R.text(lines[i], mx, my + (i - 1) * LH, C.white, 1, math.min(1, G.msgT)) end
+    if my > TP then topL = my + math.min(3, #lines) * LH - 4 end
+  end
+  -- bottom-left: the stat stack, built upward, as many rows as fit under the minimap
+  local bottom = u.H - u.m - u.safe.b - 8
+  local rows = statRows(G)
+  local lx, ly = EL, bottom
+  rows = fitRows(rows, math.max(0, math.floor((ly - topL - 8) / LH) + 1))
+  local lw = 0
+  for _, r in ipairs(rows) do lw = math.max(lw, r.w) end
+  local leftEnd = lx + lw                              -- the stack's right edge
+  local y = ly
+  for _, r in ipairs(rows) do r.f(lx, y); y = y - LH end
+  local leftTop = ly - (#rows - 1) * LH
+  -- bottom-right: what is nearby, as many as fit under the top-right block,
+  -- with names cut short rather than run into the stat stack
   local near = Game.nearby()
+  local shown = math.min(#near, math.max(0, math.floor((bottom - (TP + 3 * LH + 8)) / LH) + 1))
+  local chars = math.floor((u.W - ER - leftEnd - 16 - 14) / 8)
   local wmax = 0
-  for _, n in ipairs(near) do wmax = math.max(wmax, #n.name) end
-  local nx = R.W - Rt - wmax * 8
-  local ny = R.H - Rb - 8 - (#near - 1) * LH
-  for _, n in ipairs(near) do
+  for i = 1, shown do wmax = math.max(wmax, math.min(chars, #near[i].name)) end
+  local nx = u.W - ER - wmax * 8
+  local ny = bottom - (shown - 1) * LH
+  local rightStart, rightTop = nx - 14, ny
+  for i = 1, shown do
+    local n = near[i]
     R.icon(n.icon, nx - 14, ny, n.g, n.col, false, G)
-    R.text(n.name, nx, ny, C.white)
+    R.text(R.clip(n.name, chars), nx, ny, C.white)
     ny = ny + LH
   end
-  -- area name
-  if G.areaT > 0 then R.textC(G.map.name, R.W / 2, R.H - 26 - R.safe.b - 8, C.white, 1, math.min(1, G.areaT)) end
+  -- area name: bottom centre, lifted over any stack it would cross
+  if G.areaT > 0 then
+    local name = G.map.name
+    local by = bottom
+    local x0, x1 = u.W / 2 - #name * 4 - 8, u.W / 2 + #name * 4 + 8
+    if #rows > 0 and x0 < leftEnd and by + 8 > leftTop then by = math.min(by, leftTop - LH - 4) end
+    if shown > 0 and x1 > rightStart and by + 8 > rightTop then by = math.min(by, rightTop - LH - 4) end
+    R.textC(name, u.W / 2, by, C.white, 1, math.min(1, G.areaT))
+  end
 end
 
 return R
