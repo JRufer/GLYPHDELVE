@@ -265,10 +265,107 @@ function A.intro()
       { t = INTRO_OUT + INTRO_OUT_LEN, w = 0, ease = "inOutCubic" },
     },
     time = { { 0, 1 } },
-    grade = { { t = 0 } },
+    -- up out of black: after a climb down the screen is black, so the two read as one cut
+    grade = { { t = 0, bright = 0 }, { t = 0.4, ease = "outQuad" } },
     cues = {},
     -- head turn (radians; + turns the face toward screen left)
     look = { { 0, 0 }, { 0.45, 0 }, { 0.8, 1.0, "smooth" }, { 1.1, 1.0 }, { 1.55, -1.0, "smooth" }, { 1.85, -1.0 }, { 2.15, 0, "smooth" } },
+  }
+end
+
+-- THE WAY DOWN -------------------------------------------------------------
+-- Taking the stairs (game.lua Game.wait -> Game.fx.descend, main.lua): the
+-- camera closes in as tight as the level intro while the hero climbs down the
+-- ladder into the hole a rung at a time, sinks out of sight and the screen
+-- goes black. Only then (Cine.play's onEnd) does the game build the next
+-- floor, whose intro fades up out of the same black. On the island the way
+-- down is the pyramid's door: the hero walks in instead (A.tombdoor).
+local CLIMB_END = 2.45
+local CLIMB_ZOOM, CLIMB_H, CLIMB_LA, CLIMB_LR = 6, 5, 2.4, 2.2
+-- every key carries the figure's alpha, so the fade runs smoothly across the step keys
+local function fadeOut(body, t0, t1)
+  table.sort(body, function(a, b) return a.t < b.t end)
+  for _, k in ipairs(body) do
+    local u = math.max(0, math.min(1, (k.t - t0) / (t1 - t0)))
+    k.alpha = 1 - u * u
+  end
+  return body
+end
+local function rungs(t0, n, each, drop)   -- one hand over the other, a rung at a time
+  local k = {}
+  for i = 1, n do
+    local t, s = t0 + (i - 1) * each, (i % 2 == 0) and 1 or -1
+    k[#k + 1] = { t = t + each * 0.55, dz = -drop * i, side = 0.05 * s, rot = 0.07 * s, sq = 0.97, ease = "outQuad" }
+    k[#k + 1] = { t = t + each, dz = -drop * i - 0.03, side = 0.02 * s, rot = 0.03 * s, sq = 1, ease = "inOutSine" }
+  end
+  return k
+end
+function A.climb()
+  local body = {
+    { t = 0, alpha = 1 },
+    { t = 0.5, kneel = 0.2, sq = 0.94, ease = "outQuad" },     -- crouches to grip the top of the ladder
+    { t = 0.72, kneel = 0, sq = 1, dz = -0.12, ease = "inOutSine" },
+  }
+  -- short rungs first, so head and shoulders stay above the rim while they climb
+  for _, k in ipairs(rungs(0.72, 6, 0.21, 0.11)) do body[#body + 1] = k end
+  body[#body + 1] = { t = CLIMB_END - 0.3, dz = -1.75, side = 0, rot = 0, ease = "inQuad" }   -- then gone into the dark
+  body[#body + 1] = { t = CLIMB_END, dz = -1.75 }
+  fadeOut(body, 1.55, CLIMB_END - 0.3)   -- the hero fades as they sink below the rim
+  local cues = {}
+  for i = 1, 6 do cues[#cues + 1] = { t = 0.72 + (i - 1) * 0.21 + 0.12, sfx = "step" } end
+  cues[#cues + 1] = { t = 0, hole = true }   -- the hero is cut at the rim as they sink (render.lua R.hole)
+  return {
+    name = "Climb down", pre = 0, post = CLIMB_END, unlock = CLIMB_END, skipTo = 1.95, hud = "hold", zoomAbs = true,
+    body = body,
+    -- as close as the intro, but leaning off to the side (the papercraft view)
+    -- so the figure is seen going down past the rim of the hole
+    cam = {
+      { t = 0, w = 0, focus = "hero", zoom = CLIMB_ZOOM, h = CLIMB_H, la = CLIMB_LA, lr = CLIMB_LR, roll = 0, tilt = 1, sway = 1 },
+      { t = 0.6, w = 1, ease = "outCubic" },
+      { t = 2.0, w = 1, zoom = CLIMB_ZOOM * 1.1, la = CLIMB_LA + 0.25, ease = "inOutSine" },   -- drifts round after them
+      { t = CLIMB_END, w = 0, ease = "inOutCubic" },                                            -- hands back under the black
+    },
+    time = { { 0, 1 } },
+    grade = {
+      { t = 0 },
+      { t = 1.2, vig = 0.35, ease = "inOutSine" },
+      { t = 2.15, vig = 0.6, bright = 0, ease = "inQuad" },
+      { t = CLIMB_END, bright = 0 },
+    },
+    cues = cues,
+  }
+end
+-- The island: the pyramid's door. The hero walks into the dark doorway.
+function A.tombdoor()
+  local body = { { t = 0, alpha = 1 } }
+  for i = 1, 4 do   -- four steps forward, a little bob each
+    local t = 0.45 + (i - 1) * 0.3
+    -- short steps: they stay inside the doorway (a longer stride walks them up the pyramid's face)
+    body[#body + 1] = { t = t + 0.15, fwd = 0.065 * i - 0.03, dz = 0.04, sq = 0.99 - 0.015 * i, ease = "outQuad" }
+    body[#body + 1] = { t = t + 0.3, fwd = 0.065 * i, dz = 0, sq = 0.985 - 0.015 * i, ease = "inQuad" }
+  end
+  body[#body + 1] = { t = 1.95 }
+  body[#body + 1] = { t = CLIMB_END }
+  fadeOut(body, 1.0, 1.95)   -- swallowed by the dark of the doorway
+  local cues = {}
+  for i = 1, 4 do cues[#cues + 1] = { t = 0.45 + (i - 1) * 0.3 + 0.28, sfx = "step" } end
+  return {
+    name = "Into the tomb", pre = 0, post = CLIMB_END, unlock = CLIMB_END, skipTo = 1.95, hud = "hold", zoomAbs = true,
+    body = body,
+    cam = {
+      { t = 0, w = 0, focus = "hero", zoom = INTRO_CLOSE, h = 8, la = 0, lr = 0, roll = 0, tilt = 1, sway = 1 },
+      { t = 0.6, w = 1, ease = "outCubic" },
+      { t = 2.0, w = 1, zoom = INTRO_CLOSE * 1.12, ease = "inOutSine" },
+      { t = CLIMB_END, w = 0, ease = "inOutCubic" },
+    },
+    time = { { 0, 1 } },
+    grade = {
+      { t = 0 },
+      { t = 1.0, vig = 0.35, ease = "inOutSine" },
+      { t = 2.15, vig = 0.6, bright = 0, ease = "inQuad" },
+      { t = CLIMB_END, bright = 0 },
+    },
+    cues = cues,
   }
 end
 
@@ -462,6 +559,6 @@ function A.compose(strikeId, styleId, o)
 end
 
 -- named sequences for Cine.play
-A.sequences = { intro = A.intro }
+A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor }
 
 return A

@@ -73,6 +73,14 @@ Game.locked = Cine.blocking
 -- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
 local introOn = true
 R.onLevelStart = function() if introOn then Cine.play("intro") end end
+-- the way down: film the hero climbing into the hole (or walking into the
+-- pyramid's door), then the game builds the next floor and its intro fades up
+Game.fx.descend = function(kind, go)
+  if not introOn then return false end
+  -- the pyramid's door faces south: the hero walks north, in through it
+  Cine.play(kind, { onEnd = go, dirx = 0, diry = -1, ang = -math.pi / 2 })
+  return true
+end
 -- footsteps: a tiny sound and a ripple across the ground; sneaking steps are softer
 Game.fx.step = function(x, y, sneak)
   S.play("step", sneak and 0.25 or 0.6)
@@ -526,6 +534,25 @@ function love.load()
       G.p.x, G.p.y, G.p.rx, G.p.ry = bx, by, bx, by
       Game.computeFOV(); R.snapCam(G)
     end
+    -- GD_CLIMB=1: stand on the way down and take it (films the climb; stills at GD_KCTIMES).
+    -- GD_CLIMB=look: stand a couple of steps from it instead (to see the hole and its stones)
+    if os.getenv("GD_CLIMB") then
+      local Gen, look = require "gen", os.getenv("GD_CLIMB") == "look"
+      for y = 1, G.map.h do for x = 1, G.map.w do
+        if G.map.t[(y - 1) * G.map.w + x] == "stairs" then
+          local px, py = x, y
+          if look then
+            for _, o in ipairs { { 0, 2 }, { 2, 0 }, { -2, 0 }, { 0, -2 }, { 1, 2 }, { -1, 2 } } do
+              local w = Gen.walk[Gen.get(G.map, x + o[1], y + o[2])]
+              if w then px, py = x + o[1], y + o[2]; break end
+            end
+          end
+          G.p.x, G.p.y, G.p.rx, G.p.ry = px, py, px, py
+        end
+      end end
+      Game.computeFOV(); R.snapCam(G)
+      if not look then kcPlan = { act = "descend" } end
+    end
     -- GD_GEAR="axe,shield,bow": equip these (weapon id, shield, bow; "none" = empty hands)
     local gear = os.getenv("GD_GEAR")
     if gear then
@@ -639,6 +666,7 @@ local function testDrive(dt)
       kcPlan.struck = frame
       if a == "die" then Game.hurt(G.p.hp, Game.monName(kcPlan.foe), true, kcPlan.foe)
       elseif a == "wait" then Game.wait()   -- GD_KCACT=wait: let the foe act (a Cinder Imp spits fire)
+      elseif a == "descend" then introOn = true; Game.wait()   -- GD_CLIMB: the climb down, then the next floor's intro
       elseif a == "fire" then Game.fire() elseif a == "throw" then Game.throw()
       elseif a == "oil" then Game.useItem(kcPlan.oil) else Game.act(kcPlan.dx, kcPlan.dy) end
     end

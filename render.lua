@@ -38,6 +38,7 @@ R.heroPose = nil            -- cinematic pose for the hero (replaces the lunge)
 R.corpse = nil              -- the fallen hero's last pose, kept after the death cinematic
 R.hideItems = nil           -- tile index -> true: loot hidden until a gib reveals it
 R.cineProj = nil            -- a projectile the kill cam rides: { g, col, x, y, z, rot, glow }
+R.hole = nil                -- { x, y }: the climb down: the hero is cut at this hole's rim (cine.lua "hole" cue)
 local MAX_SLICES = 14
 
 R.cam = { x = 0, y = 0 }
@@ -511,7 +512,11 @@ local function drawStack(lay, x, y, z0, b, o)
         wx, wy, zt = wx + ffx * h, wy + ffy * h, z0 + zr
         if zb then zb = math.min(zt, z0 + (bend(zb - z0))) end
       end
-      if bt then
+      if o.clip and zt < o.clip then   -- below the rim of a hole: fades out as it sinks past it
+        a = a * math.max(0, 1 - (o.clip - zt) / 0.22)
+      end
+      if a <= 0.01 then
+      elseif bt then
         solidPut(L.g, wx, wy, zt, zb, col, b, sc, a, gl, rr, L.flip, sh, o.actor)
       else
         put(L.g, wx, wy, zt, col, b, sc, a, gl, rr, L.flip, sh, o.actor)
@@ -650,6 +655,46 @@ local function sandy(biome) return Gen.sandy[biome] end
 local PYR_STEP = 0.42       -- height of each pyramid step, tiles
 
 -- returns true when the tile was drawn in the stacked style
+-- A ring of stones around a hole down (the forest's cave mouth and the
+-- stairs below ground), so the way down stands out from the grass and floor
+-- around it. Weathered stones, each with a lit top, jittered per tile.
+local RING_SHADOW = { 0.02, 0.02, 0.02 }
+local RING_OUT = { { 0.62, 0.6, 0.56 }, { 0.78, 0.76, 0.71 }, { 0.53, 0.52, 0.49 } }   -- pale field stone
+local RING_IN = { { 0.42, 0.41, 0.43 }, { 0.55, 0.54, 0.56 }, { 0.36, 0.35, 0.38 } }    -- darker cut stone
+local function stoneRing(x, y, h, b, outdoor)
+  local pal = outdoor and RING_OUT or RING_IN
+  -- in the forest the ring lies out in the grass, clear of the cave mouth's rock arch
+  local RING_N, RING_R = outdoor and 15 or 12, outdoor and 0.84 or 0.62
+  for k = 0, RING_N - 1 do
+    local j = math.sin(h * 12.9898 + k * 78.233) * 43758.5453
+    j = j - math.floor(j)   -- 0..1, fixed per stone
+    local a = (k + 0.25 * j) / RING_N * 6.2832
+    local r = RING_R + 0.05 * (j - 0.5)
+    local sx, sy = x + math.cos(a) * r, y + math.sin(a) * r * 0.92
+    local s = 0.27 + 0.09 * j
+    local c = pal[k % 3 + 1]
+    put("cjk:●", sx, sy, 0.03, RING_SHADOW, b * 0.8, s * 1.12, 0.55)                    -- its shadow in the grass
+    put("cjk:●", sx, sy, 0.1 + 0.04 * j, c, b, s, 1, 0, nil, nil, 0.35)              -- the stone
+    put("cjk:●", sx - 0.02, sy - 0.03, 0.17 + 0.04 * j, { c[1] * 1.18, c[2] * 1.18, c[3] * 1.16 }, b, s * 0.55, 0.9)   -- its lit top
+  end
+end
+
+-- The ladder down: its rails stick up out of the cave mouth's hole; below
+-- ground it runs down the shaft between the steps, into the dark.
+local LADDER_WOOD = { 0.6, 0.4, 0.22 }
+local LADDER_TOP = { 0.78, 0.56, 0.32 }
+local function ladder(x, y, b, outdoor)
+  if outdoor then
+    put("cjk:目", x, y - 0.04, 0.49, LADDER_WOOD, b * 0.85, 0.4, 1, 0, nil, nil, 0.3)
+    put("cjk:目", x, y - 0.04, 0.66, LADDER_WOOD, b, 0.36, 1, 0, nil, nil, 0.3)
+    put("cjk:目", x, y - 0.04, 0.8, LADDER_TOP, b, 0.33, 1, 0.15)
+  else
+    for i, z in ipairs { 0.3, -0.15, -0.6, -1.05 } do
+      put("cjk:目", x, y, z, i == 1 and LADDER_TOP or LADDER_WOOD, b * (1.1 - 0.22 * i), 0.5 - 0.03 * i, 1, i == 1 and 0.15 or 0)
+    end
+  end
+end
+
 local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
   if not STK.floor[biome] then return false end
   local tm = R.time
@@ -700,8 +745,10 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
     drawStack(STK.terrain.brazier, x, y, 0, mem and b or (0.8 + 0.2 * math.sin(tm * 9 + h)), { glowMul = gm })
   elseif t == "stairs" then
     local pulse = mem and 1 or (0.85 + 0.15 * math.sin(tm * 3))
+    if biome ~= "desert" then stoneRing(x, y, h, math.max(b, 0.5), D.outdoor[biome]) end
     local lay = biome == "desert" and STK.terrain.tombdoor or (D.outdoor[biome] and STK.terrain.cavemouth or STK.terrain.stairs)
     drawStack(lay, x, y, 0, math.max(b, 0.5) * pulse, { glowMul = gm })
+    if biome ~= "desert" then ladder(x, y, math.max(b, 0.5), D.outdoor[biome]) end
   elseif t == "water" or t == "lava" then
     local w = math.sin(tm * (t == "lava" and 1.1 or 1.5) + x * 0.9 + y * 0.6) * 0.08
     drawStack(STK.terrain[t], x + w, y, 0, b, { glowMul = gm })
@@ -1368,7 +1415,9 @@ function R.drawWorld(G, dim)
         drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, pose = gp, only = hp.trailPart or "weapon",
           alpha = 0.42 - k * 0.11, glowMul = 1.5 })
       end
-      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, white = (hp.dying and hp.white) or (not hp.dying and p.flash > 0), pose = hp, solid = R.solid, look = hp.look })
+      -- climbing down (R.hole): the figure is cut at floor level as it sinks into the hole
+      local clip = R.hole and R.hole.x == p.x and R.hole.y == p.y and 0.02 or nil
+      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, white = (hp.dying and hp.white) or (not hp.dying and p.flash > 0), pose = hp, solid = R.solid, look = hp.look, alpha = hp.alpha, clip = clip })
     elseif R.detailed then
       drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, solid = R.solid })
     else
@@ -1622,7 +1671,8 @@ end
 function R.begin()
   R.fit()
   local inv = R.grade.invert   -- the impact frame turns the void pale
-  love.graphics.clear(BG[1] + (0.9 - BG[1]) * inv, BG[2] + (0.88 - BG[2]) * inv, BG[3] + (0.84 - BG[3]) * inv, 1)
+  local br = R.grade.bright    -- and a fade to black takes the daytime haze with it
+  love.graphics.clear((BG[1] + (0.9 - BG[1]) * inv) * br, (BG[2] + (0.88 - BG[2]) * inv) * br, (BG[3] + (0.84 - BG[3]) * inv) * br, 1)
   love.graphics.push()
   love.graphics.scale(R.view.s, R.view.s)
   hudBatch:clear()
