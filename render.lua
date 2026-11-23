@@ -1096,6 +1096,147 @@ local function updateZoom(dt, p, G)
   ZTS = TS * R.zoom
 end
 
+-- Desert dust: on level 2's open sand (an outdoor sandy biome) the wind now and
+-- then gusts hard enough to lift fine sand off the ground and carry it across the
+-- level, low and faint, in a ripple along the wind. Between gusts it is calm.
+-- R.gust is the gust's strength (0..1); trees and grass lean a little further in
+-- it. Grains rise only from visible sand and fade where they meet stone, so
+-- caves and walls never fill with dust. GD_GUST=1 starts a long gust at once (tests).
+local DUST_FROM = { floor = true, beach = true, dune = true }
+local DUST_OVER = { floor = true, beach = true, dune = true, surf = true, sea = true, rubble = true, stairs = true }
+local DUST_RATE, DUST_MAX = 60, 110                 -- grains per second at full gust, most alive at once
+local DUST_GAP, DUST_LEN = { 16, 34 }, { 4, 7 }     -- seconds of calm between gusts, seconds a gust lasts
+local DUST_UP, DUST_DOWN = 1.3, 2.0                 -- seconds to build, seconds to die away
+local DUST_COLS = { D.C.cream, { 1, 0.93, 0.76 }, D.C.sand, D.C.cream }   -- paler than the ground, so it reads over it
+-- Underground (every biome not open to the sky, on both levels) there is no
+-- wind, but each step stirs a few motes of light dust round the hero that drift
+-- slowly, each its own way, for about a second while they sink, then settle and
+-- fade: stone-grey in the dungeon, pale sand in the sandstone tombs.
+local STEP_MOTES, STEP_MOVE, STEP_REST = { 3, 5 }, { 0.8, 1.2 }, { 0.5, 0.9 }   -- per step, seconds drifting, seconds fading once settled
+local STONE_DUST = { D.C.bone, D.C.grey, D.C.bone, { 0.80, 0.78, 0.72 } }
+local SAND_DUST = { D.C.cream, D.C.sand, { 0.92, 0.84, 0.66 } }
+local forceGust = os.getenv("GD_GUST") ~= nil
+local dust, gust = {}, { t = 0, len = 0, next = 0, acc = 0, str = 1 }
+R.gust = 0
+local function rnd(a, b) return a + love.math.random() * (b - a) end
+local function dustOn(map) return D.outdoor[map.biome] and Gen.sandy[map.biome] end
+local function spawnGrain(G, k)
+  local map, wx, wy = G.map, R.windDir.x, R.windDir.y
+  for _ = 1, 6 do
+    -- anywhere in view, shifted a little upwind so grains blow on through it
+    local x = R.cam.x + rnd(-13, 13) - wx * 2.5
+    local y = R.cam.y + rnd(-8, 8) - wy * 2.5
+    local tx, ty = math.floor(x + 0.5), math.floor(y + 0.5)
+    if tx >= 1 and ty >= 1 and tx <= map.w and ty <= map.h then
+      local i = (ty - 1) * map.w + tx
+      if G.vis[i] and DUST_FROM[map.t[i]] then
+        local streak = love.math.random() < 0.2   -- now and then a thin dash of blown sand rather than a grain
+        local life = rnd(1.6, 3.2)
+        dust[#dust + 1] = { x = x, y = y, age = 0, life = life,
+          sp = rnd(2.4, 4.4) * (0.75 + 0.45 * k), amp = rnd(0.12, 0.34), fq = rnd(1.4, 3.0), ph = rnd(0, 6.28),
+          h = streak and rnd(0.04, 0.14) or rnd(0.12, 0.6), streak = streak,
+          g = streak and "cjk:一" or (love.math.random() < 0.6 and "cjk:●" or "cjk:・"),
+          s = streak and rnd(0.35, 0.6) or rnd(0.08, 0.14), a = streak and rnd(0.18, 0.3) or rnd(0.4, 0.65),
+          col = DUST_COLS[love.math.random(#DUST_COLS)], ox = 0, oy = 0 }
+        return
+      end
+    end
+  end
+end
+local function stepMotes(G)
+  local map, p = G.map, G.p
+  local cols = Gen.sandy[map.biome] and SAND_DUST or STONE_DUST
+  for _ = 1, love.math.random(STEP_MOTES[1], STEP_MOTES[2]) do
+    local x, y = p.x + rnd(-1.3, 1.3), p.y + rnd(-1.3, 1.3)
+    local tx, ty = math.floor(x + 0.5), math.floor(y + 0.5)
+    local i = tx >= 1 and ty >= 1 and tx <= map.w and ty <= map.h and (ty - 1) * map.w + tx
+    if i and G.vis[i] and DUST_OVER[map.t[i]] and #dust < DUST_MAX then
+      local a, sp, mv = rnd(0, 6.283), rnd(0.12, 0.3), rnd(STEP_MOVE[1], STEP_MOVE[2])
+      dust[#dust + 1] = { settle = true, x = x, y = y, z = rnd(0.25, 0.95), vx = math.cos(a) * sp, vy = math.sin(a) * sp,
+        vz = -rnd(0.12, 0.3), age = 0, move = mv, life = mv + rnd(STEP_REST[1], STEP_REST[2]), ph = rnd(0, 6.28),
+        g = love.math.random() < 0.6 and "cjk:●" or "cjk:・", s = rnd(0.06, 0.11), a = rnd(0.3, 0.5),
+        col = cols[love.math.random(#cols)], ox = 0, oy = 0 }
+    end
+  end
+end
+local function updateDust(dt, G)
+  local map = G.map
+  if gust.map ~= map then   -- a new map: no dust in the air, the first gust a little way off
+    gust.map, dust, gust.len, gust.t, gust.acc, gust.px = map, {}, 0, 0, 0, nil
+    gust.next = forceGust and 1 or rnd(6, 14)
+  end
+  if not D.outdoor[map.biome] then   -- under ground: no wind, just the dust each step stirs
+    R.gust = 0
+    local p = G.p
+    if gust.px and (p.x ~= gust.px or p.y ~= gust.py) and not G.dead then stepMotes(G) end
+    gust.px, gust.py = p.x, p.y
+  elseif not dustOn(map) then R.gust = 0; dust = {}; return end
+  if D.outdoor[map.biome] then
+    if gust.len > 0 then
+      gust.t = gust.t + dt
+      if gust.t >= gust.len then gust.len, gust.next = 0, rnd(DUST_GAP[1], DUST_GAP[2]) end
+    else
+      gust.next = gust.next - dt
+      if gust.next <= 0 then
+        gust.t, gust.len, gust.str = 0, forceGust and 60 or rnd(DUST_LEN[1], DUST_LEN[2]), rnd(0.65, 1)
+      end
+    end
+    local k = 0
+    if gust.len > 0 then k = smooth(math.max(0, math.min(1, gust.t / DUST_UP, (gust.len - gust.t) / DUST_DOWN))) * gust.str end
+    R.gust = k
+    if k > 0.05 then
+      gust.acc = gust.acc + dt * DUST_RATE * k
+      while gust.acc >= 1 do
+        gust.acc = gust.acc - 1
+        if #dust < DUST_MAX then spawnGrain(G, k) end
+      end
+    end
+  end
+  local wx, wy = R.windDir.x, R.windDir.y
+  for i = #dust, 1, -1 do
+    local q = dust[i]
+    q.age = q.age + dt
+    if q.settle then   -- step dust: drift and sink, slowing to rest, then fade where it lies
+      local f = math.max(0, 1 - q.age / q.move)
+      f = f * f
+      q.x, q.y = q.x + q.vx * f * dt, q.y + q.vy * f * dt
+      q.z = math.max(0.02, q.z + q.vz * f * dt)
+      if q.age >= q.life then table.remove(dust, i) end
+      goto nextGrain
+    end
+    q.x, q.y = q.x + wx * q.sp * dt, q.y + wy * q.sp * dt
+    -- a ripple across the wind, so the dust snakes rather than flying ruler-straight
+    local w = math.sin(q.age * q.fq + q.ph) * q.amp
+    q.ox, q.oy = -wy * w, wx * w
+    local tx, ty = math.floor(q.x + q.ox + 0.5), math.floor(q.y + q.oy + 0.5)
+    local inside = tx >= 1 and ty >= 1 and tx <= map.w and ty <= map.h
+    local ti = inside and (ty - 1) * map.w + tx
+    if (not inside or not DUST_OVER[map.t[ti]] or not G.seen[ti]) and q.life - q.age > 0.25 then
+      q.life = q.age + 0.25   -- met stone (or the edge of what you know): settle out quickly
+    end
+    if q.age >= q.life then table.remove(dust, i) end
+    ::nextGrain::
+  end
+end
+local function drawDust(G, dim)
+  if #dust == 0 then return end
+  local map, day = G.map, R.day
+  local rot = math.atan2(R.windDir.y, R.windDir.x)
+  for _, q in ipairs(dust) do
+    local u = q.age / q.life
+    local env = math.sin(math.pi * u) ^ 0.7                 -- fades in as it lifts, out as it settles
+    if q.settle then env = math.min(1, q.age / 0.2, (q.life - q.age) / (q.life - q.move)) end
+    local x, y = q.x + q.ox, q.y + q.oy
+    local tx, ty = math.floor(x + 0.5), math.floor(y + 0.5)
+    local i = (ty - 1) * map.w + tx
+    local lt = (tx >= 1 and ty >= 1 and tx <= map.w and ty <= map.h) and (G.light[i] or 0) or 0
+    local b = (0.35 + 0.65 * math.max(lt, day)) * dim       -- dimmer by night, unless a light is near
+    local z = q.settle and q.z or q.h * (q.streak and 1 or math.sin(math.pi * math.min(1, u * 1.3)))
+    put(q.g, x, y, z, q.col, b, q.g == "cjk:・" and q.s * 2.6 or q.s, q.a * env * (0.45 + 0.55 * day), 0, q.streak and rot or (q.settle and q.ph or q.age * 3), nil, q.streak and 0 or 0.15)
+  end
+end
+R.drawDust = drawDust
+
 function R.update(dt, G, rdt)
   rdt = rdt or dt   -- real seconds (camera, shake, tilt); dt is world time (slowed by cinematics)
   R.time = R.time + dt
@@ -1113,6 +1254,7 @@ function R.update(dt, G, rdt)
     local a = love.math.random() * 6.2832
     R.windDir.x, R.windDir.y = math.cos(a), math.sin(a)
   end
+  updateDust(dt, G)
   local dl = Game.skyLight()
   if G.snap then
     G.snap = nil; R.cam.x, R.cam.y = p.x, p.y; R.day = dl
@@ -1339,7 +1481,7 @@ function R.drawWorld(G, dim)
           end
         end
         if rip > RIP_MAX then rip = RIP_MAX end
-        windNow = windy and windAt(x, y) or 0
+        windNow = windy and math.min(1, windAt(x, y) * (1 + 0.5 * R.gust) + 0.2 * R.gust) or 0   -- a dust gust leans everything further
         drawTile(G, t, x, y, b * dim, mem, pd)
         fade, bgk, rip, windNow = 0, 1, 0, 0
         if G.snares and G.snares[i] and vis then   -- a snare the hero set
@@ -1507,6 +1649,7 @@ function R.drawWorld(G, dim)
       put(pj.g, pj.x, pj.y, pj.z, pj.col, dim, pj.s or 0.9, 1, pj.glow or 0.8, pj.rot, nil, 0.4, true)
     end
   end
+  drawDust(G, dim)
   for _, mt in ipairs(motes) do
     local tw = 0.25 + 0.2 * math.sin(R.time * 1.3 + mt.ph)
     put(".", mt.x, mt.y, mt.z, C.white, dim, 0.45, tw * (1 - 0.7 * day))

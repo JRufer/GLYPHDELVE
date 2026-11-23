@@ -255,6 +255,7 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_LEVEL=<1..2>` | Used with `GD_TEST`: which level the run starts in (`1` the Thornwood, `2` the Isle of Sands). Combine with `GD_DEPTH`. | `GD_TEST=1 GD_LEVEL=2 GD_DEPTH=3 love .` |
 | `GD_PEEK=1` / `GD_PEEK=start` | Used with `GD_TEST`: the bot stands still. `1` places the player a few tiles in front of the way down (the pyramid door on the island) or the boss; `start` stays at the start (on the island, by the beach). | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=1 love .` |
 | `GD_FRAMES=<n>` | Used with `GD_TEST`: captures `n` frames (every 4th, `frame001.png`...) and quits, for checking animation such as the surf. | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=start GD_FRAMES=48 love .` |
+| `GD_GUST=1` | Used with `GD_TEST`: on level 2's desert surface, start a long dust gust after 1 s instead of waiting for one. | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=start GD_GUST=1 GD_FRAMES=75 love .` |
 | `GD_INTRO=1` | Used with `GD_TEST`: play the level-intro close-up (test runs skip it by default). | `GD_TEST=3 GD_INTRO=1 GD_PEEK=start GD_FRAMES=45 love .` |
 | `GD_TITLE=levels` | Like `GD_TITLE=1` but opens the Level select menu. | `GD_TEST=1 GD_TITLE=levels love .` |
 | `GD_MENU=codex\|bag\|settings\|pause\|legacy` | Used with `GD_TEST`: opens that menu at the start. `GD_SEL=<n>` picks the row; `GD_KNOWN=1` marks every codex entry discovered. | `GD_TEST=5 GD_MENU=codex GD_SEL=20 GD_KNOWN=1 love .` |
