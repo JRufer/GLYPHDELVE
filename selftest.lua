@@ -214,6 +214,12 @@ return function(save)
   assert(not Game.useItem(sh) and not p.shield and p.grapple == grap, "nothing else goes in his off hand")
   for _ = 1, 500 do assert(Game.rollLoot().id ~= "hook", "The Hook never finds a plain grappling hook") end
   R.clearShots()   -- the grapple's throws are still "in flight" (no frames pass here)
+  do   -- clearing the shots clears where they were going to land
+    R.shot(1, 1, 9, 9, "-", D.C.cream); R.clearShots()
+    local n0 = #R.slain
+    R.burst(9, 9, "g", D.C.lime, nil, { id = "goblin", rx = 9, ry = 9 })
+    assert(#R.slain == n0, "no foe waits for a cleared shot")
+  end
   -- DELVER'S PACK: +4 slots, no slot of its own, one per run, only from good rolls
   G = Game.newRun(save, 1, "warrior"); p = G.p; G.depth = 5
   local cap, n = Game.bagCap(), #p.bag

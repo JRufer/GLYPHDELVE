@@ -1018,6 +1018,9 @@ function R.shake(a) R.shakeAmt = math.min(10, R.shakeAmt + a) end
 function R.addPart(q) parts[#parts + 1] = q; return q end
 -- drop the in-flight shots (the kill cam flies its own projectile instead)
 function R.clearShots(alsoGlyph)
+  -- every solid shot goes, so nothing is left to land: drop their pending hits too,
+  -- or a later kill near where one was aimed would wait for a shot that never comes
+  for i = #pending, 1, -1 do pending[i] = nil end
   for i = #parts, 1, -1 do
     local q = parts[i]
     if q.solid or (alsoGlyph and q.g == alsoGlyph and not q.gib) then table.remove(parts, i) end
