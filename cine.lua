@@ -149,7 +149,33 @@ end
 -- STARTING ---------------------------------------------------------------
 local function plainBurst(ev) R.burst(ev.x, ev.y, ev.g, ev.col) end
 
+-- tile index -> true for loot a kill dropped (not what lay there before it)
+local function hideDrops(G, evs)
+  local hide = {}
+  for _, e in ipairs(evs) do
+    for yy = e.y - 1, e.y + 1 do for xx = e.x - 1, e.x + 1 do
+      if xx >= 1 and yy >= 1 and xx <= G.map.w and yy <= G.map.h then
+        local i = (yy - 1) * G.map.w + xx
+        local it = G.items[i]
+        if it and not e.before[it] then hide[i] = true end
+      end
+    end end
+  end
+  return hide
+end
+
 function Cine.onKill(ev)
+  -- the foe a grapple is dragging in died to the follow-through: the drag owns
+  -- it (its burst waits for the filmed blow); a critical still rolls a kill cam,
+  -- which takes over once the foe has been hauled in
+  local gr = run and run.grap
+  if gr and not gr.kill and ev.id == gr.id and ev.x == gr.x1 and ev.y == gr.y1 then
+    gr.kill = ev
+    ev.rx, ev.ry = ev.x, ev.y   -- it is filmed where it was dragged to
+    gr.cam = Cine.enabled and not (Game.state() or {}).dead
+      and (Cine.force or ((ev.sneak or ev.boss) and rng:random() < Cine.chance)) and true or false
+    return true
+  end
   if not Cine.enabled then return false end
   local G = Game.state()
   if not G or G.backdrop then return false end
@@ -190,6 +216,29 @@ function Cine.onAnkh(ev)
   return true
 end
 
+-- A grappling hook drags a foe in (game.lua Game.grapple -> Game.fx.grapple),
+-- before logic moves it. ev = { m, id, g, col, boss, x0, y0 (where it is
+-- drawn now), x1, y1 (where it lands), hx, hy (the hero), strike (The Hook's
+-- follow-through), turn }. Plays A.grapple at once on a stand-in; the real foe
+-- stays hidden, and floating numbers wait for the filmed blow.
+function Cine.onGrapple(ev)
+  local G = Game.state()
+  if not G or G.backdrop or G.dead then return false end
+  local dx, dy = ev.x0 - ev.hx, ev.y0 - ev.hy
+  local dl = math.sqrt(dx * dx + dy * dy)
+  if dl < 1e-6 then return false end
+  local seq = A.grapple { dist = dl, strike = ev.strike, side = rng:random() < 0.5 and -1 or 1 }
+  Cine.play(seq, { grap = ev, dirx = dx / dl, diry = dy / dl, ang = math.atan2(dy, dx) })
+  run.gibbed = true   -- nothing bursts unless the follow-through kills it
+  run.proxies[1] = { id = ev.id, g = ev.g, col = ev.col, x = ev.x0, y = ev.y0, boss = ev.boss }
+  local tile = require("gen").get(G.map, ev.x1, ev.y1)
+  ev.soil = Gibs.soil(tile, G.map.biome)
+  ev.acc, ev.lastx, ev.lasty = 0, ev.x0, ev.y0
+  R.hideMons = { [ev.m] = true }
+  R.floatDelay = seq.tStrike or seq.tDragE
+  return true
+end
+
 -- Every cinematic starts here: fill the keyframes, set up the run state.
 -- extra = what this kind of sequence binds (a kill's event and direction...).
 local function begin(seq, G, extra)
@@ -226,17 +275,7 @@ local function start(p)
     run.proxies[i] = { id = e.id, g = e.g, col = e.col, x = e.rx, y = e.ry, boss = e.boss, ev = e }
   end
   -- hide whatever this kill dropped until the gibs fly
-  local hide = {}
-  for _, e in ipairs(p.evs) do
-    for yy = e.y - 1, e.y + 1 do for xx = e.x - 1, e.x + 1 do
-      if xx >= 1 and yy >= 1 and xx <= G.map.w and yy <= G.map.h then
-        local i = (yy - 1) * G.map.w + xx
-        local it = G.items[i]
-        if it and not e.before[it] then hide[i] = true end
-      end
-    end end
-  end
-  R.hideItems = hide
+  R.hideItems = hideDrops(G, p.evs)
   R.clearShots(seq.strike.fire and require("data").G.FLAME)   -- the cam flies its own shot (and lights its own fire)
   lastStyle = style
 end
@@ -268,6 +307,11 @@ local function finish()
   -- stays up behind the victory screen; Cine.reset closes it on leaving the run)
   if run and run.seq.stage and not run.seq.stage.hold then Stage.close() end
   if run and not run.gibbed then for _, px in ipairs(run.proxies) do if not px.gone then plainBurst(px.ev) end end end
+  local gr = run and run.grap
+  if gr then   -- the grapple drag: whatever it still owes the game shows now
+    if gr.kill and not gr.burst and not gr.handed then plainBurst(gr.kill) end
+    R.hideMons, R.floatDelay, R.rope = nil, nil, nil
+  end
   run = nil
   Cine.active, Cine.current = false, nil
   R.cinematic = false
@@ -348,6 +392,14 @@ local function fire(c)
     gib(c)
   end
   if c.reveal then R.hideItems = nil end
+  local gr = run.grap
+  if c.slam and gr then Gibs.slam(R, gr.x1, gr.y1, { soil = gr.soil, rng = rng }) end
+  if c.strike and gr and gr.kill and not gr.handed then   -- the follow-through felled it
+    plainBurst(gr.kill)
+    gr.burst = true
+    v.gone = true
+    R.hideItems = nil
+  end
   if c.lines then Gibs.lines(R, v.x, v.y, rng) end
   if c.fire then Gibs.flames(R, v.x, v.y, rng) end
   if c.stamp then run.stamp = { text = tostring(run.ev.dmg or 0), t0 = run.t, boss = run.ev.boss and run.ev.name } end
@@ -357,6 +409,74 @@ local function fire(c)
       run.splats[i] = { x = rng:random() * 0.8 + 0.1, y = rng:random() * 0.6 + 0.1, r = 0.03 + rng:random() * 0.05, t0 = run.t, drip = rng:random() }
     end
   end
+end
+
+-- THE GRAPPLE DRAG (A.grapple): the hook, the stand-in hauled over the ground
+-- as it heaves up, the rope. Returns true if it handed over to a kill cam.
+local HOOK_COL = { 0.80, 0.85, 0.90 }
+local ROPE_COL = { 0.62, 0.42, 0.22 }
+local function grappleFrame(t)
+  local seq, gr, px = run.seq, run.grap, run.proxies[1]
+  local G = run.G
+  if not gr.fdCleared then   -- the grapple's own turn has resolved
+    gr.fdCleared = true
+    R.floatDelay = nil   -- only that turn's numbers wait for the blow
+    if gr.kill then R.hideItems = hideDrops(G, { gr.kill }) end   -- its loot (dropped after the kill was reported) waits too
+  end
+  -- a felled foe that rolled a kill cam: once it is hauled in, the kill cam takes over (its own wind-up and blow)
+  if gr.kill and gr.cam and not gr.handed and t >= seq.tDragE then
+    gr.handed = true
+    local kill = gr.kill
+    finish()
+    start({ G = G, turn = kill.turn, evs = { kill } })
+    return true
+  end
+  local hx, hy = G.p.rx, G.p.ry
+  local hp = R.heroPose
+  if hp then hx, hy = hx + (hp.dx or 0), hy + (hp.dy or 0) end
+  local hand = { x = hx + run.dirx * 0.25, y = hy + run.diry * 0.25, z = 0.75 }
+  local hook   -- where the hook is
+  if t < seq.tThrow then   -- flying out, arcing a little
+    local u = math.max(0, t / seq.tThrow)
+    hook = { x = hand.x + (gr.x0 - hand.x) * u, y = hand.y + (gr.y0 - hand.y) * u, z = 0.75 + 0.6 * u * (1 - u) }
+    px.pose = nil
+  elseif t < seq.tDragS then   -- bitten: the foe jolts toward the hero
+    local u = (t - seq.tThrow) / (seq.tDragS - seq.tThrow)
+    px.pose = { dx = -run.dirx * 0.12 * math.sin(u * math.pi), dy = -run.diry * 0.12 * math.sin(u * math.pi), rot = -0.25 * math.sin(u * math.pi) }
+  elseif t < seq.tDragE then   -- the haul: fast off the mark, the ground heaving up as it goes
+    local u = A.ease.inOutQuad((t - seq.tDragS) / (seq.tDragE - seq.tDragS))
+    px.x, px.y = gr.x0 + (gr.x1 - gr.x0) * u, gr.y0 + (gr.y1 - gr.y0) * u
+    px.pose = { rot = -0.35 + 0.1 * math.sin(t * 40), dz = 0.06 * math.abs(math.sin(u * math.pi * 3)) }
+    local mv = math.sqrt((px.x - gr.lastx) ^ 2 + (px.y - gr.lasty) ^ 2)
+    gr.acc = gr.acc + mv
+    gr.lastx, gr.lasty = px.x, px.y
+    while gr.acc >= 0.3 do
+      gr.acc = gr.acc - 0.3
+      Gibs.heave(R, px.x, px.y, { dx = -run.dirx, dy = -run.diry, soil = gr.soil, rng = rng, power = gr.boss and 1.3 or 1 })
+    end
+  else   -- landed beside the hero; recoils from the blow
+    px.x, px.y = gr.x1, gr.y1
+    local st = seq.tStrike
+    if st and t >= st then
+      local u = math.min(1, (t - st) / 0.12)
+      px.pose = { dx = run.dirx * 0.2 * u, dy = run.diry * 0.2 * u, rot = 0.25 * u }
+    else
+      px.pose = { rot = -0.12 }
+    end
+  end
+  px.white = px.whiteUntil and t < px.whiteUntil
+  if t < seq.tThrow then
+    R.cineProj = { g = "J", col = HOOK_COL, s = 0.75, glow = 0.6, x = hook.x, y = hook.y, z = hook.z,
+      rot = run.ang + t * 18, vx = run.dirx * 4, vy = run.diry * 4 }
+  elseif t < seq.tDragE then   -- bitten into the foe, riding it in
+    hook = { x = px.x - run.dirx * 0.3, y = px.y - run.diry * 0.3, z = 0.6 }
+    R.cineProj = { g = "J", col = HOOK_COL, s = 0.7, glow = 0.5, x = hook.x, y = hook.y, z = hook.z, rot = run.ang + math.pi / 2, vx = 0, vy = 0 }
+  else
+    R.cineProj, hook = nil, nil
+  end
+  R.rope = hook and { x1 = hand.x, y1 = hand.y, z1 = hand.z, x2 = hook.x, y2 = hook.y, z2 = hook.z, col = ROPE_COL,
+    sag = t < seq.tThrow and 0.15 or 0.02 } or nil
+  return false
 end
 
 -- UPDATE -------------------------------------------------------------------
@@ -376,7 +496,7 @@ function Cine.update(dt)
     run.skip.t = run.skip.t + dt
     Cine.scale = 1
     S.timeScale(1)
-    R.heroPose, R.cineProj = nil, nil
+    R.heroPose, R.cineProj, R.rope = nil, nil, nil
     if run.skip.t >= 0.25 then finish() end
     return dt
   else
@@ -419,7 +539,7 @@ function Cine.update(dt)
   R.heroPose = hp
   -- the doomed monster flinches as the blow comes, then is knocked back
   local G = run.G
-  for _, px in ipairs(run.proxies) do
+  for _, px in ipairs(run.grap and {} or run.proxies) do
     if t < 0 then
       local u = math.max(0, math.min(1, (t - seq.ws) / -seq.ws))
       px.pose = { dx = -run.dirx * 0.04 * u, dy = -run.diry * 0.04 * u, rot = 0.06 * math.sin(t * 38) * u }
@@ -445,6 +565,10 @@ function Cine.update(dt)
     end
   else
     R.cineProj = nil
+  end
+  if run.grap then
+    local done = grappleFrame(t)
+    if done then return dt end
   end
   return dt * Cine.scale
 end
@@ -655,6 +779,18 @@ function Cine.selfCheck()
     assert(last.alpha == 0, name .. ": the hero must be gone by the end")
     assert(seq.grade[#seq.grade - 1].bright == 0 and seq.unlock == seq.post, name .. ": black, and no play, until the next floor")
     n = n + 1
+  end
+  -- the grapple drag: beats in order, the strike after the haul, a clean hand-back
+  for _, strike in ipairs { false, true } do
+    for _, dist in ipairs { 2, 4, 6 } do
+      local seq = A.grapple { dist = dist, strike = strike, side = 1 }
+      assert(seq.tThrow < seq.tDragS and seq.tDragS < seq.tDragE and seq.tDragE < seq.post, "grapple: beats out of order")
+      assert(not strike or (seq.tStrike and seq.tStrike > seq.tDragE and seq.tStrike < seq.unlock), "grapple: the strike follows the haul")
+      assert(seq.unlock <= seq.post and seq.cam[1].w == 0 and seq.cam[#seq.cam].w == 0 and seq.time[#seq.time][2] == 1, "grapple: hand back")
+      for i = 2, #seq.cam do assert(seq.cam[i].t > seq.cam[i - 1].t, "grapple: camera keys out of order") end
+      for _, c in ipairs(seq.cues) do assert(c.t >= 0 and c.t <= seq.post, "grapple: cue outside the sequence") end
+      n = n + 1
+    end
   end
   local intro = A.sequences.intro()
   assert(intro.skipTo and intro.look and intro.hud == "hold", "intro sequence")

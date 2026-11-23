@@ -38,6 +38,9 @@ R.heroPose = nil            -- cinematic pose for the hero (replaces the lunge)
 R.corpse = nil              -- the fallen hero's last pose, kept after the death cinematic
 R.hideItems = nil           -- tile index -> true: loot hidden until a gib reveals it
 R.cineProj = nil            -- a projectile the kill cam rides: { g, col, x, y, z, rot, glow }
+R.hideMons = nil            -- monster -> true: not drawn (a cinematic stand-in is shown instead, the grapple drag)
+R.floatDelay = nil          -- seconds: new floating numbers wait this long (until the filmed strike lands)
+R.rope = nil                -- { x1, y1, z1, x2, y2, z2, col }: a taut line (the grapple's rope)
 R.hole = nil                -- { x, y }: the climb down: the hero is cut at this hole's rim (cine.lua "hole" cue)
 local MAX_SLICES = 14
 
@@ -914,7 +917,8 @@ end
 
 -- PARTICLES ------------------------------------------------------------
 function R.float(x, y, text, col)
-  parts[#parts + 1] = { x = x, y = y - 0.2, z = 1.2, vx = 0, vy = -0.4, vz = 1.6, text = text, col = col, life = 0.9, max = 0.9, grav = 0 }
+  parts[#parts + 1] = { x = x, y = y - 0.2, z = 1.2, vx = 0, vy = -0.4, vz = 1.6, text = text, col = col, life = 0.9, max = 0.9, grav = 0,
+    delay = R.floatDelay }
 end
 -- light colours and the lights each kind of shot carries
 R.BLUE_LIGHT = { 0.32, 0.58, 1.0 }
@@ -1132,6 +1136,7 @@ function R.update(dt, G, rdt)
   if p.flash > 0 then p.flash = p.flash - dt end
   if p.lunge then p.lunge.t = p.lunge.t - dt; if p.lunge.t <= 0 then p.lunge = nil end end
   for _, m in ipairs(G.mons) do
+    if R.hideMons and R.hideMons[m] then m.rx, m.ry = m.x, m.y end   -- its stand-in is on film; it reappears in place
     m.rx = m.rx + (m.x - m.rx) * k; m.ry = m.ry + (m.y - m.ry) * k
     if m.flash > 0 then m.flash = m.flash - dt end
     if m.lunge then m.lunge.t = m.lunge.t - dt; if m.lunge.t <= 0 then m.lunge = nil end end
@@ -1394,7 +1399,7 @@ function R.drawWorld(G, dim)
   end
   for _, m in ipairs(G.mons) do
     local i = (m.y - 1) * map.w + m.x
-    if G.vis[i] then
+    if G.vis[i] and not (R.hideMons and R.hideMons[m]) then
       local b = math.max(enemyMinB, 0.2 + 0.8 * (G.light[i] or 0))
       local ox, oy = lungeOff(m)
       local col = m.flash > 0 and C.white or vivid(m.def.col)
@@ -1477,6 +1482,16 @@ function R.drawWorld(G, dim)
     elseif q.th and R.solid then
       solidPut(q.g, q.x, q.y, q.z + q.th, q.z, q.col, dim * (q.b or 1), q.scale or 0.8, a, q.glow or 0, q.rot, q.flip, q.sh or 0.3, true)
     else put(q.g, q.x, q.y, q.z, q.col, dim * (q.b or 1), q.scale or 0.8, a, q.glow or 0, q.rot, q.flip, q.sh, q.gib) end
+  end
+  local rp = R.rope
+  if rp then   -- a taut line of beads, sagging a little in the middle
+    local len = math.sqrt((rp.x2 - rp.x1) ^ 2 + (rp.y2 - rp.y1) ^ 2)
+    local n = math.max(2, math.floor(len / 0.16))
+    for k = 0, n do
+      local u = k / n
+      put(".", rp.x1 + (rp.x2 - rp.x1) * u, rp.y1 + (rp.y2 - rp.y1) * u, rp.z1 + (rp.z2 - rp.z1) * u - (rp.sag or 0) * 4 * u * (1 - u),
+        rp.col, dim, 0.55, 1, 0, 0, nil, 0, true)
+    end
   end
   local pj = R.cineProj
   if pj then

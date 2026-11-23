@@ -68,6 +68,7 @@ if not os.getenv("GD_LOGIC") then
   -- every death is filmed (anims.lua: fallen, kneel, spin); the end screen waits for it
   Game.fx.die = function(ev) deathFilmed = Cine.onDeath(ev); return deathFilmed end
   Game.fx.ankh = Cine.onAnkh   -- the Ankh saves the hero: A.notyet
+  Game.fx.grapple = Cine.onGrapple   -- a grapple drag: the hook, the ground heaving up, the strike (A.grapple)
   Game.fx.win = Cine.onWin     -- the ending: the heroes at a campfire at sunset (A.ending, on the 3D stage)
 end
 Game.locked = Cine.blocking
@@ -592,11 +593,11 @@ function love.load()
       Game.computeFOV(); R.snapCam(G)
     end
     if os.getenv("GD_KILLCAM") then
-      local p, ranged = G.p, (os.getenv("GD_KCACT") or "melee") ~= "melee"
+      local p, ranged = G.p, (os.getenv("GD_KCACT") or "melee") ~= "melee"   -- melee | fire | throw | oil | hook
       local def = D.monById[os.getenv("GD_KCMON") or "skel"] or D.monsters[1]
       local best
       for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 } } do
-        local r = ranged and 3 or 1
+        local r = ranged and (tonumber(os.getenv("GD_KCDIST")) or 3) or 1   -- GD_KCDIST: how far off a ranged target stands
         local x, y = p.x + d[1] * r, p.y + d[2] * r
         local ok = Gen.walk[Gen.get(G.map, x, y)] and not G.monAt[(y - 1) * G.map.w + x]
         if ok and ranged then   -- a clear line for the shot
@@ -610,9 +611,10 @@ function love.load()
       for i = #G.mons, 1, -1 do local m = G.mons[i]; if m.hp < 0 then G.monAt[(m.y - 1) * G.map.w + m.x] = nil; table.remove(G.mons, i) end end
       if best then
         local m = Game.spawnMon(def, best[1], best[2])
-        m.hp, m.awake = 1, true
+        m.hp, m.awake = tonumber(os.getenv("GD_KCHP")) or 1, true   -- GD_KCHP: a foe that survives the blow
         kcPlan = { act = os.getenv("GD_KCACT") or "melee", dx = best[3], dy = best[4] }
       end
+      if (os.getenv("GD_KCACT") or "") == "hook" and not p.grapple then p.bag[#p.bag + 1] = Game.newItem("hook") end
       if (os.getenv("GD_KCACT") or "") == "oil" then local it = Game.newItem("oil"); p.bag[#p.bag + 1] = it; kcPlan.oil = it end
       if p.bow then p.bag[#p.bag + 1] = Game.newItem("arrows", 6) end
       Game.computeFOV(); R.snapCam(G)
@@ -687,6 +689,7 @@ local function testDrive(dt)
       elseif a == "wait" then Game.wait()   -- GD_KCACT=wait: let the foe act (a Cinder Imp spits fire)
       elseif a == "descend" then introOn = true; Game.wait()   -- GD_CLIMB: the climb down, then the next floor's intro
       elseif a == "fire" then Game.fire() elseif a == "throw" then Game.throw()
+      elseif a == "hook" then Game.grapple()   -- GD_KCACT=hook: throw a grappling hook (any hero is given one)
       elseif a == "oil" then Game.useItem(kcPlan.oil) else Game.act(kcPlan.dx, kcPlan.dy) end
     end
     if Cine.active then
