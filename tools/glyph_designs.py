@@ -72,6 +72,14 @@ GEAR = {
     L('◇', 0.84, '#9ad8ff', s=0.2, dx=LH - 0.07, dy=-0.24, glow=0.6), # crystal setting
     L('◆', 0.88, '#60c8ff', s=0.14, dx=LH - 0.07, dy=-0.24, glow=1.3),
   ],
+  'grapple': [                                                    # The Hook's grappling hook, left hand, always held
+    L('〜', 0.70, '#b07a40', s=0.4, dx=LH + 0.2, dy=-0.3, r=10),     # rope from the ring back to his coil
+    L('丨', 0.74, '#9aa4ae', s=0.44, dx=LH, dy=-0.12),                # iron shank
+    L('◡', 0.78, '#b8c2cc', s=0.36, dx=LH - 0.08, dy=0.08, f='sym'), # the J curve
+    L('▲', 0.82, '#e8eef5', s=0.12, dx=LH - 0.2, dy=-0.02, glow=0.4), # barb
+    L('◯', 0.82, '#9aa4ae', s=0.14, dx=LH, dy=-0.36),                # ring
+    L('・', 0.86, '#ffffff', s=0.08, dx=LH + 0.04, dy=-0.2, glow=0.9), # glint
+  ],
   'bow_back': [
     L('弓', 0.40, '#7a4e24', s=0.85, r=-40, dx=-0.12, dy=-0.16),   # slung across the back
   ],
@@ -133,6 +141,23 @@ HERO_BODIES = {
   ],
   # Amazon: broad-shouldered, sun-browned, in leather, a quiver on her back.
   # Her bow is GEAR 'bow_hand' (left hand), her melee weapon in the right.
+  # The Hook: a narrow, wiry delver with forged silver arms. Rope coiled over
+  # his back; the grappling hook (GEAR 'grapple') is always in his left hand,
+  # his sword in the right.
+  'hook': [
+    L('人', 0.05, '#23262e', s=0.62, dy=0.14),                     # thin dark legs
+    L('冂', 0.24, '#2c3e4a', s=0.62, dy=0.12),                     # narrow slate coat
+    L('◯', 0.36, '#9a6a34', s=0.5, dx=-0.12, dy=-0.2),             # rope coiled on his back
+    L('◯', 0.38, '#c08a4a', s=0.34, dx=-0.12, dy=-0.2),
+    L('日', 0.46, '#4a3a2c', s=0.38, dy=0.1),                      # leather jerkin, slim
+    L('大', 0.62, '#c4ced8', s=0.86, dy=-0.02, glow=0.15),          # forged silver arms
+    L('・', 0.66, '#ffffff', s=0.12, dx=0.3, dy=0.06, glow=0.7),   # polished elbow rivets
+    L('・', 0.66, '#ffffff', s=0.12, dx=-0.3, dy=0.06, glow=0.7),
+    L('ノ', 0.68, '#6a4a28', s=0.44, dy=0.08),                     # rope strap across the chest
+    L('●', 0.96, '#d8b088', s=0.38),                               # lean face
+    L('◓', 1.06, '#1c1f26', s=0.42),                               # close dark hood
+    L('・', 1.10, '#c4ced8', s=0.1, dy=-0.14, glow=0.6),           # silver clasp on the hood
+  ],
   'amazon': [
     L('人', 0.05, '#4a2a12', s=0.8, dy=0.14),                      # leather boots
     L('川', 0.24, '#8a5428', s=0.62, dy=0.16),                     # strip skirt (pteruges)
@@ -149,7 +174,7 @@ HERO_BODIES = {
     L('一', 1.10, '#c03020', s=0.4, dy=-0.04),                     # red headband
   ],
 }
-HERO_SPLIT = {'mage': 6, 'amazon': 10}
+HERO_SPLIT = {'mage': 6, 'amazon': 10, 'hook': 9}
 
 # --------------------------------------------------------------- MONSTERS
 MONSTERS = {
@@ -629,6 +654,16 @@ ITEMS = {
   'ankh': [   # Ankh: gold, warm with borrowed life
     L('☥', 0.06, '#a07018', s=0.74, f='sym'),
     L('☥', 0.10, '#ffd050', s=0.64, f='sym', glow=0.8),
+  ],
+  'grapple': [   # Silver Grapple (The Hook's own): a bright silver J-hook on a tarred line
+    L('◯', 0.04, '#6a4a28', s=0.56, dx=-0.14, dy=0.12),            # tarred line coiled
+    L('◯', 0.06, '#8a6a40', s=0.36, dx=-0.14, dy=0.12),
+    L('〜', 0.08, '#8a6a40', s=0.34, dx=0.06, dy=-0.2, r=-20),       # line running to the ring
+    L('◯', 0.10, '#d8e0e8', s=0.16, dx=0.22, dy=-0.34),            # ring
+    L('丨', 0.10, '#c4ced8', s=0.4, dx=0.24, dy=-0.1),              # silver shank
+    L('◡', 0.12, '#d8e0e8', s=0.34, dx=0.15, dy=0.1, f='sym'),      # the curve
+    L('▲', 0.13, '#ffffff', s=0.12, dx=0.04, dy=-0.0, glow=0.5),   # barb
+    L('・', 0.16, '#ffffff', s=0.1, dx=0.26, dy=-0.2, glow=1.0),    # glint
   ],
   'hook': [   # Grappling Hook: a coil of rope tied to an iron J-hook
     L('◯', 0.04, '#8a5a2a', s=0.6, dx=-0.12, dy=0.1),             # rope coil

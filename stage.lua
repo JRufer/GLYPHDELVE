@@ -30,6 +30,7 @@ local GEAR0 = {                          -- the companions' kit (the winner wear
   warrior = { hero = "warrior", weapon = { id = "sword" }, shield = { id = "shield" } },
   mage = { hero = "mage", weapon = { id = "dagger" }, wand = { id = "wand" } },
   amazon = { hero = "amazon", weapon = { id = "dagger" }, bow = { id = "bow" } },
+  hook = { hero = "hook", weapon = { id = "sword" }, grapple = { id = "grapple" } },
 }
 
 local sdf, idx, rows
@@ -452,7 +453,7 @@ local function scalar(keys, t)   -- { { t, v }, ... } linear
   return keys[#keys][2]
 end
 
--- The campfire on the hilltop at the forest's edge (the ending): the three heroes
+-- The campfire on the hilltop at the forest's edge (the ending): the four heroes
 -- on logs round a fire, the open side toward the sunset. spec.beats say who
 -- talks when, spec.shots frame it, spec.sun sets the sun's height over time.
 function sets.campfire(spec, G)
@@ -494,15 +495,17 @@ function sets.campfire(spec, G)
   local fireLight = { FX, 0.9, FY, 7.5, 1.7, 0.85, 0.36 }
   set.lights = { fireLight }
 
-  -- the hero who won wears what they finished with; the other two their usual kit
+  -- the hero who won wears what they finished with; the others their usual kit.
+  -- The Mage and The Hook sit across the fire from the camera, the other two either side
   local winner = G and G.p and G.p.hero or "warrior"
-  local seats = { amazon = { FX - 1.55, FY + 0.2 }, mage = { FX + 0.1, FY - 1.1 }, warrior = { FX + 1.55, FY + 0.25 } }
-  local hero, order = {}, { "amazon", "mage", "warrior" }
+  local seats = { amazon = { FX - 1.55, FY + 0.2 }, mage = { FX - 0.55, FY - 1.15 }, hook = { FX + 0.85, FY - 1.05 },
+    warrior = { FX + 1.55, FY + 0.25 } }
+  local hero, order = {}, { "amazon", "mage", "hook", "warrior" }
   for i, id in ipairs(order) do
     local s = seats[id]
     local p = (id == winner and G and G.p) or GEAR0[id]
-    hero[id] = newActor(heroLayers(p), s[1], s[2], { phase = ({ 0.4, 2.1, 4.0 })[i], face = -1 })
-    if id ~= "mage" then newActor(log(0.85), s[1], s[2] + 0.3, { phase = 0 }) end   -- the fire screens the Mage
+    hero[id] = newActor(heroLayers(p), s[1], s[2], { phase = ({ 0.4, 2.1, 3.1, 4.0 })[i], face = -1 })
+    if id ~= "mage" and id ~= "hook" then newActor(log(0.85), s[1], s[2] + 0.3, { phase = 0 }) end   -- the fire screens the Mage
   end
   local embers = {}
   for i = 1, 7 do
@@ -511,7 +514,7 @@ function sets.campfire(spec, G)
   local talk = newActor({ L_("‥", 0.1, hex "#f4e4c8", 0, 0, 0.5, 0, 0) }, FX, FY, { phase = 0, shadow = false })
 
   local SUNX, SUNY = -1e3, -2e3
-  local listenTo = { warrior = "mage", mage = "warrior", amazon = "mage" }
+  local listenTo = { warrior = "mage", mage = "warrior", amazon = "mage", hook = "warrior" }
   local sunDir = norm { -0.5, 0.03, -1 }
   local function target(tg)
     local a = tg[1]
@@ -599,7 +602,7 @@ function sets.campfire(spec, G)
     end
   end
 end
--- The turnaround (an art review, GD_CINE=turnaround): the three heroes standing
+-- The turnaround (an art review, GD_CINE=turnaround): the four heroes standing
 -- in a row in their usual kit, turning together: facing left, away to the left
 -- (the back view), facing right, away to the right. spec.turns = { { t, dx, dy } }:
 -- from t on, each looks toward its own position + (dx, dy).
@@ -613,8 +616,8 @@ function sets.turnaround(spec, G)
   set.ambient, set.sunK = { 0.55, 0.45, 0.45 }, 1
   set.sun = norm { -0.5, 0.06, -1 }
   local heroes = {}
-  for i, id in ipairs { "amazon", "mage", "warrior" } do
-    heroes[i] = newActor(R.heroStack(GEAR0[id]), CX + (i - 2) * 1.7, CY, { phase = i })
+  for i, id in ipairs { "amazon", "mage", "hook", "warrior" } do
+    heroes[i] = newActor(R.heroStack(GEAR0[id]), CX + (i - 2.5) * 1.6, CY, { phase = i })
   end
   local lastTurn
   return function(t, dt)

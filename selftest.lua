@@ -100,7 +100,7 @@ return function(save)
     for _ = 1, 20 do p.en = 5; if #G.mons == 0 then break end; Game.act(-1, 0) end
     assert(#G.mons == 0, "foe would not die")
   end
-  assert(#D.heroes == 3)
+  assert(#D.heroes == 4)
   -- Mage: 3 charges, one per bolt, one back every 7 turns (5 with the Focus Crystal), Mana Vessel adds one
   local m = duel("mage")
   assert(p.wand and p.weapon and p.maxMana == 3 and p.mana == 3 and p.maxhp == 12 + 4 * (save.legacy.vigor or 0), "mage kit")
@@ -181,6 +181,45 @@ return function(save)
   assert(Game.grapple() and m.x == hx and m.y == hy and math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) == 1, "a heavy foe pulls you to it")
   place(D.monById.rat); hook.dur = 1
   assert(Game.useItem(hook) and not Game.has("hook"), "the hook is used from the bag and its rope snaps at 0")
+  -- THE HOOK: sword + Silver Grapple, always in his off hand and never worn out. A throw
+  -- stuns 2 turns; a foe dragged into reach takes a free critical from his sword
+  m = duel("hook")
+  assert(p.weapon and p.weapon.id == "sword" and p.grapple and p.grapple.id == "grapple" and p.grapple.eq
+    and p.maxhp == 16 + 4 * (save.legacy.vigor or 0), "the hook kit: sword in hand, grapple always equipped")
+  hx = nil
+  for y = 3, G.map.h - 2 do for x = 3, G.map.w - 6 do
+    if not hx then
+      local ok = true
+      for k = 0, 4 do for dy = -1, 1 do
+        local t = Gen.get(G.map, x + k, y + dy)
+        if not (t == "floor" or t == "grass" or t == "rubble" or t == "beach") then ok = false end
+      end end
+      if ok then hx, hy = x, y end
+    end
+  end end
+  assert(hx, "no open strip to test the grapple")
+  local grap = p.grapple
+  place(D.monById.rat); m.hp = 999
+  local swordMin = (D.items.sword.dmg[1] + (p.weapon.plus or 0)) * 2
+  assert(Game.fire() and math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) == 1, "the grapple (F) drags a foe beside him")
+  assert(m.stun == Game.GRAPPLE_STUN - 1 and 999 - m.hp >= swordMin and p.en == p.maxen - 1,
+    "stunned 2 turns (one already spent), struck for a free critical; 1 energy")
+  assert(not grap.dur or grap.dur == D.items.grapple.dur, "the grapple never wears")
+  place(D.monById.rat); m.hp = 999; p.en = 0
+  assert(not Game.fire() and m.hp == 999, "too tired: no throw")
+  place(D.monById.ogre); m.hp = 999
+  assert(Game.grapple() and m.x == hx and m.y == hy and m.hp == 999 and m.stun == 0, "a heavy foe: he is hauled over, it is only staggered, no strike")
+  assert(Game.dropItem(grap) == false and p.grapple == grap and Game.has("grapple"), "the grapple can't be dropped")
+  local sh = Game.newItem("shield"); assert(Game.addItem(sh))
+  assert(not Game.useItem(sh) and not p.shield and p.grapple == grap, "nothing else goes in his off hand")
+  for _ = 1, 500 do assert(Game.rollLoot().id ~= "hook", "The Hook never finds a plain grappling hook") end
+  R.clearShots()   -- the grapple's throws are still "in flight" (no frames pass here)
+  do   -- clearing the shots clears where they were going to land
+    R.shot(1, 1, 9, 9, "-", D.C.cream); R.clearShots()
+    local n0 = #R.slain
+    R.burst(9, 9, "g", D.C.lime, nil, { id = "goblin", rx = 9, ry = 9 })
+    assert(#R.slain == n0, "no foe waits for a cleared shot")
+  end
   -- DELVER'S PACK: +4 slots, no slot of its own, one per run, only from good rolls
   G = Game.newRun(save, 1, "warrior"); p = G.p; G.depth = 5
   local cap, n = Game.bagCap(), #p.bag

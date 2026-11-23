@@ -406,6 +406,8 @@ local function heroStatLines(h)
   elseif h.arrows then
     local d = D.items.bow
     ranged = string.format("Bow %d-%d (%d arrows, %d%% return)", d.dmg[1], d.dmg[2], h.arrows, math.floor(Game.AMAZON_ARROW_RECOVER * 100 + 0.5))
+  elseif h.grapple then
+    ranged = string.format("Grapple: stun %d + critical", Game.GRAPPLE_STUN)
   elseif h.throws then
     local d = D.items.dagger
     local tMin = math.floor(d.dmg[1] * Game.THROW_MULT + 0.5)
@@ -509,7 +511,7 @@ function love.load()
       end
       return
     end
-    startRun(tonumber(os.getenv("GD_LEVEL") or "") or 1, os.getenv("GD_HERO")) -- GD_HERO=warrior|mage|amazon
+    startRun(tonumber(os.getenv("GD_LEVEL") or "") or 1, os.getenv("GD_HERO")) -- GD_HERO=warrior|mage|amazon|hook
     local dd = tonumber(os.getenv("GD_DEPTH") or "")
     if dd then Game.enter(dd); R.snapCam(G) end
     if os.getenv("GD_MANA") then G.p.mana = tonumber(os.getenv("GD_MANA")) end -- GD_MANA=n: charges left (Mage)

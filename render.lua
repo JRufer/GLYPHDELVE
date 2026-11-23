@@ -531,11 +531,11 @@ R.drawStackFn = drawStack
 local gearCache = {}
 -- hero: "warrior" uses STK.player; the others their own body from STK.heroes
 local function playerStack(p)
-  local w, sh, bow, wand = p.weapon and p.weapon.id, p.shield and p.shield.id, p.bow ~= nil, p.wand ~= nil
+  local w, sh, bow, wand, grap = p.weapon and p.weapon.id, p.shield and p.shield.id, p.bow ~= nil, p.wand ~= nil, p.grapple ~= nil
   local lan = p.lantern and (p.lantern.closed and "lantern_shut" or "lantern")
   local hero = p.hero or "warrior"
   local pack = p.pack and true or false
-  local key = hero .. (w or "-") .. (sh or "") .. (bow and "B" or "") .. (wand and "W" or "") .. (lan or "") .. (pack and "K" or "")
+  local key = hero .. (w or "-") .. (sh or "") .. (bow and "B" or "") .. (wand and "W" or "") .. (grap and "J" or "") .. (lan or "") .. (pack and "K" or "")
   local lay = gearCache[key]
   if lay then return lay end
   local body, gear, split = STK.heroes[hero] or STK.player, STK.gear, STK.heroSplit[hero] or STK.playerSplit
@@ -556,7 +556,8 @@ local function playerStack(p)
     if i == 2 and bow and sh then add(gear.bow_back, "body") end   -- behind the mail and arms
   end
   add(w and gear[w], "weapon")
-  if wand then add(gear.wand, "wand") elseif sh then add(gear[sh] or gear.shield, "shield")
+  if grap then add(gear.grapple, "shield")   -- The Hook's grapple, always in his off hand
+  elseif wand then add(gear.wand, "wand") elseif sh then add(gear[sh] or gear.shield, "shield")
   elseif lan then add(gear[lan], "shield") elseif bow then add(gear.bow_hand, "bow") end
   for i = split + 1, #body do add({ body[i] }, "body") end
   gearCache[key] = lay
@@ -1017,6 +1018,9 @@ function R.shake(a) R.shakeAmt = math.min(10, R.shakeAmt + a) end
 function R.addPart(q) parts[#parts + 1] = q; return q end
 -- drop the in-flight shots (the kill cam flies its own projectile instead)
 function R.clearShots(alsoGlyph)
+  -- every solid shot goes, so nothing is left to land: drop their pending hits too,
+  -- or a later kill near where one was aimed would wait for a shot that never comes
+  for i = #pending, 1, -1 do pending[i] = nil end
   for i = #parts, 1, -1 do
     local q = parts[i]
     if q.solid or (alsoGlyph and q.g == alsoGlyph and not q.gib) then table.remove(parts, i) end
@@ -1896,7 +1900,7 @@ local function statRows(G)
       R.text(name, x + 16, y, low and C.red or (dim and C.grey or C.white))
     end, drop)
   end
-  for _, s in ipairs { "armor", "shield", "bow", "wand", "weapon" } do if p[s] then item(p[s]) end end
+  for _, s in ipairs { "armor", "shield", "bow", "wand", "grapple", "weapon" } do if p[s] then item(p[s]) end end
   if p.dagger and p.dagger ~= p.weapon then
     local g, col = Game.itemGlyph(p.dagger)
     local dn = Game.daggerCount()
