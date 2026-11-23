@@ -318,7 +318,19 @@ end
 -- ACTORS -------------------------------------------------------------------------
 -- An actor is a design (list of layers) standing upright at (px, py): the front
 -- view of the top-down art. Fields to animate: px, py, faceT (+1 right / -1 left
--- as seen by the camera; face eases toward it), lift, tilt (degrees), scale, visible.
+-- as seen by the camera; face eases toward it), backT (facing away from the
+-- camera; back eases toward it), lift, tilt (degrees), scale, visible.
+--
+-- The back view: the same paper flip (the figure turns edge-on and comes round),
+-- but the stack is glued in reverse order, so the first layers (legs, body,
+-- cloak) end up nearest the camera and cover the later ones (chest, collar,
+-- belt, the gear held in front). The head is the exception: it stays in front of
+-- the body (or the torso's top stroke would cover it), reversed within itself,
+-- and its face disc takes the hair's (or helmet's) colour (the hair piece itself
+-- is dropped, it is now the whole disc), so the back of the
+-- head shows instead of a blank face. lookAt picks the back view when the target
+-- lies mostly away from the camera. Stage.backMode = "reverse" (GD_BACKMODE)
+-- reverses the whole stack with no head rule, for comparison.
 local Actor = {}
 Actor.__index = Actor
 local function standLayout(lay)
@@ -332,17 +344,54 @@ local function standLayout(lay)
   for i, L in ipairs(lay) do st[i] = { L.dx or 0, L.z * ZK - (L.dy or 0) + lift, (i - 1) * 0.018 } end
   return st
 end
-function Actor:setLayers(lay) self.lay = lay; self.st = standLayout(lay) end
-function Actor:lookAt(wx, wy)
-  local Rv = set.right
-  local sd = (wx - self.px) * Rv[1] + (wy - self.py) * Rv[3]
-  if math.abs(sd) > 0.2 then self.faceT = sd > 0 and 1 or -1 end
+Stage.backMode = os.getenv("GD_BACKMODE") or "head"
+-- the back view's gluing order (farthest first) and colour changes
+local function backLayout(lay)
+  local n = #lay
+  local head, hair
+  for i, L in ipairs(lay) do if L.g == "cjk:●" and L.z > 0.85 then head = i end end
+  if head then
+    for i, L in ipairs(lay) do
+      if L.z > lay[head].z and (not hair or (L.g == "cjk:◓" and lay[hair].g ~= "cjk:◓")) then hair = i end
+    end
+  end
+  local order, col = {}, {}
+  if Stage.backMode == "reverse" or not head then
+    for i = n, 1, -1 do order[#order + 1] = i end
+    return order, col
+  end
+  local hz = lay[head].z - 0.01
+  for i = n, 1, -1 do if lay[i].z < hz then order[#order + 1] = i end end    -- the body, reversed
+  for i = n, 1, -1 do if lay[i].z >= hz then order[#order + 1] = i end end   -- then the head, reversed
+  if hair then col[head], col[hair] = lay[hair].c, false end   -- the hair becomes the whole back of the head
+  return order, col
 end
+function Actor:setLayers(lay) self.lay = lay; self.st = standLayout(lay); self.bo, self.bc = backLayout(lay) end
+local BACK = 0.75   -- facing away when the look direction is this far into the screen
+function Actor:lookAt(wx, wy)
+  local Rv, D = set.right, set.toward
+  local dx, dy = wx - self.px, wy - self.py
+  local sd = dx * Rv[1] + dy * Rv[3]
+  if math.abs(sd) > 0.2 then self.faceT = sd > 0 and 1 or -1 end
+  local l = math.sqrt(dx * dx + dy * dy)
+  if l > 0.2 then self.backT = (dx * D[1] + dy * D[3]) / l < -BACK end
+end
+-- ease toward the target facing (a turn takes about a sixth of a second)
+function Actor:ease(dt)
+  self.face = self.face + (self.faceT - self.face) * math.min(1, dt * 14)
+  local b = self.backT and 1 or 0
+  self.back = self.back + math.max(-dt * 6, math.min(dt * 6, b - self.back))
+end
+-- a cut: already facing the new way, no turn on screen
+function Actor:snap() self.face = self.faceT; self.back = self.backT and 1 or 0 end
 local SHADOW_C = { 0, 0, 0 }
 function Actor:push(v, t)
   if not self.visible then return end
-  local f = self.face
-  if math.abs(f) < 0.08 then f = (f < 0 and -1 or 1) * 0.08 end
+  -- the paper turns edge-on through either flip; past halfway round to the back, the stack reverses
+  local f = self.face * math.abs(1 - 2 * self.back)
+  if math.abs(f) < 0.08 then f = (self.face < 0 and -1 or 1) * 0.08 end
+  local rev = self.back > 0.5
+  local n = #self.lay
   local k = self.scale
   local breathe = 1 + math.sin(t * 2 + self.phase) * 0.012
   local Rv, D = set.right, set.toward
@@ -350,21 +399,25 @@ function Actor:push(v, t)
   local Y = { 0, -1, 0 }
   local tilt = math.rad(self.tilt or 0)
   if self.shadow ~= false then quad(v, "cjk:●", { self.px, 0.012, self.py }, FX_, FY_, 0.8 * k, 0, false, 1, SHADOW_C, 3, 1, 0) end
-  for i, L in ipairs(self.lay) do
-    local st = self.st[i]
+  for j = 1, n do   -- farthest piece first
+    local i = rev and self.bo[j] or j
+    local L, st = self.lay[i], self.st[i]
     local up = st[2] * k * breathe + self.lift
     local ox = st[1] * k * f
-    for pass = 1, 2 do   -- the paper backing, then the coloured piece
-      local dz = st[3] - (pass == 1 and 0.009 or 0)
+    local depth = rev and (j - 1) * 0.018 or st[3]
+    local col = L.c
+    if rev and self.bc[i] ~= nil then col = self.bc[i] end
+    for pass = 1, col and 2 or 0 do   -- the paper backing, then the coloured piece
+      local dz = depth - (pass == 1 and 0.009 or 0)
       local c = { self.px + ox * Rv[1] + dz * D[1], up, self.py + ox * Rv[3] + dz * D[3] }
-      quad(v, L.g, c, Rv, Y, (L.s or 1) * k, (L.r or 0) + tilt, L.flip, f, L.c, pass == 1 and 2 or 1, 1, pass == 2 and L.glow or 0)
+      quad(v, L.g, c, Rv, Y, (L.s or 1) * k, (L.r or 0) + tilt, L.flip, f, col, pass == 1 and 2 or 1, 1, pass == 2 and L.glow or 0)
     end
   end
   local _ = U
 end
 local function newActor(lay, x, y, o)
   o = o or {}
-  local a = setmetatable({ px = x, py = y, face = o.face or 1, faceT = o.face or 1, lift = 0, tilt = 0,
+  local a = setmetatable({ px = x, py = y, face = o.face or 1, faceT = o.face or 1, back = 0, backT = false, lift = 0, tilt = 0,
     scale = o.scale or 1, visible = true, phase = o.phase or (x * 1.7 + y * 2.3), shadow = o.shadow }, Actor)
   a:setLayers(lay)
   set.actors[#set.actors + 1] = a
@@ -515,7 +568,7 @@ function sets.campfire(spec, G)
     for oi, id in ipairs(order) do
       local h = hero[id]
       h:lookAt(faceFor(id, speaker))
-      h.face = h.face + (h.faceT - h.face) * math.min(1, dt * 14)
+      h:ease(dt)
       local lift, tilt = -0.02, 0
       if speaker == id then
         local env = math.min(1, (t - beat[1]) / 0.3, (beat[2] - t) / 0.3)
@@ -541,9 +594,38 @@ function sets.campfire(spec, G)
       talk.scale = env * (0.9 + 0.15 * math.abs(math.sin(t * 9.5)))
     end
     if si ~= lastShot then   -- a cut: the paper figures already face their way
-      for _, id in ipairs(order) do local h = hero[id]; h:lookAt(faceFor(id, speaker)); h.face = h.faceT end
+      for _, id in ipairs(order) do local h = hero[id]; h:lookAt(faceFor(id, speaker)); h:snap() end
       lastShot = si
     end
+  end
+end
+-- The turnaround (an art review, GD_CINE=turnaround): the three heroes standing
+-- in a row in their usual kit, turning together: facing left, away to the left
+-- (the back view), facing right, away to the right. spec.turns = { { t, dx, dy } }:
+-- from t on, each looks toward its own position + (dx, dy).
+function sets.turnaround(spec, G)
+  local MW, MH, CX, CY = 20, 20, 10, 10
+  local tiles = {}
+  for y = 1, MH do tiles[y] = {} for x = 1, MW do tiles[y][x] = "grass" end end
+  buildTerrain({ w = MW, h = MH, biome = "forest", tiles = tiles }, CX, CY, 8)
+  set.focus, set.sight = { CX, CY }, 12
+  set.lights = { { CX, 3, CY + 3, 12, 0.9, 0.75, 0.6 } }
+  set.ambient, set.sunK = { 0.55, 0.45, 0.45 }, 1
+  set.sun = norm { -0.5, 0.06, -1 }
+  local heroes = {}
+  for i, id in ipairs { "amazon", "mage", "warrior" } do
+    heroes[i] = newActor(R.heroStack(GEAR0[id]), CX + (i - 2) * 1.7, CY, { phase = i })
+  end
+  local lastTurn
+  return function(t, dt)
+    Stage.camera({ CX, 0.75, CY }, spec.cam[1], spec.cam[2], spec.cam[3], 44)
+    local turn = spec.turns[1]
+    for _, tr in ipairs(spec.turns) do if t >= tr[1] then turn = tr end end
+    for _, h in ipairs(heroes) do
+      h:lookAt(h.px + turn[2], h.py + turn[3])
+      if lastTurn == nil then h:snap() else h:ease(dt) end
+    end
+    lastTurn = turn
   end
 end
 Stage.sets = sets

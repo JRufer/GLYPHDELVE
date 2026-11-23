@@ -593,6 +593,19 @@ function A.ending()
   }
 end
 
-A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor, ending = A.ending }
+-- An art review on the stage, not used in play: GD_TEST=5 GD_CINE=turnaround.
+-- The heroes turn together every 2.5 s: left, away to the left (their backs),
+-- right, away to the right.
+function A.turnaround()
+  return {
+    name = "Turnaround", pre = 0, post = 10, unlock = 10,
+    cam = { { t = 0, w = 0 } }, time = { { 0, 1 } }, grade = { { t = 0 } }, cues = {},
+    stage = { set = "turnaround", length = 10,
+      cam = { 1.36, 0, 5.4 },
+      turns = { { 0, -10, 0 }, { 2.5, -3, -10 }, { 5, 10, 0 }, { 7.5, 3, -10 } } },
+  }
+end
+
+A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor, ending = A.ending, turnaround = A.turnaround }
 
 return A
