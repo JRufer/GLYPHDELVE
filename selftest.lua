@@ -211,7 +211,8 @@ return function(save)
   place(D.monById.rat); m.hp = 999; p.en = 0
   assert(not Game.fire() and m.hp == 999, "too tired: no throw")
   place(D.monById.ogre); m.hp = 999
-  assert(Game.grapple() and m.x == hx and m.y == hy and m.hp == 999 and m.stun == 0, "a heavy foe: he is hauled over, it is only staggered, no strike")
+  assert(Game.grapple() and m.x == hx and m.y == hy and math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) == 1
+    and 999 - m.hp >= swordMin and m.stun == 0, "a heavy foe: he is hauled over and lands a free critical as he arrives")
   assert(Game.dropItem(grap) == false and p.grapple == grap and Game.has("grapple"), "the grapple can't be dropped")
   local sh = Game.newItem("shield"); assert(Game.addItem(sh))
   assert(not Game.useItem(sh) and not p.shield and p.grapple == grap, "nothing else goes in his off hand")
@@ -290,17 +291,24 @@ return function(save)
   assert(m.x == sx + 2 and m.y == sy, "a rooted foe stays put")
   for _ = 1, 3 do Game.wait() end
   assert(m.root == 0, "the cords come loose")
-  -- Smoke Bomb: blocks sight; foes who lose the hero forget them
+  -- Smoke Bomb: blocks sight; every chase ends at once, foes entering the cloud forget the
+  -- hero, and only seeing them clear of the smoke (not noise) brings a foe back
   sx, sy = fresh()
-  m = foe("rat", sx + 1, sy); m.hp = 999; Game.computeFOV()
-  assert(G.vis[Gen.idx(G.map, m.x, m.y)], "foe in sight before the smoke")
+  m = foe("rat", sx + 1, sy); Game.computeFOV()
+  assert(G.vis[Gen.idx(G.map, m.x, m.y)] and m.awake, "foe in sight and chasing before the smoke")
   local sm = Game.newItem("smoke"); assert(Game.addItem(sm)); assert(Game.useItem(sm))
   assert(not G.vis[Gen.idx(G.map, m.x, m.y)], "smoke blocks sight")
-  local forgot = false
-  for _ = 1, 4 do Game.wait(); if not m.awake then forgot = true end end
-  assert(forgot, "a foe that lost the hero in the smoke forgets them")
+  assert(not m.awake and m.forgot, "throwing the smoke ends the chase at once")
+  for _ = 1, 2 do G.alarm = true; Game.wait() end
+  assert(not m.awake, "an alarm can't call back a foe that lost the hero in smoke")
+  local o = foe("rat", p.x - 2, sy)   -- an awake foe standing in the cloud
+  Game.wait(); Game.wait()
+  assert(not o.awake and o.forgot, "a foe in the cloud forgets the hero")
   for _ = 1, Game.SMOKE_TURNS do Game.wait() end
   assert(not next(G.smoke), "the smoke clears")
+  local back = false
+  for _ = 1, 4 do Game.wait(); if o.awake and not o.forgot then back = true break end end
+  assert(back, "a forgotten foe takes up the chase again on seeing the hero once the smoke clears")
   -- a foe felled by an arrow stays standing until the arrow lands, then bursts
   do
     local n0 = #R.slain

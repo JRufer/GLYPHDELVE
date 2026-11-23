@@ -451,7 +451,7 @@ local function hurtMon(m, dmg, quiet)
   m.lastDmg, m.lastSneak = dmg, not m.awake or critHit
   m.hp = m.hp - dmg
   m.flash = 0.18
-  m.awake = true
+  m.awake, m.forgot = true, nil
   Game.fx.float(m.x, m.y, tostring(dmg), C.white)
   if m.hp <= 0 then killMon(m); return true end
   if not quiet then Game.fx.sfx("hit") end
@@ -776,14 +776,16 @@ local function monstersTurn()
     if m.hp > 0 then
       m.tick = m.tick + 1
       local d0 = cheb(m.x, m.y, p.x, p.y)
-      -- smoke: an awake foe that can't see the hero for SMOKE_LOSE turns forgets them
-      local hidden = m.awake and d0 > 1 and not G.vis[idx(m.x, m.y)] and (G.smoke[idx(p.x, p.y)] or G.smoke[idx(m.x, m.y)])
-      if not hidden then m.lost = 0 end
+      -- smoke: a foe in the cloud, or one that can't see a hero hidden in it, forgets them at once
+      local mi = idx(m.x, m.y)
+      if m.awake and (G.smoke[mi] or (G.smoke[idx(p.x, p.y)] and d0 > 1 and not G.vis[mi])) then Game.forget(m) end
       if m.stun > 0 then m.stun = m.stun - 1
-      elseif hidden then
-        m.lost = (m.lost or 0) + 1
-        if m.lost >= Game.SMOKE_LOSE then m.awake, m.lost, m.lured = false, 0, nil; Game.fx.float(m.x, m.y - 0.5, "?", C.grey)
-        else monWander(m) end
+      elseif m.forgot and not m.awake then
+        -- a foe that lost the hero in smoke picks the trail up again only by sight, never by noise
+        if Game.seesClearly(m) then
+          m.awake, m.forgot = true, nil
+          Game.fx.float(m.x, m.y - 0.5, "!", C.yellow)
+        elseif rnd() < 0.15 then monWander(m) end
       elseif not m.awake then
         local d = cheb(m.x, m.y, p.x, p.y)
         local sneak = (p.weapon and p.weapon.id == "dagger") and 0.2 or 0.4
@@ -1232,8 +1234,10 @@ function Game.grapple(it)
     msg("You haul yourself to the " .. Game.monName(m))
     pickup()
     if silver then
+      -- he arrives swinging: the same free critical as a foe dragged in
       m.stun = math.max(m.stun, 1)
-      Game.fx.float(m.x, m.y - 0.6, "STAGGERED", C.cyan)
+      attack(m, m.x - p.x, m.y - p.y, true)
+      if m.hp > 0 then Game.fx.float(m.x, m.y - 0.6, "STAGGERED", C.cyan) end
     end
   else
     monMove(m, bx, by)
@@ -1337,7 +1341,7 @@ local function setSnare(it, kind)
     G.lure = { x = bx, y = by, t = Game.LURE_TURNS, dist = Gen.bfs(G.map, bx, by, true) }
     Game.fx.float(bx, by - 0.6, "RING", C.yellow)
     for _, m in ipairs(G.mons) do
-      if cheb(m.x, m.y, bx, by) <= Game.LURE_R and m.def.ai ~= "boss" and cheb(m.x, m.y, p.x, p.y) > 1 then
+      if cheb(m.x, m.y, bx, by) <= Game.LURE_R and m.def.ai ~= "boss" and cheb(m.x, m.y, p.x, p.y) > 1 and not m.forgot then
         m.awake, m.lured = true, true
       end
     end
@@ -1351,7 +1355,19 @@ local function consume(it)
 end
 
 Game.BOLAS_RANGE, Game.BOLAS_TURNS = 7, 3
-Game.SMOKE_R, Game.SMOKE_TURNS, Game.SMOKE_LOSE = 2, 6, 2
+Game.SMOKE_R, Game.SMOKE_TURNS = 2, 6
+-- Smoke Bomb: every foe chasing the hero forgets them (unaware again, no bell
+-- or alarm can call it back); it takes up the chase only on seeing the hero
+-- clear of the smoke (Game.seesClearly)
+function Game.forget(m)
+  if not m.awake then return end
+  m.awake, m.lured, m.forgot = false, nil, true
+  Game.fx.float(m.x, m.y - 0.5, "?", C.grey)
+end
+function Game.seesClearly(m)
+  local mi = idx(m.x, m.y)
+  return G.vis[mi] and not G.smoke[mi] and not G.smoke[idx(G.p.x, G.p.y)] and true or false
+end
 function Game.useItem(it)
   local p = G.p
   local d = D.items[it.id]
@@ -1447,6 +1463,7 @@ function Game.useItem(it)
       local x, y = p.x + dx, p.y + dy
       if x >= 1 and y >= 1 and x <= G.map.w and y <= G.map.h and not Gen.opaque[tile(x, y)] then G.smoke[idx(x, y)] = Game.SMOKE_TURNS end
     end end
+    for _, m in ipairs(G.mons) do if m.hp > 0 then Game.forget(m) end end   -- the chase is over
     Game.fx.burst(p.x, p.y, "o", C.grey, 3)
     Game.fx.sfx("fire")
     msg("Smoke billows around you")
