@@ -91,7 +91,8 @@ D.items = {
   -- tools: used from the bag (or a hotkey), wear down with use
   pick     = {name="Pickaxe", g="(", col=C.grey, kind="tool", dur=5, desc="Use it, then move into a wall to dig through"},
   snarekit = {name="Snare Kit", g="+", col=C.bone, kind="tool", dur=10, desc="Step into a spotted trap to disarm it and keep it as a snare"},
-  hook     = {name="Grappling Hook", g="J", col=C.grey, kind="tool", dur=20, en=1, desc="Press G (or use it) to yank the nearest foe to you. Heavy foes pull you to them"},
+  grapple  = {name="Silver Grapple", g="J", col=C.steel, kind="grapple", en=1, hero="hook", desc="The Hook's own. Always in his off hand and never wears out. F or G throws it: stuns the foe 2 turns, and one dragged into reach takes a critical from your weapon"},
+  hook     = {name="Grappling Hook", nothero="hook", g="J", col=C.grey, kind="tool", dur=20, en=1, desc="Press G (or use it) to yank the nearest foe to you. Heavy foes pull you to them"},
   -- packs: taken on pickup, no bag slot; one per run
   pack     = {name="Delver's Pack", g="8", col=C.brown, kind="pack", desc="+4 bag slots for the rest of the run. Uses no slot"},
   whet     = {name="Whetstone", g="=", col=C.grey,  kind="use", stack=true, desc="Restores and hones your weapon"},
@@ -122,6 +123,8 @@ D.heroes = {
     desc = "Frail, but casts magic bolts from a wand. Mana charges refill over time" },
   { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, arrows = 2,
     desc = "Strong and quick to shoot. Starts with a bow and 2 arrows" },
+  { id = "hook", name = "The Hook", hp = 16, en = 3, kit = { "sword", "grapple" }, grapple = true,
+    desc = "Lean, with forged silver arms. His grapple stuns and drags foes onto his sword for a critical" },
 }
 D.heroById = {}
 for _, h in ipairs(D.heroes) do D.heroById[h.id] = h end

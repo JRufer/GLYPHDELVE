@@ -336,14 +336,14 @@ A sequence with a `stage` table plays on the stage. The usual fields still apply
 
 ```lua
 stage = {
-  set = "campfire", length = 36, hold = true,
+  set = "campfire", length = 41, hold = true,
   shots = {   -- a slow move from framing a to b, cut at the next shot's t; ease = true eases it
     { t = 0, a = { tg = { "fire", 0, 0.9, -0.5 }, c = { 1.33, 0.05, 8.6 } }, b = { ... } },
     { t = 6, a = { tg = { "warrior" }, c = { 1.38, -0.5, 3.3 } }, b = { ... } },
   },          -- tg = { "fire" | hero id, dx, height, dz }: the look-at point; c = { polar, azimuth, distance }
   beats = { { 6.4, 10.8, "warrior" }, ... },   -- who talks when; between beats they watch the sun
   laughs = { { 19.6, 20.6, "amazon", 0.06 } },
-  sun = { { 0, 0.068 }, { 27.5, -0.025 }, { 36, -0.08 } },   -- the sun's height (sine of its elevation)
+  sun = { { 0, 0.068 }, { 32.5, -0.025 }, { 41, -0.08 } },   -- the sun's height (sine of its elevation)
 }
 ```
 
@@ -351,9 +351,9 @@ A **set** (`Stage.sets.<name>(spec, G)` in `stage.lua`) builds the world (a smal
 
 ### The ending (`A.ending`, set `campfire`)
 
-The three heroes sit on logs round a campfire on a hilltop at the forest's edge, talking while the sun sets behind the ridges. The hero who won wears what they finished with; the other two carry their usual kit. 36 s in six shots: wide on the camp (0 s), the Warrior speaks (6 s), the Mage over the fire (11 s), the Amazon's story and laugh (16 s), low as the sun goes down (21 s), a crane up and out into the dusk as the stars come out (27 s). The speaker bobs on their syllables and leans in, a small `‥` mark bubbles beside their head, the others turn to them and nod. Fades up from black over 1.5 s; the music switches to the forest theme; HUD, edge tint and touch controls are hidden. `Cine.selfCheck` asserts the stage is held, shots and beats sit inside the film, the sun ends below the horizon and the SDF atlas is current.
+The four heroes sit round a campfire on a hilltop at the forest's edge, talking while the sun sets behind the ridges: the Amazon and the Warrior on logs either side, the Mage and The Hook across the fire. The hero who won wears what they finished with; the others carry their usual kit. 41 s in seven shots: wide on the camp (0 s), the Warrior speaks (6 s), the Mage over the fire (11 s), the Amazon's story and laugh (16 s), The Hook over the fire, the Mage and Amazon laughing at his line (21 s), low as the sun goes down (26 s), a crane up and out into the dusk as the stars come out (32 s). The speaker bobs on their syllables and leans in, a small `‥` mark bubbles beside their head, the others turn to them and nod. Fades up from black over 1.5 s; the music switches to the forest theme; HUD, edge tint and touch controls are hidden. `Cine.selfCheck` asserts the stage is held, shots and beats sit inside the film, the sun ends below the horizon and the SDF atlas is current.
 
-Test: `GD_TEST=5 GD_WIN=1 GD_KCTIMES="2,8,13,18,22,26,30,35" xvfb-run -a -s "-screen 0 1280x720x24" love .` wins the run at once (stills through the ending, then `kcover.png`, the victory screen over the last shot). `GD_WIN=skip` presses a key 1 s in. Add `GD_REC=1 GD_KCTIMES=99` to save every frame at a fixed 1/30 s for a video. `GD_CINE=ending` plays it without winning.
+Test: `GD_TEST=5 GD_WIN=1 GD_KCTIMES="2,8,13,18,23,28,34,40" xvfb-run -a -s "-screen 0 1280x720x24" love .` wins the run at once (stills through the ending, then `kcover.png`, the victory screen over the last shot). `GD_WIN=skip` presses a key 1 s in. Add `GD_REC=1 GD_KCTIMES=99` to save every frame at a fixed 1/30 s for a video. `GD_CINE=ending` plays it without winning.
 
 The same scene can be rendered offline as a film with the three.js toolkit: `tools/glyph3d/campfire_scene.js`.
 

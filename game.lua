@@ -57,7 +57,7 @@ local function rollLoot(good)
     local d = D.items[l[1]]
     local k = d.kind
     -- relics only for their own hero, and the one-off ones only until found
-    local mine = (not d.hero or d.hero == G.hero) and (not d.lv or d.lv == (G.level or 1))
+    local mine = (not d.hero or d.hero == G.hero) and d.nothero ~= G.hero and (not d.lv or d.lv == (G.level or 1))
     local spent = (k == "relic" and l[1] ~= "vessel" and G.p.relics[l[1]]) or (k == "pack" and G.p.pack)
     -- the Delver's Pack only turns up in good rolls (gilded chests, the Pedlar's best slot)
     local goodOnly = k == "pack"
@@ -101,7 +101,7 @@ function Game.relic(id) return G.p.relics[id] end
 -- the slot an item is worn in; the wand is held in the shield hand.
 -- Daggers have their own equipped projectile slot (p.dagger) in addition to
 -- being usable as p.weapon when no other main weapon is in hand.
-local SLOT = { weapon = "weapon", bow = "bow", shield = "shield", armor = "armor", wand = "wand", lantern = "lantern" }
+local SLOT = { weapon = "weapon", bow = "bow", shield = "shield", armor = "armor", wand = "wand", lantern = "lantern", grapple = "grapple" }
 -- the off hand holds one of these at a time
 local OFFHAND = { shield = true, wand = true, lantern = true }
 function Game.slotOf(it)
@@ -332,7 +332,7 @@ end
 
 function Game.hero() return D.heroById[G.hero or "warrior"] end
 
--- hero: "warrior" (default), "mage" or "amazon" (D.heroes)
+-- hero: "warrior" (default), "mage", "amazon" or "hook" (D.heroes)
 function Game.newRun(save, level, hero)
   local lg = save.legacy
   local h = D.heroById[hero or "warrior"] or D.heroes[1]
@@ -448,7 +448,7 @@ local function now() return love and love.timer and love.timer.getTime() or 0 en
 function Game.sneaking() return G and G.p and G.p.sneak or false end
 
 local function hurtMon(m, dmg, quiet)
-  m.lastDmg, m.lastSneak = dmg, not m.awake
+  m.lastDmg, m.lastSneak = dmg, not m.awake or critHit
   m.hp = m.hp - dmg
   m.flash = 0.18
   m.awake = true
@@ -528,11 +528,14 @@ local function knockBack(m, dx, dy)
   elseif G.snares[i] then springSnare(m, i) end
 end
 
-local function attack(m, dx, dy)
+-- crit: The Hook's follow-through on a foe his grapple dragged in. Free (no
+-- energy), double damage, and it counts as a critical for the kill cam.
+local critHit = false
+local function attack(m, dx, dy, crit)
   local p = G.p
   local w = p.weapon
   local wd = w and D.items[w.id]
-  local cost = wd and wd.en or 1
+  local cost = crit and 0 or (wd and wd.en or 1)
   p.lunge = { dx = dx, dy = dy, t = 0.12 }
   hitCtx = { kind = "melee", weapon = w and w.id, dx = dx, dy = dy }
   local tired = p.en < cost
@@ -543,7 +546,9 @@ local function attack(m, dx, dy)
     local dmg = wd and rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) or rnd(1, 2)
     dmg = dmg + math.floor((p.lv - 1) / 2) + (Game.hero().melee or 0)
     if tired then dmg = math.max(1, math.floor(dmg / 2)) end
-    if not target.awake then
+    if crit and target == m then
+      dmg = dmg * 2; Game.fx.float(target.x, target.y - 0.9, "CRITICAL", C.gold)
+    elseif not target.awake then
       if wd and w.id == "dagger" then dmg = dmg * 3; Game.fx.float(target.x, target.y - 0.6, "SNEAK", C.yellow)
       else dmg = dmg * 2; Game.fx.float(target.x, target.y - 0.6, "FIRST STRIKE", C.yellow) end
     end
@@ -556,7 +561,9 @@ local function attack(m, dx, dy)
       if o then hurtMon(o, roll(o)) end
     end end
   else
+    critHit = crit or false
     local dead = hurtMon(m, roll(m))
+    critHit = false
     if not dead and wd and wd.stun and rnd() < 0.35 then m.stun = 2; Game.fx.float(m.x, m.y - 0.6, "STUN", C.cyan) end
     if not dead and wd and wd.knock then knockBack(m, dx, dy) end
     if wd and wd.reach then
@@ -1042,6 +1049,7 @@ function Game.fire()
   if G.dead or G.won then return end
   local p = G.p
   if p.wand then return Game.cast() end
+  if p.grapple then return Game.grapple(p.grapple) end
   if not p.bow then
     if Game.hero().throws then return Game.throw() end
     if (p.weapon and p.weapon.id == "dagger") or has("dagger") then
@@ -1167,17 +1175,23 @@ end
 -- it is dazed (loses its next turn). Ogres, Colossi and bosses are too heavy to
 -- move, so the hook hauls you to the tile beside them instead. 1 energy and 1
 -- durability per throw; wakes the target. Doesn't hurt.
+-- The Hook's Silver Grapple (it.id == "grapple") is the same throw, but it never
+-- wears, stuns the foe for GRAPPLE_STUN turns (heavy foes and bosses only 1:
+-- they shrug it off), and a foe it drags into reach takes a free critical from
+-- his main weapon (double damage, a critical for the kill cam).
 Game.HOOK_RANGE = 6
 Game.HOOK_HEAVY = { ogre = true, colossus = true }
+Game.GRAPPLE_STUN = 2
 local HOOK_LAND_BAD = { lava = true, trap = true, web = true, door = true, surf = true }
 function Game.hookHeavy(m) return Game.HOOK_HEAVY[m.def.id] or m.def.ai == "boss" end
 function Game.grapple(it)
   if Game.locked() then return false end
   if G.dead or G.won then return false end
   local p = G.p
-  it = it or has("hook")
+  it = it or p.grapple or has("hook")
   if not it then msg("No grappling hook") return false end
-  local d = D.items.hook
+  local silver = it.id == "grapple"
+  local d = D.items[it.id]
   if p.en < d.en then msg("Too tired to throw. Wait to catch your breath") return false end
   local m = nearestFoe(Game.HOOK_RANGE)
   if not m then msg("No target in sight") return false end
@@ -1210,19 +1224,26 @@ function Game.grapple(it)
     p.hop = 1
     msg("You haul yourself to the " .. Game.monName(m))
     pickup()
+    if silver then
+      m.stun = math.max(m.stun, 1)
+      Game.fx.float(m.x, m.y - 0.6, "STAGGERED", C.cyan)
+    end
   else
     monMove(m, bx, by)
-    m.stun = math.max(m.stun, 1)
-    Game.fx.float(m.x, m.y - 0.6, "HOOKED", C.cyan)
+    m.stun = math.max(m.stun, silver and Game.GRAPPLE_STUN or 1)
+    Game.fx.float(m.x, m.y - 0.6, silver and "STUNNED" or "HOOKED", C.cyan)
     msg("You drag the " .. Game.monName(m) .. " in")
+    if silver then attack(m, m.x - p.x, m.y - p.y, true) end
   end
   p.attacked = true
   p.sneak = false
-  it.dur = (it.dur or d.dur) - 1
-  if it.dur <= 0 then
-    for i, o in ipairs(p.bag) do if o == it then table.remove(p.bag, i) break end end
-    msg("The hook's rope snaps")
-  elseif it.dur == 4 then msg("The hook's rope is fraying") end
+  if not silver then
+    it.dur = (it.dur or d.dur) - 1
+    if it.dur <= 0 then
+      for i, o in ipairs(p.bag) do if o == it then table.remove(p.bag, i) break end end
+      msg("The hook's rope snaps")
+    elseif it.dur == 4 then msg("The hook's rope is fraying") end
+  end
   endTurn()
   return true
 end
@@ -1347,6 +1368,9 @@ function Game.useItem(it)
     end
     local slot = Game.slotOf(it)
     if d.hero and d.hero ~= G.hero then msg("Only the " .. D.heroById[d.hero].name .. " can use that") return false end
+    -- The Hook: the grapple never leaves his off hand, so nothing else goes there (nor a bow)
+    if slot == "grapple" then return Game.grapple(it) end   -- using it from the bag throws it
+    if p.grapple and (OFFHAND[slot] or slot == "bow") then msg("His off hand holds the grapple") return false end
     if slot == "lantern" and p.lantern == it then   -- the hood: open (bright) or shut (dim and quiet)
       it.closed = not it.closed
       msg(it.closed and "You shutter the lantern" or "You open the lantern's hood")
@@ -1370,7 +1394,7 @@ function Game.useItem(it)
     endTurn()
     return true
   end
-  if it.id == "hook" then return Game.grapple(it) end
+  if it.id == "hook" or it.id == "grapple" then return Game.grapple(it) end
   if it.id == "pick" then
     if G.map.boss then msg("This stone will not yield") return false end
     p.digging = it; msg("Move into a wall to dig")
@@ -1450,6 +1474,7 @@ end
 
 function Game.dropItem(it)
   local p = G.p
+  if p.grapple == it then msg("The grapple never leaves his hand") return false end
   for _, s in ipairs { "weapon", "dagger", "bow", "shield", "armor", "wand", "lantern" } do if p[s] == it then p[s] = nil; it.eq = nil end end
   if it.id == "lantern" then it.closed = nil end   -- set down lit
   for i, o in ipairs(p.bag) do if o == it then table.remove(p.bag, i) break end end

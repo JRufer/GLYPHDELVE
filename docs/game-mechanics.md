@@ -1,6 +1,6 @@
 # GLYPHDELVE: Game Mechanics — Heroes
 
-How the three playable heroes differ: what they start with, what only they can do, and the power-ups (relics) that grow their signature ability. Everything not listed here (hunger, energy, sneaking, shrines, the dungeon itself) works the same for all three and is covered in [gameplay-systems.md](gameplay-systems.md).
+How the four playable heroes differ: what they start with, what only they can do, and the power-ups (relics) that grow their signature ability. Everything not listed here (hunger, energy, sneaking, shrines, the dungeon itself) works the same for all four and is covered in [gameplay-systems.md](gameplay-systems.md).
 
 Data lives in `D.heroes` and `D.items` ([`data.lua`](../data.lua)); the rules are in [`game.lua`](../game.lua). The self-test ([`selftest.lua`](../selftest.lua)) checks every number in the "signature" and "relic" rows below.
 
@@ -16,28 +16,29 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 
 ## 2. At a glance
 
-| | **Warrior** | **Mage** | **Amazon** |
-| :--- | :--- | :--- | :--- |
-| Max health | 20 | 12 | 24 |
-| Max energy | 3 | 3 | 3 |
-| Starting kit | Sword (main hand), Dagger (thrown) | Wand (off hand), Dagger (main hand) | Bow, 2 Arrows, Dagger |
-| Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
-| Melee bonus | none | none | +1 damage on every melee hit |
-| **F** does | Throws a dagger from the bag | Casts a magic bolt | Looses an arrow |
-| Ranged damage (base) | 5–9 (`2.25x` dagger roll, always hits) | 3–6 (wand roll, always hits) | 3–6 (bow roll, 85% hit chance) |
-| Ranged resource | Daggers in bag (or solo dagger in hand) | Mana charges (3, 1 every 7 turns) | Arrows (starts with 2) |
-| Innate projectile recovery | **100%** of thrown daggers drop on kill | N/A (mana recharges over time) | **90%** chance per arrow shot to drop on kill |
-| Signature relic(s) | *(Innate 100% dagger recovery)* | **Focus Crystal**: 1 charge every 5 turns; **Mana Vessel**: +1 max charge | *(Innate 90% arrow recovery)* |
+| | **Warrior** | **Mage** | **Amazon** | **The Hook** |
+| :--- | :--- | :--- | :--- | :--- |
+| Max health | 20 | 12 | 24 | 16 |
+| Max energy | 3 | 3 | 3 | 3 |
+| Starting kit | Sword (main hand), Dagger (thrown) | Wand (off hand), Dagger (main hand) | Bow, 2 Arrows, Dagger | Sword (main hand), Silver Grapple (off hand, always) |
+| Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
+| Melee bonus | none | none | +1 damage on every melee hit | none (but a free critical after each pull) |
+| **F** does | Throws a dagger from the bag | Casts a magic bolt | Looses an arrow | Throws the grapple (so does **G**) |
+| Ranged damage (base) | 5–9 (`2.25x` dagger roll, always hits) | 3–6 (wand roll, always hits) | 3–6 (bow roll, 85% hit chance) | none itself: stuns 2 turns, then a critical (2x) main-weapon hit on a foe it drags in |
+| Ranged resource | Daggers in bag (or solo dagger in hand) | Mana charges (3, 1 every 7 turns) | Arrows (starts with 2) | 1 energy per throw; the grapple never wears out |
+| Innate projectile recovery | **100%** of thrown daggers drop on kill | N/A (mana recharges over time) | **90%** chance per arrow shot to drop on kill | N/A (the grapple comes back on its line) |
+| Signature relic(s) | *(Innate 100% dagger recovery)* | **Focus Crystal**: 1 charge every 5 turns; **Mana Vessel**: +1 max charge | *(Innate 90% arrow recovery)* | none yet |
 
 ## 3. The F key
 
 `Game.fire()` decides what **F** (or the FIRE button) does, in this order:
 
 1. A **wand** is readied: cast a bolt (`Game.cast`). Mage only, since only she can ready a wand.
+1. The **Silver Grapple** is held (`p.grapple`, The Hook only): throw it (`Game.grapple`).
 2. A **bow** is readied: loose an arrow. Any hero who finds a bow can use it.
 3. The **Warrior** (`throws = true`): throws a dagger (`Game.throw`). Requires an equipped main weapon (such as a Sword, Axe, Spear, Mace, Bow, or a solo Dagger in hand). The Mage and Amazon get "Only the Warrior throws daggers".
 
-All three target the nearest visible monster within range, and a sleeping target takes double damage.
+All of them target the nearest visible monster within range, and a sleeping target takes double damage.
 
 ---
 
@@ -120,7 +121,27 @@ The Dagger is there so she has a melee weapon; she cannot throw it.
 
 ---
 
-## 7. Relics (hero power-ups)
+## 7. The Hook
+
+A lean delver with forged silver arms, who fights by dragging foes onto his sword.
+
+| Stat | Value |
+| :--- | :--- |
+| Max health / energy | 16 / 3 |
+| Starting kit | Sword (readied, main hand), Silver Grapple (off hand, always), 2 Food, 1 Medicine |
+| `D.heroes` flags | `grapple = true` |
+
+### Signature: the Silver Grapple
+- **Always equipped**, like the Mage's wand: it sits in its own `grapple` slot (`p.grapple`) and can't be put away, dropped or replaced. Nothing else goes in his off hand: shields, lanterns and bows are refused ("His off hand holds the grapple"). It never wears out.
+- **F** or **G** (or using it from the bag) throws it at the nearest visible foe within **6** tiles (`Game.HOOK_RANGE`) for **1 energy**. It can't be thrown at a foe already within reach.
+- **A hit stuns the foe for 2 turns** (`Game.GRAPPLE_STUN = 2`) and drags it to the free tile beside him.
+- **The follow-through**: a foe dragged into reach is struck at once with his main weapon for a **critical**: double damage, no energy cost, "CRITICAL" over the foe. It counts as a critical for the kill cam (like a First Strike), so it can roll a slow-motion kill.
+- **Heavy foes** (Ogres, Colossi) and **bosses** can't be moved: as with the plain hook, he is hauled to them instead. They are only staggered for **1 turn** and there is no follow-through strike, so a boss can't be stun-locked.
+- He never finds the plain **Grappling Hook** in loot (`nothero = "hook"` on that item); his own is better.
+
+---
+
+## 8. Relics (hero power-ups)
 
 Relics are items of `kind = "relic"`:
 
@@ -138,20 +159,20 @@ Relics are items of `kind = "relic"`:
 
 (For comparison: Food has weight 10, a Sword 3, each charm 1.)
 
-## 8. Technical reference
+## 9. Technical reference
 
 | What | Where |
 | :--- | :--- |
 | Hero definitions (stats, kit, flags) | `D.heroes`, `D.heroById` in `data.lua` |
-| Wand and relic items | `D.items.wand`, `.focus`, `.vessel`, `.huntknife`, `.bandolier`; relic rows in `D.loot` |
+| Wand, grapple and relic items | `D.items.wand`, `.grapple`, `.focus`, `.vessel`, `.huntknife`, `.bandolier`; relic rows in `D.loot` |
 | Run setup from a hero | `Game.newRun(save, level, hero)`; `Game.hero()` returns the current definition |
-| F key dispatch, bolts, arrows, throwing | `Game.fire`, `Game.cast`, `Game.throw` |
+| F key dispatch, bolts, arrows, throwing, the grapple | `Game.fire`, `Game.cast`, `Game.throw`, `Game.grapple` |
 | Mana recharge | `endTurn` (`p.mana`, `p.maxMana`, `p.manaTick`), `Game.manaRecharge()` |
 | Recovery on death | `killMon` (`m.stuck` daggers, `m.arrows` count) |
-| Equipment slots | `Game.slotOf(item)`: `weapon`, `bow`, `shield`, `armor`, `wand` |
+| Equipment slots | `Game.slotOf(item)`: `weapon`, `bow`, `shield`, `armor`, `wand`, `lantern`, `grapple` |
 | Hero art | `PLAYER_BODY`, `HERO_BODIES`, `HERO_SPLIT`, `GEAR` in `tools/glyph_designs.py`; `playerStack` in `render.lua` |
 | Hero select & stats toggle | `openHeroes(level)`, `heroStatLines(h)`, `SHOW_HERO_STATS` in `main.lua` |
-| Test hooks | `GD_HERO=warrior\|mage\|amazon` (with `GD_TEST`), `GD_TITLE=heroes` |
+| Test hooks | `GD_HERO=warrior\|mage\|amazon\|hook` (with `GD_TEST`), `GD_TITLE=heroes` |
 
 ### Adding a hero
 1. Add a row to `D.heroes` (id, name, hp, en, kit, any flags, a one-line `desc`).

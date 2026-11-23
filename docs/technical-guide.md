@@ -251,7 +251,7 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_DEPTH=<1..8>` | Used with `GD_TEST`: immediately jumps to the specified depth (`1`–`8`) on startup. | `GD_TEST=1 GD_DEPTH=8 love .` |
 | `GD_HOUR=<0..24>` | Used with `GD_TEST`: overrides `Game.START_HOUR` to test daytime (`8`), dusk (`18`), or night (`0`) lighting in outdoor biomes. | `GD_TEST=1 GD_HOUR=22 love .` |
 | `GD_TITLE=1` | Used with `GD_TEST`: stays on the Title screen instead of auto-starting a run. | `GD_TEST=1 GD_TITLE=1 love .` |
-| `GD_HERO=warrior\|mage\|amazon` | Used with `GD_TEST`: the hero for the run (default `warrior`). `GD_TITLE=heroes` shows the hero select instead (`GD_SEL` picks the row). `GD_MANA=<n>` sets the Mage's ready charges. | `GD_TEST=5 GD_HERO=mage love .` |
+| `GD_HERO=warrior\|mage\|amazon\|hook` | Used with `GD_TEST`: the hero for the run (default `warrior`). `GD_TITLE=heroes` shows the hero select instead (`GD_SEL` picks the row). `GD_MANA=<n>` sets the Mage's ready charges. | `GD_TEST=5 GD_HERO=mage love .` |
 | `GD_LEVEL=<1..2>` | Used with `GD_TEST`: which level the run starts in (`1` the Thornwood, `2` the Isle of Sands). Combine with `GD_DEPTH`. | `GD_TEST=1 GD_LEVEL=2 GD_DEPTH=3 love .` |
 | `GD_PEEK=1` / `GD_PEEK=start` | Used with `GD_TEST`: the bot stands still. `1` places the player a few tiles in front of the way down (the pyramid door on the island) or the boss; `start` stays at the start (on the island, by the beach). | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=1 love .` |
 | `GD_FRAMES=<n>` | Used with `GD_TEST`: captures `n` frames (every 4th, `frame001.png`...) and quits, for checking animation such as the surf. | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=start GD_FRAMES=48 love .` |
