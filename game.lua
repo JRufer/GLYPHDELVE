@@ -8,7 +8,8 @@ local Game = {}
 local G -- current run state
 Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
   kill = function() return false end, die = function() return false end, levelup = function() end,
-  ankh = function() return false end, win = function() end, grapple = function() return false end }
+  ankh = function() return false end, win = function() end, grapple = function() return false end,
+  chest = function() return false end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -381,7 +382,8 @@ local function gainXP(n)
     msg("Reached level " .. p.lv)
     Game.fx.float(p.x, p.y, "LEVEL UP", C.yellow)
     Game.fx.sfx("level")
-    Game.fx.levelup()
+    Game.fx.levelup(p.lv)   -- with the new level: a real level up (the Ankh's gold pulse passes none)
+    p.blast = true          -- the blast of light throws back every foe in sight (levelBlast, at the end of this turn)
   end
 end
 
@@ -673,6 +675,38 @@ local function monMove(m, nx, ny)
   if G.snares[idx(nx, ny)] then springSnare(m, idx(nx, ny)) end
 end
 
+-- A level up's blast of light knocks every foe in sight one square back from
+-- the hero: straight away if that square is free, else the nearest square to
+-- either side that is still further off. Farthest first, so the near ones have
+-- room. A foe with nowhere to go stays put. Run from endTurn, before the
+-- monsters move, so the action that earned the level has fully resolved.
+local function levelBlast()
+  local p = G.p
+  local function d2(x, y) return (x - p.x) ^ 2 + (y - p.y) ^ 2 end
+  local list = {}
+  for _, m in ipairs(G.mons) do if m.hp > 0 and G.vis[idx(m.x, m.y)] then list[#list + 1] = m end end
+  table.sort(list, function(a, b)
+    local da, db = d2(a.x, a.y), d2(b.x, b.y)
+    if da ~= db then return da > db end
+    if a.y ~= b.y then return a.y < b.y end
+    return a.x < b.x
+  end)
+  local n = 0
+  for _, m in ipairs(list) do
+    local dx = m.x > p.x and 1 or (m.x < p.x and -1 or 0)
+    local dy = m.y > p.y and 1 or (m.y < p.y and -1 or 0)
+    local tries
+    if dx ~= 0 and dy ~= 0 then tries = { { dx, dy }, { dx, 0 }, { 0, dy } }
+    elseif dx ~= 0 then tries = { { dx, 0 }, { dx, 1 }, { dx, -1 } }
+    else tries = { { 0, dy }, { 1, dy }, { -1, dy } } end
+    for _, t in ipairs(tries) do
+      local nx, ny = m.x + t[1], m.y + t[2]
+      if d2(nx, ny) > d2(m.x, m.y) and monFree(nx, ny, m) then monMove(m, nx, ny); n = n + 1 break end
+    end
+  end
+  return n
+end
+
 local function monApproach(m)
   if (m.root or 0) > 0 then return end   -- bolas
   local best, bx, by = 1e9, nil, nil
@@ -839,6 +873,7 @@ local function endTurn()
     p.manaTick = p.manaTick + 1
     if p.manaTick >= Game.manaRecharge() then p.manaTick = 0; p.mana = p.mana + 1 end
   else p.manaTick = 0 end
+  if p.blast then p.blast = nil; if not G.dead then levelBlast() end end   -- a level up this turn: foes in sight are thrown back a square
   if not G.dead then monstersTurn() end
   if p.slow > 0 and not G.dead then
     p.slow = p.slow - 1
@@ -880,6 +915,16 @@ local function openChest(x, y, gilded)
     k.n = k.n - 1
     if k.n <= 0 then for i, it in ipairs(G.p.bag) do if it == k then table.remove(G.p.bag, i) break end end end
   end
+  local near   -- loot already lying around, so the chest cinematic only hides what the chest drops
+  if gilded then
+    near = {}
+    for yy = y - 3, y + 3 do for xx = x - 3, x + 3 do
+      if xx >= 1 and yy >= 1 and xx <= G.map.w and yy <= G.map.h then
+        local it = G.items[idx(xx, yy)]
+        if it then near[it] = true end
+      end
+    end end
+  end
   setTile(x, y, "floor")
   G.items[idx(x, y)] = nil
   -- a gilded chest has a 10% chance to hold the Delver's Pack in place of its first roll
@@ -888,7 +933,8 @@ local function openChest(x, y, gilded)
   if gilded then dropNear(x, y, rollLoot(true)) end
   dropNear(x, y, { id = "gold", n = (gilded and 50 or 10) + rnd(5, 15) * G.depth })
   msg(gilded and "The gilded chest swings open" or "Opened chest")
-  Game.fx.burst(x, y, D.G.CHEST, C.brown)
+  -- a gilded chest is opened on film (cine.lua A.chest); otherwise it just bursts
+  if not (gilded and Game.fx.chest({ x = x, y = y, before = near })) then Game.fx.burst(x, y, D.G.CHEST, C.brown) end
   Game.fx.sfx("chest")
   return true
 end

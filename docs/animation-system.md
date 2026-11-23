@@ -52,6 +52,8 @@ Where they are triggered today:
 | Death cams | `hurtPlayer` in `game.lua` calls `Game.fx.die(ev)` = `Cine.onDeath(ev)` when the hero's hp reaches 0 (`ev.dx, dy` point away from the attacker; 0, 0 for poison, hunger, lava or a trap). Always claimed (100%, even with Kill cam off); starts on the next `Cine.update`, ending any kill cam and bursting kills pending that turn. `main.lua` holds the end screen while `Cine.blocking()`. See 5.1. |
 
 | Grapple drag | `Game.grapple` (a grappling hook that drags a foe in, not a heavy one) calls `Game.fx.grapple(ev)` = `Cine.onGrapple(ev)` **before** logic moves the foe; it plays `A.grapple` at once (every throw, not gated by the Kill cam setting). See 5.2. |
+| Level up | `gainXP` in `game.lua` calls `Game.fx.levelup(lv)`; `main.lua` pulses the gold screen edges and calls `Cine.onLevelUp()`, which plays `levelup` on the next `Cine.update` with nothing else on film (a kill cam for the blow that earned it goes first; dropped if the hero died). Always plays; a press skips to the landing. See 5.3. |
+| Gilded chest | `openChest` in `game.lua` (gilded only) calls `Game.fx.chest(ev)` = `Cine.onChest(ev)` after the loot has dropped; it plays `A.chest` at once and returns true (then the plain burst is skipped). Refused while another sequence runs. See 5.3. |
 | The ending | Picking up a level's prize (`pickup` in `game.lua`) sets `G.won` and calls `Game.fx.win()` = `Cine.onWin()`, which plays `ending` on the stage (section 8). The end screen waits while `Cine.blocking()`, then shows over the stage's held last shot. A fresh press or tap skips to the last 2.5 s. If the device has no GLSL 3 (`Stage.supported()`), nothing plays and the end screen comes up as before. |
 
 `Cine.enabled` (Settings > Kill cam) gates kill cams only. `Cine.force` (`GD_KILLCAM`) makes every kill play one.
@@ -161,6 +163,11 @@ Interpolation is linear per field with the key's ease. The final zoom blend with
 | `splats` | true | Red blots on the lens that drip and fade. |
 | `slam` | true | The grapple drag: a ring of heaved ground where the dragged foe lands (`Gibs.slam`). |
 | `strike` | true | The grapple drag: The Hook's blow lands; a foe it killed bursts and its loot appears. |
+| `ripple` | true or `{ speed, n, scale, life, col }` | A ring of light ripples out over the ground from the hero (`Gibs.ripple`). |
+| `light` | `{ name, seconds, fade }` | A light source (`R.LIGHT[name]`: `levelup`, `chest`...) glowing at the hero, or at the chest on film. Seconds are world time. |
+| `aura` | seconds | White flourishes wind up round the hero in a helix for this long (`Gibs.flourish`, about 34 a second, following the body track's `dz`). |
+| `sparkle` | `{ n, power }` | Gold sparks spill up out of the chest on film (`Gibs.sparkle`). |
+| `pulse` | seconds | The gold screen-edge tint, held this long (`Cine.onPulse` = `Edge.pulse`). |
 | `hole` | true | The climb down: `R.hole` = the hero's tile, so the hero's figure is cut at floor level as it sinks (`drawStack` `o.clip`). |
 
 To add a cue kind, add a line to `fire(c)` in `cine.lua`. Keep it presentational.
@@ -267,6 +274,16 @@ How it stays presentation-only: logic resolves the whole throw at once (the foe 
 
 Test: `GD_TEST=5 GD_HERO=hook GD_KILLCAM=any GD_KCACT=fire GD_KCHP=99 GD_KCDIST=5 GD_KCTIMES="0.12,0.3,0.48,0.6,0.72,0.84,0.96,1.08,1.4" xvfb-run -a -s "-screen 0 1280x720x24" love .` (a foe 5 tiles off that survives the blow; drop `GD_KCHP` for the kill and kill-cam hand-over; `GD_HERO=amazon GD_KCACT=hook` for the plain hook; `GD_LEVEL=2` for sand). `GD_KCHP` sets the test foe's health and `GD_KCDIST` how far off a ranged target stands.
 
+### 5.3 Level up and the gilded chest (`A.levelup`, `A.chest`)
+
+**Level up** (3.05 s, play resumes at 2.55 s). At 0.1 s a blast: a pale-gold flash, the hero white-hot, a shake, and three rings of light rippling out over the ground (`ripple` cues at 0.1, 0.24 and 0.42 s). A `levelup` light (radius 6.5) glows at the hero. The body track lifts them off the ground at 0.45 s and holds them about 0.9 tiles up for two seconds, bobbing and turning a little, while an `aura` of white flourishes winds up round them; they touch down at 2.45 s in a last small ring. The camera pushes in fast (zoom 2.7 by 0.32 s) and drifts round them. The world runs at 0.55 while they float. `seq.edge = 1` shows the screen-edge tint at full strength (other sequences dim it to 0.35), and the `pulse` cue holds the gold edges lit for the float. `seq.heroWhite = true` lets a `white` cue flash the hero outside a death cam.
+
+**Gilded chest** (1.75 s, play resumes at 1.2 s): the smaller moment. The camera pushes in over the hero's shoulder (zoom 3.1) as they bend to the chest. Logic has already cleared the tile and dropped the loot, so the director draws a stand-in (`R.cineChest`, driven by the sequence's `lid` and `fade` tracks) and hides the new loot (`R.hideItems`). At 0.34 s the lid lifts off a core of gold light (`chest` light, a small gold flash, `sparkle`); at 0.98 s the `reveal` cue shows the loot as the chest fades. Plain chests still just burst.
+
+`Cine.selfCheck` asserts both hand back cleanly, the hero ends on the ground, the level up has its ripple and float, and the chest's loot shows by `skipTo`.
+
+Test: `GD_TEST=5 GD_CINE=levelup GD_KCTIMES="0.14,0.3,0.5,0.9,1.4,2.0,2.5,2.8"`; `GD_TEST=5 GD_CHEST=1 GD_KCTIMES="0.2,0.4,0.55,0.8,1.05,1.4"` (puts a gilded chest beside the hero, gives them a key and opens it).
+
 ---
 
 ## 6. Render hooks (`render.lua`)
@@ -280,6 +297,7 @@ Test: `GD_TEST=5 GD_HERO=hook GD_KILLCAM=any GD_KCACT=fire GD_KCHP=99 GD_KCDIST=
 | `R.proxies` | Stand-in actors: `{ id, g, col, x, y, boss, pose, white, gone }`, drawn like monsters with no health pips. |
 | `R.cineProj` | A projectile glyph `{ g, col, x, y, z, rot, glow, s, vx, vy }` with a short trail. |
 | `R.hideItems` | Tile index → true: loot not drawn. |
+| `R.cineChest` | `{ x, y, open, alpha, lx, ly }`: a gilded chest on film, its lid lifted by `open` (0..1) off a core of gold light. |
 | `R.hole` | `{ x, y }` (the `hole` cue): the hero on this tile is cut at floor level (`o.clip`). |
 | `R.cinematic` | True while anything plays (the idle zoom creep waits). |
 | `R.hideMons` | Monster → true: not drawn, its `rx/ry` held where it is (the grapple drag films a stand-in). |
