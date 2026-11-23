@@ -37,6 +37,7 @@ R.proxies = {}              -- cinematic-only actors: a dead monster still on fi
 R.heroPose = nil            -- cinematic pose for the hero (replaces the lunge)
 R.corpse = nil              -- the fallen hero's last pose, kept after the death cinematic
 R.hideItems = nil           -- tile index -> true: loot hidden until a gib reveals it
+R.cineChest = nil           -- { x, y, open, alpha }: a gilded chest still on film, its lid lifting (A.chest)
 R.cineProj = nil            -- a projectile the kill cam rides: { g, col, x, y, z, rot, glow }
 R.hideMons = nil            -- monster -> true: not drawn (a cinematic stand-in is shown instead, the grapple drag)
 R.floatDelay = nil          -- seconds: new floating numbers wait this long (until the filmed strike lands)
@@ -396,6 +397,7 @@ local function satCol(c, f)
 end
 local WHITE = { 1, 1, 1 }
 local NO = {}
+local CHEST_GLOW = { 1.0, 0.90, 0.55 }
 -- A glyph with real thickness: drawn as slices from zb up to zt, dark at the
 -- base and lighter toward the face, with the full-colour face on top. Mirrors
 -- pushStack(..., solid) in tools/glyph3d/glyph3d.js. The slice count adapts to
@@ -930,6 +932,8 @@ R.LIGHT = {
   fire = { r = 5.0, p = 1.0, c = R.FIRE_LIGHT, flick = 0.35, rise = 0.06 },   -- a burst of flame
   fireball = { r = 3.5, p = 0.75, c = R.FIRE_LIGHT, flick = 0.25 },    -- a Cinder Imp's (or the Warden's) spat fire
   fireHit = { r = 3.0, p = 0.8, c = R.FIRE_LIGHT, flick = 0.3, rise = 0.03 },
+  levelup = { r = 6.5, p = 1.15, c = { 1.0, 0.93, 0.70 }, rise = 0.18 },   -- the hero aglow as they rise (A.levelup)
+  chest = { r = 4.2, p = 0.9, c = { 1.0, 0.80, 0.36 }, flick = 0.12, rise = 0.2 },   -- gold light out of a gilded chest (A.chest)
 }
 local pending = {}   -- shots in flight: bursts where they land (the oil's fire, a felled foe) wait for them
 -- a light with no glyph (a flash of light, the glow of a fire), fading out
@@ -1568,6 +1572,15 @@ function R.drawWorld(G, dim)
       end
     end
   end
+  -- a gilded chest being opened on film: logic has already cleared the tile, so
+  -- the cinematic draws it, the lid lifting and turning off a core of gold light
+  local cc = R.cineChest
+  if cc and cc.alpha > 0.01 then
+    local o = cc.open
+    put(GL.CHEST, cc.x, cc.y, 0.2, C.yellow, dim * 0.75, nil, cc.alpha, 0.15 * o)
+    if o > 0.02 then put("cjk:●", cc.x, cc.y, 0.42, CHEST_GLOW, dim, 0.55 + 0.25 * o, cc.alpha * o, 1.3, 0, nil, 0, true) end
+    put(GL.CHEST, cc.x + (cc.lx or 0) * o, cc.y + (cc.ly or 0) * o, 0.55 + 0.55 * o, C.yellow, dim, nil, cc.alpha, 0.2 + 0.4 * o, 0.45 * o)
+  end
   -- cinematic proxies (a slain monster kept on film until its gibs fly) and
   -- foes slain by a shot still in flight (standing until it lands)
   for k = #slain, 1, -1 do if slain[k].at <= R.time then table.remove(slain, k) end end
@@ -1605,7 +1618,7 @@ function R.drawWorld(G, dim)
       end
       -- climbing down (R.hole): the figure is cut at floor level as it sinks into the hole
       local clip = R.hole and R.hole.x == p.x and R.hole.y == p.y and 0.02 or nil
-      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, white = (hp.dying and hp.white) or (not hp.dying and p.flash > 0), pose = hp, solid = R.solid, look = hp.look, alpha = hp.alpha, clip = clip })
+      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, white = hp.white or (not hp.dying and p.flash > 0), pose = hp, solid = R.solid, look = hp.look, alpha = hp.alpha, clip = clip })
     elseif R.detailed then
       drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, solid = R.solid })
     else

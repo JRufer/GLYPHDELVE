@@ -17,6 +17,7 @@ local R, S, Game
 local rng = love.math.newRandomGenerator(os.time())
 local pending, run = nil, nil
 local deathPending   -- the hero fell this turn: the death cam starts on the next update
+local levelPending   -- the hero levelled up: A.levelup plays once nothing else is on film
 local lastStyle, lastDeath
 local vignette
 
@@ -239,6 +240,38 @@ function Cine.onGrapple(ev)
   return true
 end
 
+-- A level up (Game.fx.levelup with the new level): A.levelup plays as soon as
+-- nothing else is on film, so a kill cam for the blow that earned it goes first.
+function Cine.onLevelUp()
+  levelPending = { G = Game.state() }
+  return true
+end
+
+-- A gilded chest opened (Game.fx.chest; logic has already cleared the tile and
+-- dropped its loot): film the lid lifting on a stand-in, the loot hidden until
+-- the `reveal` cue. Returns true when it claims the moment (no plain burst).
+function Cine.onChest(ev)
+  local G = Game.state()
+  if run or pending or deathPending or not G or G.dead or G.won then return false end
+  local p = G.p
+  local dx, dy = ev.x - p.x, ev.y - p.y
+  local dl = math.sqrt(dx * dx + dy * dy)
+  if dl < 1e-6 then dx, dy, dl = 1, 0, 1 end
+  local hide = {}
+  for yy = ev.y - 3, ev.y + 3 do for xx = ev.x - 3, ev.x + 3 do
+    if xx >= 1 and yy >= 1 and xx <= G.map.w and yy <= G.map.h then
+      local i = (yy - 1) * G.map.w + xx
+      local it = G.items[i]
+      if it and not ev.before[it] then hide[i] = true end
+    end
+  end end
+  if not Cine.play(A.chest { side = rng:random() < 0.5 and -1 or 1 },
+    { chest = { x = ev.x, y = ev.y }, at = { p.x + dx * 0.6, p.y + dy * 0.6 },
+      dirx = dx / dl, diry = dy / dl, ang = math.atan2(dy, dx) }) then return false end
+  R.hideItems = hide
+  return true
+end
+
 -- Every cinematic starts here: fill the keyframes, set up the run state.
 -- extra = what this kind of sequence binds (a kill's event and direction...).
 local function begin(seq, G, extra)
@@ -315,14 +348,14 @@ local function finish()
   run = nil
   Cine.active, Cine.current = false, nil
   R.cinematic = false
-  R.rig, R.solid, R.proxies, R.hideItems, R.heroPose, R.cineProj, R.hole = nil, false, {}, nil, nil, nil, nil
+  R.rig, R.solid, R.proxies, R.hideItems, R.heroPose, R.cineProj, R.hole, R.cineChest = nil, false, {}, nil, nil, nil, nil, nil
   for k, v in pairs(GRADE0) do if R.grade[k] ~= nil then R.grade[k] = v end end
   Cine.scale = 1
   S.timeScale(1)
 end
 
 -- drop any cinematic (leaving a run, a new map): the world goes back to normal
-function Cine.reset() pending, deathPending = nil, nil; if run then finish() end; R.corpse = nil; Stage.close() end
+function Cine.reset() pending, deathPending, levelPending = nil, nil, nil; if run then finish() end; R.corpse = nil; Stage.close() end
 
 -- Play a named sequence (A.sequences) or a sequence table now, replacing
 -- whatever is playing. The hero is bound from the current run.
@@ -370,7 +403,7 @@ local function fire(c)
   if c.sfx then S.play(c.sfx) end
   if c.white then
     for _, px in ipairs(run.proxies) do px.whiteUntil = run.t + c.white end
-    if run.dying then run.heroWhiteUntil = run.t + c.white end
+    if run.dying or run.seq.heroWhite then run.heroWhiteUntil = run.t + c.white end
   end
   if c.bleed then   -- the hero's blood, along the blow (b.turn = degrees off it)
     local b, hx, hy = c.bleed, heroAt()
@@ -392,6 +425,21 @@ local function fire(c)
     gib(c)
   end
   if c.reveal then R.hideItems = nil end
+  -- light effects (the level up, the gilded chest): at the hero, or at the chest on film
+  local ch = run.chest
+  if c.ripple then   -- a ring of light rippling out over the ground from the hero
+    local hx, hy = heroAt()
+    local o = type(c.ripple) == "table" and c.ripple or {}
+    Gibs.ripple(R, hx, hy, { rng = rng, speed = o.speed, life = o.life, col = o.col, n = o.n, scale = o.scale })
+  end
+  if c.light then    -- { name (R.LIGHT), seconds, fade }: a light source glowing there
+    local lx, ly = heroAt()
+    if ch then lx, ly = ch.x, ch.y end
+    R.lightPart(lx, ly, R.LIGHT[c.light[1]], c.light[2], c.light[3])
+  end
+  if c.aura then run.aura = { till = run.t + c.aura, acc = 0, ph = rng:random() * 6.283 } end   -- white flourishes winding up round the hero
+  if c.sparkle and ch then Gibs.sparkle(R, ch.x, ch.y, { rng = rng, n = c.sparkle.n, power = c.sparkle.power }) end
+  if c.pulse and Cine.onPulse then Cine.onPulse(c.pulse) end   -- the gold screen edges, held this long (edge.lua)
   local gr = run.grap
   if c.slam and gr then Gibs.slam(R, gr.x1, gr.y1, { soil = gr.soil, rng = rng }) end
   if c.strike and gr and gr.kill and not gr.handed then   -- the follow-through felled it
@@ -490,13 +538,18 @@ function Cine.update(dt)
     startDeath(d)
   end
   if pending and not run then local p = pending; pending = nil; start(p) end
+  if levelPending and not run then   -- the level up waits its turn (a kill cam first), and not for the dead
+    local l, G = levelPending, Game.state()
+    levelPending = nil
+    if G == l.G and G and not G.dead and not G.won then Cine.play("levelup") end
+  end
   if not run then Cine.scale = 1; return dt end
   local seq = run.seq
   if run.skip then
     run.skip.t = run.skip.t + dt
     Cine.scale = 1
     S.timeScale(1)
-    R.heroPose, R.cineProj, R.rope = nil, nil, nil
+    R.heroPose, R.cineProj, R.rope, R.cineChest = nil, nil, nil, nil
     if run.skip.t >= 0.25 then finish() end
     return dt
   else
@@ -537,6 +590,22 @@ function Cine.update(dt)
     hp.look = scalarAt(seq.look, t)
   end
   R.heroPose = hp
+  -- white flourishes winding up round the floating hero (the `aura` cue)
+  local au = run.aura
+  if au and t < au.till then
+    au.acc = au.acc + dt * 34
+    local hx, hy = heroAt()
+    while au.acc >= 1 do
+      au.acc = au.acc - 1
+      au.ph = au.ph + 2.4   -- about the golden angle: successive sparks wind round in a helix
+      Gibs.flourish(R, hx, hy, { rng = rng, ph = au.ph, z = (hp and hp.dz or 0) * 0.6 })
+    end
+  end
+  -- the gilded chest on film: its lid lifts, then it fades as the loot appears
+  if run.chest and seq.lid then
+    R.cineChest = { x = run.chest.x, y = run.chest.y, open = scalarAt(seq.lid, t), alpha = scalarAt(seq.fade, t),
+      lx = run.dirx * 0.28, ly = run.diry * 0.28 }
+  end
   -- the doomed monster flinches as the blow comes, then is knocked back
   local G = run.G
   for _, px in ipairs(run.grap and {} or run.proxies) do
@@ -791,6 +860,26 @@ function Cine.selfCheck()
       for _, c in ipairs(seq.cues) do assert(c.t >= 0 and c.t <= seq.post, "grapple: cue outside the sequence") end
       n = n + 1
     end
+  end
+  -- the level up: the hero lands again, the camera and clock hand back; the gilded chest likewise,
+  -- and its loot is shown before play resumes
+  for _, name in ipairs { "levelup", "chest" } do
+    local seq = name == "chest" and A.chest { side = 1 } or A.sequences.levelup()
+    local dz, peak = 0, 0
+    for _, k in ipairs(seq.body) do dz = k.dz or dz; peak = math.max(peak, dz) end
+    assert(dz == 0, name .. ": the hero must end on the ground")
+    assert(seq.unlock <= seq.post and seq.skipTo and seq.cam[1].w == 0 and seq.cam[#seq.cam].w == 0 and seq.time[#seq.time][2] == 1, name .. ": hand back")
+    for i = 2, #seq.cam do assert(seq.cam[i].t > seq.cam[i - 1].t, name .. ": camera keys out of order") end
+    local shown, rippled
+    for _, c in ipairs(seq.cues) do
+      assert(c.t >= 0 and c.t <= seq.post, name .. ": cue outside the sequence")
+      if c.light then assert(R.LIGHT[c.light[1]], name .. ": unknown light") end
+      if c.reveal and c.t <= seq.skipTo then shown = true end
+      if c.ripple then rippled = true end
+    end
+    if name == "chest" then assert(shown and seq.lid and seq.fade and seq.fade[#seq.fade][2] == 0, "chest: the loot must show and the stand-in go")
+    else assert(rippled and peak > 0.5, "levelup: a blast of light and a hero in the air") end
+    n = n + 1
   end
   local intro = A.sequences.intro()
   assert(intro.skipTo and intro.look and intro.hud == "hold", "intro sequence")

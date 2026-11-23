@@ -282,6 +282,20 @@ return function(save)
   G.mons, G.monAt = {}, {}
   m = foe("ogre", sx + 5, sy); m.stun = 9; p.x = sx + 6; p.en = 9
   Game.act(-1, 0); assert(m.x == sx + 5, "an ogre doesn't budge")
+  -- Level up: the blast knocks every foe in sight one square back from the hero
+  G.mons, G.monAt = {}, {}
+  sx, sy = fresh()
+  do
+    p.x, p.rx = sx + 3, sx + 3
+    local a, b = foe("rat", sx + 4, sy), foe("rat", sx + 2, sy)
+    a.hp = 1; b.stun = 9
+    p.xp = 40 * p.lv - 1; p.en = 9; Game.computeFOV()
+    local lv0 = p.lv
+    Game.act(1, 0)
+    assert(p.lv == lv0 + 1 and not p.blast, "the kill levels the hero up, and the blast is spent")
+    assert(b.x == sx + 1 and b.y == sy, "a level up knocks a foe in sight back one square")
+  end
+  G.mons, G.monAt = {}, {}
   -- Bolas: roots a foe in place for 3 turns; bosses snap the cords
   sx, sy = fresh()
   m = foe("rat", sx + 2, sy); Game.computeFOV()

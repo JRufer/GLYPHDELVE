@@ -6,14 +6,16 @@
 -- Drawn in window pixels after R.finish, under the cinematic overlays.
 local Edge = {}
 
--- Peak opacities are deliberately low: the tint should be felt more than seen.
-local POISON = { 0.45, 0.95, 0.40, 0.13 }   -- r, g, b, alpha
-local HURT   = { 0.95, 0.20, 0.16, 0.16 }
-local GOLD   = { 1.00, 0.84, 0.40, 0.24 }
+-- Peak opacities stay low; the tints read through deeper colour and wide bands
+-- that reach well in toward the centre, not through opacity.
+local POISON = { 0.30, 0.82, 0.26, 0.16 }   -- r, g, b, alpha
+local HURT   = { 0.82, 0.11, 0.09, 0.19 }
+local GOLD   = { 0.96, 0.72, 0.22, 0.27 }
 local LOW_HP = 0.30                          -- fraction of max HP where the red starts
 
 local lv = { poison = 0, hurt = 0 }           -- eased 0..1 levels, so states fade in and out
 local gold = -1                               -- seconds since the last level-up pulse (<0: none)
+local goldHold = 0                            -- seconds the pulse stays up, breathing, before it fades
 local t = 0
 local masks, mw, mh = {}, 0, 0
 
@@ -51,7 +53,9 @@ local function approach(v, target, dt, up, down)
 end
 
 -- A level up: one gold pulse that rises fast and fades out over about 1.4 s.
-function Edge.pulse() gold = 0 end
+-- hold (optional): seconds it stays up, gently pulsing, before that fade (the
+-- level-up cinematic keeps it lit while the hero floats).
+function Edge.pulse(hold) gold, goldHold = 0, hold or 0 end
 
 function Edge.reset() lv.poison, lv.hurt, gold = 0, 0, -1 end
 
@@ -66,7 +70,7 @@ function Edge.update(dt, G, playing)
   end
   lv.poison = approach(lv.poison, poison, dt, 0.6, 1.0)
   lv.hurt = approach(lv.hurt, hurt, dt, 0.5, 1.2)
-  if gold >= 0 then gold = gold + dt; if gold > 1.6 then gold = -1 end end
+  if gold >= 0 then gold = gold + dt; if gold > 1.6 + goldHold then gold = -1 end end
 end
 
 local function draw(img, c, a, ww, wh)
@@ -90,17 +94,18 @@ function Edge.draw(dim)
   -- to the red, so the two never mix into a muddy olive
   local ring = math.min(1, lv.hurt * 1.6)
   local pa = POISON[4] * lv.poison * breathe * dim
-  draw(mask(0.20), POISON, pa * (1 - ring), ww, wh)
-  draw(mask(0.24, 0.09), POISON, pa * ring * 1.6, ww, wh)
+  draw(mask(0.32), POISON, pa * (1 - ring), ww, wh)
+  draw(mask(0.38, 0.12), POISON, pa * ring * 1.6, ww, wh)
   -- low health: lub-dub about once a second; narrower when poison is showing
   local ph = (t * 1.05) % 1
   local beat = math.exp(-ph * 9) + 0.6 * math.exp(-math.max(0, ph - 0.2) * 9) * (ph >= 0.2 and 1 or 0)
-  local hw = lv.poison > 0.3 and 0.12 or 0.17
+  local hw = lv.poison > 0.3 and 0.17 or 0.27
   draw(mask(hw), HURT, HURT[4] * lv.hurt * (0.7 + 0.45 * beat) * dim, ww, wh)
   -- level up: quick rise (0.12 s), long ease out
   if gold >= 0 then
-    local k = gold < 0.12 and gold / 0.12 or math.exp(-(gold - 0.12) * 3.2)
-    draw(mask(0.24), GOLD, GOLD[4] * k * dim, ww, wh)
+    local after = gold - 0.12 - goldHold
+    local k = gold < 0.12 and gold / 0.12 or (after < 0 and 0.86 + 0.14 * math.cos((gold - 0.12) * 7.5) or math.exp(-after * 3.2))
+    draw(mask(0.36), GOLD, GOLD[4] * k * dim, ww, wh)
   end
   lg.pop()
 end

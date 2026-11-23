@@ -684,6 +684,95 @@ function A.grapple(o)
   }
 end
 
-A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor, ending = A.ending, turnaround = A.turnaround }
+-- LEVEL UP: a blast of light ripples out from the hero, who glows like a lamp
+-- and floats up off the ground for two seconds in a helix of white flourishes
+-- while the camera pushes in fast; then they settle and play resumes.
+-- Triggered by Game.fx.levelup(lv) -> Cine.onLevelUp (after any kill cam).
+function A.levelup()
+  local pi = math.pi
+  local UP = 2.0   -- seconds off the ground
+  local land = 0.45 + UP
+  return {
+    name = "Level up", pre = 0, post = land + 0.6, unlock = land + 0.1, skipTo = land + 0.1, hud = "hold",
+    heroWhite = true, edge = 1,
+    body = {
+      { t = 0 },
+      { t = 0.1, sq = 0.94, kneel = 0.12, ease = "outQuad" },              -- gathers
+      { t = 0.45, dz = 0.2, sq = 1.03, kneel = 0, ease = "inQuad" },       -- lifts off
+      { t = 0.95, dz = 0.9, sq = 1, rot = 0.10, ease = "outCubic" },       -- rises
+      { t = 1.45, dz = 0.82, rot = -0.08, ease = "inOutSine" },            -- floats, turning a little
+      { t = 1.95, dz = 0.92, rot = 0.06, ease = "inOutSine" },
+      { t = land - 0.1, dz = 0.80, rot = 0, ease = "inOutSine" },
+      { t = land, dz = 0, ease = "inQuad" },                                -- comes down
+      { t = land + 0.08, sq = 0.95, kneel = 0.15, ease = "outQuad" },      -- lands
+      { t = land + 0.3, sq = 1, kneel = 0, ease = "outQuad" },
+    },
+    cam = {
+      { t = 0, w = 0, focus = "hero", zoom = 1, h = 9, la = pi * 0.5, lr = 0, roll = 0, tilt = 1, sway = 1 },
+      { t = 0.32, w = 1, zoom = 2.7, h = 7.2, la = pi * 0.5 - 0.35, lr = 1.5, ease = "outCubic" },   -- the quick push in
+      { t = land - 0.1, zoom = 3.0, h = 6.8, la = pi * 0.5 + 0.35, lr = 1.7, ease = "inOutSine" },    -- drifting round them
+      { t = land + 0.6, w = 0, zoom = 1, h = 9, lr = 0, ease = "inOutCubic" },
+    },
+    time = { { 0, 1 }, { 0.12, 0.55, "outQuad" }, { land - 0.2, 0.55 }, { land + 0.1, 1, "inQuad" } },
+    grade = {
+      { t = 0 },
+      { t = 0.12, glow = 2.1, bright = 1.12, vig = 0.1, bars = 0.05, sat = 1.1, ease = "outQuad" },
+      { t = 0.6, glow = 1.6, bright = 1.04, vig = 0.15, bars = 0.07, sat = 1.1, ease = "outQuad" },   -- a light vignette: the gold edges show through
+      { t = land, glow = 1.5, vig = 0.15, bars = 0.07, sat = 1.1 },
+      { t = land + 0.6, ease = "inOutQuad" },
+    },
+    cues = {
+      -- the blast: a flash, the hero white-hot, three rings of light rippling out
+      { t = 0.1, flash = { 1, 0.95, 0.75, 0.42, 0.4 }, white = 0.16, shake = 0.3, sfx = "ring", pulse = UP },
+      { t = 0.1, light = { "levelup", 1.7, 0.5 }, ripple = { speed = 6.5, n = 52, scale = 1.7 } },
+      { t = 0.24, ripple = { speed = 5.2, n = 44, col = { 1, 0.90, 0.55 } } },
+      { t = 0.42, ripple = { speed = 4.0, n = 36, scale = 1.2 }, sfx = "swell" },
+      { t = 0.15, aura = land - 0.45 },                        -- white flourishes while they float
+      { t = 1.3, ripple = { speed = 2.6, n = 30, scale = 1.0, life = 0.9, col = { 1, 0.90, 0.55 } } },
+      { t = land, ripple = { speed = 3.4, n = 30, scale = 1.1, life = 0.5 }, sfx = "step" },   -- touching down
+    },
+  }
+end
+
+-- THE GILDED CHEST: a smaller moment. The camera pushes in over the hero's
+-- shoulder as they bend to the chest; the lid lifts off a core of gold light
+-- and sparks spill up out of it; the chest fades as its loot appears.
+-- Triggered by Game.fx.chest -> Cine.onChest (extra.chest = its tile).
+function A.chest(o)
+  local pi, s = math.pi, (o and o.side) or 1
+  return {
+    name = "Gilded chest", pre = 0, post = 1.75, unlock = 1.2, skipTo = 1.2, hud = "hold", side = s,
+    lid = { { 0.3, 0 }, { 0.62, 1, "outBack" } },          -- how far the lid has lifted (0..1)
+    fade = { { 0.95, 1 }, { 1.2, 0, "inQuad" } },           -- the stand-in's alpha
+    body = {
+      { t = 0 },
+      { t = 0.28, fwd = 0.16, kneel = 0.32, sq = 0.97, ease = "outQuad" },   -- bends to the lock
+      { t = 0.5, fwd = 0.08, kneel = 0.2, ease = "outQuad" },                -- rocks back as it opens
+      { t = 1.0, fwd = 0.08, kneel = 0.2 },
+      { t = 1.4, fwd = 0, kneel = 0, sq = 1, ease = "inOutQuad" },
+    },
+    cam = {
+      { t = 0, w = 0, focus = "at", zoom = 1, h = 9, la = pi, lr = 0, roll = 0, tilt = 1, sway = 1 },
+      { t = 0.34, w = 1, zoom = 3.1, h = 6.4, la = pi + 0.7 * s, lr = 1.7, ease = "outCubic" },
+      { t = 1.15, zoom = 3.4, h = 6.2, la = pi + 0.95 * s, ease = "inOutSine" },
+      { t = 1.75, w = 0, zoom = 1, h = 9, lr = 0, ease = "inOutCubic" },
+    },
+    time = { { 0, 1 }, { 0.36, 0.5, "outQuad" }, { 0.95, 0.5 }, { 1.2, 1, "inQuad" } },
+    grade = {
+      { t = 0 },
+      { t = 0.4, glow = 1.7, vig = 0.3, bars = 0.04, ease = "outQuad" },
+      { t = 1.1, glow = 1.4, vig = 0.3, bars = 0.04 },
+      { t = 1.75, ease = "inOutQuad" },
+    },
+    cues = {
+      { t = 0.34, light = { "chest", 0.75, 0.35 }, sparkle = { n = 30 }, flash = { 1, 0.85, 0.4, 0.16, 0.3 }, sfx = "coin" },
+      { t = 0.6, sparkle = { n = 14, power = 0.7 } },
+      { t = 0.98, reveal = true, sparkle = { n = 18, power = 0.8 }, sfx = "pickup" },
+    },
+  }
+end
+
+A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor, ending = A.ending, turnaround = A.turnaround,
+  levelup = A.levelup }
 
 return A

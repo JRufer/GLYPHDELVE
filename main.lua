@@ -59,7 +59,7 @@ local function closeMenu() menu = nil end
 Game.ui.menu, Game.ui.close = openMenu, closeMenu
 Game.fx.float, Game.fx.burst, Game.fx.shake, Game.fx.shot = R.float, R.burst, R.shake, R.shot
 Game.fx.sfx = S.play
-Game.fx.levelup = Edge.pulse   -- screen edges pulse gold (edge.lua)
+Game.fx.levelup = function() Edge.pulse() end   -- screen edges pulse gold (edge.lua)
 -- kill cam (cine.lua): some kills replay in slow motion; never under the headless self-test
 Cine.init { R = R, S = S, Game = Game }
 local deathFilmed = false
@@ -70,6 +70,11 @@ if not os.getenv("GD_LOGIC") then
   Game.fx.ankh = Cine.onAnkh   -- the Ankh saves the hero: A.notyet
   Game.fx.grapple = Cine.onGrapple   -- a grapple drag: the hook, the ground heaving up, the strike (A.grapple)
   Game.fx.win = Cine.onWin     -- the ending: the heroes at a campfire at sunset (A.ending, on the 3D stage)
+  -- a level up: the hero rises in a blast of light (A.levelup); its `pulse` cue lights the gold
+  -- edges. The Ankh's "not yet" (no level passed) only pulses the edges.
+  Cine.onPulse = Edge.pulse
+  Game.fx.levelup = function(lv) Edge.pulse(); if lv then Cine.onLevelUp() end end
+  Game.fx.chest = Cine.onChest   -- opening a gilded chest: a close-up, gold light and sparks (A.chest)
 end
 Game.locked = Cine.blocking
 -- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
@@ -592,6 +597,18 @@ function love.load()
       end
       Game.computeFOV(); R.snapCam(G)
     end
+    if os.getenv("GD_CHEST") then   -- GD_CHEST=1: a gilded chest beside the hero (who is given a key), opened on film
+      local Gen, p = require "gen", G.p
+      for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, -1 } } do
+        local x, y = p.x + d[1], p.y + d[2]
+        if Gen.walk[Gen.get(G.map, x, y)] and not G.monAt[(y - 1) * G.map.w + x] and not G.items[(y - 1) * G.map.w + x] then
+          Gen.set(G.map, x, y, "gchest")
+          Game.addItem(Game.newItem("key"))
+          kcPlan = { act = "melee", dx = d[1], dy = d[2] }
+          break
+        end
+      end
+    end
     if os.getenv("GD_KILLCAM") then
       local p, ranged = G.p, (os.getenv("GD_KCACT") or "melee") ~= "melee"   -- melee | fire | throw | oil | hook
       local def = D.monById[os.getenv("GD_KCMON") or "skel"] or D.monsters[1]
@@ -1108,7 +1125,7 @@ function love.draw()
   R.finish()
   if state == "title" and not menu then local L = titleLayout(); Logo.draw(L.cx, L.logoY, L.logoW) end
   if menu and menu.portraits then drawCodexPortrait() end
-  if state ~= "title" and not Cine.stage() then Edge.draw(Cine.active and 0.35 or 1) end   -- status tint at the screen edges
+  if state ~= "title" and not Cine.stage() then Edge.draw(Cine.active and (Cine.current.edge or 0.35) or 1) end   -- status tint at the screen edges
   Cine.draw()
   if not Cine.hudHidden() and not (Cine.stage() and state == "play") then T.draw() end
 end
