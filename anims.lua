@@ -559,6 +559,53 @@ function A.compose(strikeId, styleId, o)
 end
 
 -- named sequences for Cine.play
-A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor }
+-- THE ENDING ---------------------------------------------------------------
+-- After the run is won: the three heroes round a campfire on a hilltop at the
+-- forest's edge, talking while the sun sets behind the ridges. It plays on the
+-- stage (stage.lua, a real 3D view with a sky) rather than the play camera, in
+-- six shots. The stage holds its last shot behind the victory screen.
+-- stage.shots: { t, a, b, ease } a slow move from framing a to b, cut at the next
+-- shot. tg = { "fire" | hero, dx, height, dz } is what the camera looks at;
+-- c = { polar, azimuth, distance }. beats: { from, to, speaker }; between them
+-- everyone watches the sun. sun: { t, height } (the sine of its elevation).
+function A.ending()
+  local L = 36
+  return {
+    name = "Ending", pre = 0, post = L, unlock = L, skipTo = L - 2.5,
+    cam = { { t = 0, w = 0 } },
+    time = { { 0, 1 } },
+    grade = { { t = 0, bright = 0 }, { t = 1.5, bright = 1, ease = "outQuad" } },
+    cues = {},   -- the win's own chime has just played
+    stage = {
+      set = "campfire", length = L, hold = true,
+      shots = {
+        { t = 0, a = { tg = { "fire", 0, 0.9, -0.5 }, c = { 1.33, 0.05, 8.6 } }, b = { tg = { "fire", 0, 0.88, -0.3 }, c = { 1.36, 0.12, 6.6 } } },   -- wide: the camp, the sun
+        { t = 6, a = { tg = { "warrior" }, c = { 1.38, -0.5, 3.3 } }, b = { tg = { "warrior" }, c = { 1.38, -0.38, 2.8 } } },                          -- the Warrior speaks
+        { t = 11, a = { tg = { "fire", 0.1, 0.75, -0.9 }, c = { 1.39, 0.14, 3.3 } }, b = { tg = { "fire", 0.1, 0.75, -0.9 }, c = { 1.39, 0.04, 3.0 } } }, -- the Mage, over the fire
+        { t = 16, a = { tg = { "amazon" }, c = { 1.37, -0.05, 3.0 } }, b = { tg = { "amazon" }, c = { 1.37, -0.2, 2.7 } } },                            -- the Amazon's story
+        { t = 21, a = { tg = { "fire", -0.3, 0.75, -0.6 }, c = { 1.47, 0.36, 5.4 } }, b = { tg = { "fire", -0.3, 0.7, -0.6 }, c = { 1.47, 0.3, 4.7 } } }, -- low: the sun goes down
+        { t = 27, ease = true, a = { tg = { "fire", 0, 0.85, -0.3 }, c = { 1.41, 0.32, 4.6 } }, b = { tg = { "fire", 0, 0.9, -0.5 }, c = { 1.33, 0.05, 8.6 } } }, -- crane out into dusk
+      },
+      beats = { { 6.4, 10.8, "warrior" }, { 11.3, 15.8, "mage" }, { 16.3, 20.6, "amazon" }, { 28.0, 30.6, "warrior" } },
+      laughs = { { 19.6, 20.6, "amazon", 0.06 }, { 20.0, 20.8, "warrior", 0.03 } },
+      sun = { { 0, 0.068 }, { 21, 0.038 }, { 27.5, -0.025 }, { 36, -0.08 } },
+    },
+  }
+end
+
+-- An art review on the stage, not used in play: GD_TEST=5 GD_CINE=turnaround.
+-- The heroes turn together every 2.5 s: left, away to the left (their backs),
+-- right, away to the right.
+function A.turnaround()
+  return {
+    name = "Turnaround", pre = 0, post = 10, unlock = 10,
+    cam = { { t = 0, w = 0 } }, time = { { 0, 1 } }, grade = { { t = 0 } }, cues = {},
+    stage = { set = "turnaround", length = 10,
+      cam = { 1.36, 0, 5.4 },
+      turns = { { 0, -10, 0 }, { 2.5, -3, -10 }, { 5, 10, 0 }, { 7.5, 3, -10 } } },
+  }
+end
+
+A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor, ending = A.ending, turnaround = A.turnaround }
 
 return A

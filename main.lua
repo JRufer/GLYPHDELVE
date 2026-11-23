@@ -68,6 +68,7 @@ if not os.getenv("GD_LOGIC") then
   -- every death is filmed (anims.lua: fallen, kneel, spin); the end screen waits for it
   Game.fx.die = function(ev) deathFilmed = Cine.onDeath(ev); return deathFilmed end
   Game.fx.ankh = Cine.onAnkh   -- the Ankh saves the hero: A.notyet
+  Game.fx.win = Cine.onWin     -- the ending: the heroes at a campfire at sunset (A.ending, on the 3D stage)
 end
 Game.locked = Cine.blocking
 -- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
@@ -660,6 +661,22 @@ local function testDrive(dt)
     kcPlan = kcPlan or {}
     Cine.play(cineName)
   end
+  -- GD_WIN=1: win the run (the ending plays, stills at GD_KCTIMES, then the victory
+  -- screen over its last shot as kcover.png); GD_WIN=skip: skip the ending at once
+  local winMode = os.getenv("GD_WIN")
+  if winMode and state == "play" and frame == 40 and not G.won then
+    kcPlan = kcPlan or {}
+    G.won = true; Game.fx.win()
+    print("WIN", Cine.current and Cine.current.name)
+  end
+  if winMode == "skip" and frame == 70 then love.keypressed("space", "space", false); print("SKIP", Cine.time()) end
+  if winMode and kcStarted and not Cine.active then
+    if state == "over" and endT > 1.2 then
+      love.graphics.captureScreenshot("kcover.png"); print("KC over", state, "stage", Cine.stage())
+      kcPlan = nil; winMode = nil; love.event.quit()
+    end
+    return
+  end
   if kcPlan then   -- GD_KILLCAM / GD_CINE: strike (or play), then stills through the cinematic
     if frame % 70 == 40 and not Cine.active and not kcStarted and not cineName then
       local a = kcPlan.act
@@ -756,13 +773,14 @@ local waterMap, waterList, waterAt, waterNear = nil, nil, nil, 0
 -- which music track fits the scene (sfx.lua crossfades between them):
 -- the title screen pans across level 1's forest, so it shares the forest theme
 local function musicFor()
-  if state == "title" then return "forest" end
+  if state == "title" or Cine.stage() then return "forest" end   -- the ending sits at the forest's edge
   if state ~= "play" or not G or not G.map then return nil end
   local up = D.outdoor[G.map.biome]
   if (G.level or 1) == 1 then return up and "forest" or "dungeon" end
   return up and "desert" or "caves"
 end
 local function ambience()
+  if Cine.stage() then return nil end
   if state ~= "play" or not G or not G.map then return nil end
   local m = G.map
   if (G.level or 1) == 1 then
@@ -802,6 +820,7 @@ function love.update(dt)
   local wdt = Cine.update(dt)       -- world time: slowed or frozen by a kill cam
   R.update(wdt, G, dt)
   Cine.late()
+  Cine.tickStage(dt)                -- the ending's last shot stays alive behind the victory screen
   Edge.update(dt, G, state == "play")
   if state ~= "over" then S.setMusic(musicFor()) end   -- the end screen keeps the run's tune
   S.update(dt, ambience())
@@ -1050,13 +1069,14 @@ end
 
 function love.draw()
   R.begin()
-  R.drawWorld(G, state == "title" and 0.55 or 1)
+  if Cine.stage() then Cine.drawStage(R.grade.bright)   -- the ending: the 3D stage replaces the play view
+  else R.drawWorld(G, state == "title" and 0.55 or 1) end
   R.beginUI()
   if state == "title" then
     R.veil(0.2)
     if not menu then drawTitle() end   -- the logo itself is drawn after R.finish, at full resolution
   else
-    if state == "play" and not menu and not Cine.hudHidden() then R.drawHud(G) end   -- a menu covers the HUD
+    if state == "play" and not menu and not Cine.hudHidden() and not Cine.stage() then R.drawHud(G) end   -- a menu covers the HUD
     if state == "over" then R.veil(math.min(0.8, endT * 0.8)); drawOver() end
   end
   if menu then
@@ -1083,9 +1103,9 @@ function love.draw()
   R.finish()
   if state == "title" and not menu then local L = titleLayout(); Logo.draw(L.cx, L.logoY, L.logoW) end
   if menu and menu.portraits then drawCodexPortrait() end
-  if state ~= "title" then Edge.draw(Cine.active and 0.35 or 1) end   -- status tint at the screen edges
+  if state ~= "title" and not Cine.stage() then Edge.draw(Cine.active and 0.35 or 1) end   -- status tint at the screen edges
   Cine.draw()
-  if not Cine.hudHidden() then T.draw() end
+  if not Cine.hudHidden() and not (Cine.stage() and state == "play") then T.draw() end
 end
 
 local moves = {
@@ -1127,6 +1147,8 @@ local function handleKey(key, isrepeat)
       elseif n == "Quit" then love.event.quit() end
     elseif key == "escape" then love.event.quit() end
   elseif state == "play" then
+    -- the ending can be skipped (a fresh press jumps to its last moments)
+    if G.won and Cine.active and Cine.blocking() and not isrepeat then Cine.skip() end
     if G.dead or G.won then return end
     -- a cinematic (level intro, kill cam): a fresh press skips it (the intro cuts
     -- straight to its pull-back); once it has let go, the press also plays on
@@ -1176,6 +1198,7 @@ local function tapAt(cx, cy)   -- UI units
     local L = titleLayout()
     local i = math.floor((cy - L.listY + 2) / L.rowH) + 1
     if cy >= L.listY - 2 and cx >= L.lx - 24 and cx <= L.lx + 120 and titleItems[i] then titleSel = i; handleKey("return", false) end
+  elseif state == "play" and G.won and Cine.active then Cine.skip()   -- a tap skips the ending
   elseif state == "over" then
     handleKey("return", false)
   end
