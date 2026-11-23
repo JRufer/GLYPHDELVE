@@ -15,6 +15,7 @@ D.C = {
   ember = {1.0, 0.45, 0.12}, grey = {0.62, 0.62, 0.62}, dgrey = {0.36, 0.36, 0.37},
   teal = {0.25, 0.60, 0.55}, moss = {0.45, 0.55, 0.30},
   sand = {0.86, 0.72, 0.46}, dsand = {0.62, 0.50, 0.30}, lapis = {0.25, 0.42, 0.80},
+  steel = {0.80, 0.85, 0.90},   -- polished silver (The Hook's grapple)
 }
 
 -- custom 8x8 glyphs, stored in the atlas at byte codes 128+

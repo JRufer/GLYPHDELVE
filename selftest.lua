@@ -101,6 +101,9 @@ return function(save)
     assert(#G.mons == 0, "foe would not die")
   end
   assert(#D.heroes == 4)
+  -- every item and monster names a colour that exists (a nil one crashes the renderer)
+  for id, d in pairs(D.items) do assert(type(d.col) == "table", "item " .. id .. " has no colour") end
+  for _, d in ipairs(D.monsters) do assert(type(d.col) == "table", "monster " .. d.id .. " has no colour") end
   -- Mage: 3 charges, one per bolt, one back every 7 turns (5 with the Focus Crystal), Mana Vessel adds one
   local m = duel("mage")
   assert(p.wand and p.weapon and p.maxMana == 3 and p.mana == 3 and p.maxhp == 12 + 4 * (save.legacy.vigor or 0), "mage kit")
