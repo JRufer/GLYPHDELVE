@@ -137,7 +137,7 @@ A lean delver with forged silver arms, who fights by dragging foes onto his swor
 - **A hit stuns the foe for 2 turns** (`Game.GRAPPLE_STUN = 2`) and drags it to the free tile beside him.
 - **On screen** every throw is a short animation (see [animation-system.md](animation-system.md) 5.2): the hook flies out and bites, the foe is hauled in as the ground heaves up along its path, slams down beside him, and then he strikes. The damage, CRITICAL and STUNNED appear on the blow.
 - **The follow-through**: a foe dragged into reach is struck at once with his main weapon for a **critical**: double damage, no energy cost, "CRITICAL" over the foe. It counts as a critical for the kill cam (like a First Strike), so it can roll a slow-motion kill.
-- **Heavy foes** (Ogres, Colossi) and **bosses** can't be moved: as with the plain hook, he is hauled to them instead. They are only staggered for **1 turn** and there is no follow-through strike, so a boss can't be stun-locked.
+- **Heavy foes** (Ogres, Colossi) and **bosses** can't be moved: as with the plain hook, he is hauled to them instead. They are only staggered for **1 turn** (so a boss can't be stun-locked), but he still lands the free **critical** follow-through with his sword the moment he arrives beside them.
 - He never finds the plain **Grappling Hook** in loot (`nothero = "hook"` on that item); his own is better.
 
 ---
