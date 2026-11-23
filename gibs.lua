@@ -159,4 +159,84 @@ function Gibs.pool(R, x, y, o)
   end
 end
 
+-- THE GROUND COMES UP (the grapple drag) ------------------------------------
+-- The palette of torn ground for a floor tile: { soil colours, top (turf or
+-- crust) colours, turf = true when green tufts fly too }.
+local SOIL = {
+  earth = { soil = { { 0.42, 0.27, 0.14 }, { 0.55, 0.36, 0.18 }, { 0.33, 0.21, 0.11 } }, top = { { 0.36, 0.58, 0.40 }, { 0.24, 0.42, 0.28 } }, turf = true },
+  sand = { soil = { { 0.86, 0.72, 0.46 }, { 0.62, 0.50, 0.30 }, { 0.74, 0.60, 0.36 } }, top = { { 0.92, 0.82, 0.58 } } },
+  stone = { soil = { { 0.40, 0.40, 0.42 }, { 0.56, 0.56, 0.57 }, { 0.30, 0.30, 0.32 } }, top = { { 0.62, 0.60, 0.55 } } },
+}
+SOIL.dirt = { soil = SOIL.earth.soil, top = { { 0.36, 0.25, 0.15 } } }   -- a cave floor: earth with no turf
+function Gibs.soil(tileId, biome)
+  local t, b = tileId or "", biome or ""
+  if t:find("sand") or t:find("beach") or t:find("dune") or b == "desert" or b == "sandcave" then return SOIL.sand end
+  if b == "forest" then return SOIL.earth end
+  if b == "cave" then return SOIL.dirt end
+  return SOIL.stone   -- ruins, crypts, vaults, tombs: flagstones crack and lift
+end
+-- One heave of ground at (x, y) as something is dragged through it along
+-- (dx, dy): clods and plates of earth burst up out of the ground and tumble
+-- off to either side and ahead, turf flies on grass, dust rolls, and a torn
+-- furrow is left behind (floor decals). o = { dx, dy, soil (Gibs.soil), power, rng }
+function Gibs.heave(R, x, y, o)
+  local rng = o.rng
+  local rf = function(a, b) return a + (b - a) * rng:random() end
+  local pal, power = o.soil or SOIL.earth, o.power or 1
+  local dl = math.max(1e-6, math.sqrt(o.dx * o.dx + o.dy * o.dy))
+  local fx, fy = o.dx / dl, o.dy / dl   -- the way it is dragged (toward the hero)
+  local px, py = -fy, fx                -- across it
+  local function soil() return pal.soil[rng:random(#pal.soil)] end
+  -- the ground buckles: thick slabs either side of the furrow push up out of
+  -- the floor, tip, and sink back (they barely travel, so they read as ground)
+  for _, sd in ipairs { -1, 1 } do
+    if rng:random() < 0.75 then
+      local a = rf(0.3, 0.5) * sd
+      R.addPart { g = rng:random() < 0.5 and GL.BLOCK or "cjk:■", col = soil(), x = x + px * a, y = y + py * a, z = 0,
+        vx = px * sd * rf(0.1, 0.4), vy = py * sd * rf(0.1, 0.4), vz = rf(2.2, 3.2) * power, grav = 8, bounce = 0,
+        rot = math.atan2(fy, fx) + rf(-0.3, 0.3), spin = rf(-1.5, 1.5), scale = rf(0.32, 0.5),
+        th = rf(0.14, 0.24), life = 0.8, max = 0.8, fadeT = 0.3, sh = 0.45, gib = true }
+    end
+  end
+  -- plates of ground that break and lift (extruded, so they read as slabs of earth)
+  for _ = 1, math.floor(1.2 * power + rng:random()) do
+    local sd = rng:random() < 0.5 and -1 or 1
+    local a = rf(0.25, 0.55) * sd
+    R.addPart { g = rng:random() < 0.6 and GL.SLAB or "cjk:■", col = soil(), x = x + px * a + fx * 0.25, y = y + py * a + fy * 0.25, z = 0,
+      vx = px * sd * rf(0.6, 1.6) + fx * rf(0.4, 1.4), vy = py * sd * rf(0.6, 1.6) + fy * rf(0.4, 1.4), vz = rf(3.2, 5.5) * power,
+      grav = 13, bounce = 0.3, rot = math.atan2(fy, fx) + rf(-0.5, 0.5), spin = rf(-6, 6), scale = rf(0.32, 0.55),
+      th = rf(0.08, 0.16), life = 1.3, max = 1.3, fadeT = 0.45, sh = 0.35, gib = true }
+  end
+  -- clods and grit
+  for _ = 1, math.floor(5 * power) do
+    local sd = rng:random() < 0.5 and -1 or 1
+    R.addPart { g = DEBRIS[rng:random(#DEBRIS)], col = soil(), x = x + px * rf(-0.4, 0.4), y = y + py * rf(-0.4, 0.4), z = rf(0, 0.15),
+      vx = px * sd * rf(0.5, 2.6) + fx * rf(0, 2), vy = py * sd * rf(0.5, 2.6) + fy * rf(0, 2), vz = rf(2.5, 6.5) * power,
+      grav = 14, bounce = 0.25, rot = rf(0, 6.28), spin = rf(-12, 12), scale = rf(0.25, 0.55),
+      life = rf(0.8, 1.3), max = 1.3, fadeT = 0.35, splat = 0.15, splatCol = pal.soil[3], gib = true }
+  end
+  -- turf (grass) or crust thrown off the top
+  for _ = 1, math.floor((pal.turf and 3 or 1) * power) do
+    R.addPart { g = pal.turf and GL.TUFT or ",", col = pal.top[rng:random(#pal.top)], x = x + px * rf(-0.3, 0.3), y = y + py * rf(-0.3, 0.3), z = 0.1,
+      vx = px * rf(-2, 2) + fx * rf(0.5, 2), vy = py * rf(-2, 2) + fy * rf(0.5, 2), vz = rf(4, 7) * power,
+      grav = 12, bounce = 0.2, rot = rf(0, 6.28), spin = rf(-10, 10), scale = rf(0.4, 0.7),
+      life = 1.1, max = 1.1, fadeT = 0.4, gib = true }
+  end
+  -- dust rolling off the furrow
+  for _ = 1, 2 do
+    R.addPart { g = "cjk:●", col = pal.soil[2], x = x + px * rf(-0.3, 0.3), y = y + py * rf(-0.3, 0.3), z = rf(0.05, 0.3),
+      vx = px * rf(-0.8, 0.8) - fx * 0.3, vy = py * rf(-0.8, 0.8) - fy * 0.3, vz = 0.35, grav = 0, floor = 0.05,
+      scale = rf(0.45, 0.8), grow = 0.9, alpha = 0.16, life = 1.2, max = 1.2, fadeT = 0.9, gib = true }
+  end
+  -- the torn furrow: dark broken ground left in its wake
+  R.addDecal(x + px * rf(-0.08, 0.08), y + py * rf(-0.08, 0.08), rng:random() < 0.5 and GL.RUBBLE or "=", pal.soil[3], rf(0.5, 0.7), math.atan2(fy, fx))
+end
+-- The heave where the dragged foe slams to a stop: a ring of ground bursts up.
+function Gibs.slam(R, x, y, o)
+  for k = 0, 4 do
+    local a = k / 5 * 6.283 + o.rng:random() * 0.6
+    Gibs.heave(R, x + math.cos(a) * 0.35, y + math.sin(a) * 0.35, { dx = math.cos(a), dy = math.sin(a), soil = o.soil, power = 0.6, rng = o.rng })
+  end
+end
+
 return Gibs

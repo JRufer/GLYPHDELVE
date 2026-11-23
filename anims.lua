@@ -607,6 +607,83 @@ function A.turnaround()
   }
 end
 
+-- THE GRAPPLE DRAG ----------------------------------------------------------
+-- A grappling hook hauls a foe in (game.lua Game.grapple -> Game.fx.grapple ->
+-- Cine.onGrapple). Logic has already moved it (and, for The Hook, struck it);
+-- this re-stages it on a stand-in: the hook flies out and bites, the foe is
+-- yanked across the ground, which heaves up along its path (Gibs.heave: plates
+-- and clods of earth, turf, dust, a torn furrow), slams to a stop in a ring of
+-- earth, and then, for The Hook, the hitstop and his critical. Damage numbers,
+-- the kill's burst and its loot wait for that strike.
+-- o = { dist (tiles), strike (The Hook's follow-through), side = +-1 }
+-- Returns the sequence plus its beats (the director reads them): tThrow (the
+-- hook bites), tDragS / tDragE (the haul), tStrike (nil without a strike).
+function A.grapple(o)
+  local d = math.max(1.5, o.dist or 3)
+  local side = o.side or 1
+  local tThrow = 0.12 + 0.035 * d
+  local tDragS = tThrow + 0.09
+  local tDragE = tDragS + 0.18 + 0.05 * d
+  local tStrike = o.strike and (tDragE + 0.16) or nil
+  local tEnd = tStrike or tDragE
+  local post = tEnd + 0.5
+  -- over his shoulder, looking down the rope (la = pi is behind the hero), then
+  -- swinging round to the side as the foe is hauled in past the lens
+  local pi = math.pi
+  local cam = {
+    { t = 0, w = 0, focus = "mid", zoom = 1, h = 9, la = pi, lr = 0, roll = 0 },
+    { t = tThrow, w = 1, zoom = 2.0, h = 6.0, la = pi + 0.35 * side, lr = 2.0, ease = "outCubic" },
+    { t = tDragS, zoom = 2.15, h = 5.8, la = pi + 0.45 * side, lr = 2.1, ease = "linear" },
+    { t = tDragE, zoom = 2.55, h = 5.3, la = pi + 0.95 * side, lr = 2.3, ease = "inOutQuad" },
+  }
+  if tStrike then
+    cam[#cam + 1] = { t = tStrike, zoom = 2.8, h = 5.0, la = pi + 1.1 * side, lr = 2.3, ease = "outQuad" }
+    cam[#cam + 1] = { t = tStrike + 0.2, zoom = 2.9, roll = 0.04 * side, la = pi + 1.2 * side, ease = "outQuad" }
+  end
+  cam[#cam + 1] = { t = post, w = 0, zoom = 1, h = 9, la = pi + 1.2 * side, lr = 0, roll = 0, ease = "inOutCubic" }
+  local time = { { 0, 1 } }
+  if tStrike then   -- a hitstop on the blow, a breath of slow motion, back to normal
+    time = { { 0, 1 }, { tStrike - 0.001, 1 }, { tStrike, 0 }, { tStrike + 0.07, 0 }, { tStrike + 0.08, 0.3 }, { tStrike + 0.34, 1, "inQuad" } }
+  else
+    time = { { 0, 1 }, { tDragE - 0.001, 1 }, { tDragE, 0.25 }, { tDragE + 0.22, 1, "inQuad" } }
+  end
+  local grade = {
+    { t = 0 },
+    { t = tDragS, vig = 0.25, glow = 1.15, bars = 0.05, ease = "outQuad" },
+    { t = tEnd, vig = 0.35, sat = tStrike and 0.75 or 0.9, keepRed = tStrike and 0.5 or 0, glow = 1.25, bars = 0.07 },
+    { t = post, ease = "inOutQuad" },
+  }
+  local cues = {
+    { t = 0, sfx = "whoosh" },
+    { t = tThrow, sfx = "thud", shake = 0.12, white = 0.06 },                         -- the hook bites
+    { t = tDragS, sfx = "whoosh" },                                                   -- the yank
+    { t = tDragE, sfx = "thud", shake = 0.3, slam = true },                           -- slams to a stop in a ring of earth
+  }
+  if tStrike then
+    cues[#cues + 1] = { t = tStrike - 0.08, sfx = "swing" }
+    cues[#cues + 1] = { t = tStrike, sfx = "hit", strike = true, white = 0.1, lines = true, shake = 0.45, flash = { 1, 0.95, 0.85, 0.22, 0.12 } }
+  end
+  -- the hero: a lean into the throw, braced back hauling on the rope, then the lunge
+  local body = {
+    { t = 0, fwd = 0, side = 0, rot = 0 },
+    { t = tThrow * 0.45, fwd = 0.08, rot = 0.12 * side, ease = "outQuad" },
+    { t = tDragS, fwd = -0.04, rot = 0, ease = "inOutQuad" },
+    { t = (tDragS + tDragE) / 2, fwd = -0.16, rot = -0.1 * side, ease = "outQuad" },
+    { t = tDragE, fwd = -0.08, rot = -0.04 * side, ease = "inOutQuad" },
+  }
+  if tStrike then
+    body[#body + 1] = { t = tStrike - 0.06, fwd = -0.14, rot = 0.22 * side, ease = "outQuad" }   -- wind up
+    body[#body + 1] = { t = tStrike, fwd = 0.36, rot = -0.28 * side, ease = "inQuad" }           -- the blow
+    body[#body + 1] = { t = tStrike + 0.22, fwd = 0.22, rot = -0.18 * side, ease = "outQuad" }
+  end
+  body[#body + 1] = { t = post, fwd = 0, rot = 0, ease = "inOutQuad" }
+  return {
+    name = tStrike and "Grapple strike" or "Grapple drag", pre = 0, post = post, unlock = tEnd + 0.22, hud = "hold",
+    cam = cam, time = time, grade = grade, cues = cues, body = body,
+    tThrow = tThrow, tDragS = tDragS, tDragE = tDragE, tStrike = tStrike,
+  }
+end
+
 A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor, ending = A.ending, turnaround = A.turnaround }
 
 return A

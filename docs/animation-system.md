@@ -51,6 +51,7 @@ Where they are triggered today:
 
 | Death cams | `hurtPlayer` in `game.lua` calls `Game.fx.die(ev)` = `Cine.onDeath(ev)` when the hero's hp reaches 0 (`ev.dx, dy` point away from the attacker; 0, 0 for poison, hunger, lava or a trap). Always claimed (100%, even with Kill cam off); starts on the next `Cine.update`, ending any kill cam and bursting kills pending that turn. `main.lua` holds the end screen while `Cine.blocking()`. See 5.1. |
 
+| Grapple drag | `Game.grapple` (a grappling hook that drags a foe in, not a heavy one) calls `Game.fx.grapple(ev)` = `Cine.onGrapple(ev)` **before** logic moves the foe; it plays `A.grapple` at once (every throw, not gated by the Kill cam setting). See 5.2. |
 | The ending | Picking up a level's prize (`pickup` in `game.lua`) sets `G.won` and calls `Game.fx.win()` = `Cine.onWin()`, which plays `ending` on the stage (section 8). The end screen waits while `Cine.blocking()`, then shows over the stage's held last shot. A fresh press or tap skips to the last 2.5 s. If the device has no GLSL 3 (`Stage.supported()`), nothing plays and the end screen comes up as before. |
 
 `Cine.enabled` (Settings > Kill cam) gates kill cams only. `Cine.force` (`GD_KILLCAM`) makes every kill play one.
@@ -158,6 +159,8 @@ Interpolation is linear per field with the key's ease. The final zoom blend with
 | `fire` | true | Flames at the victim. |
 | `stamp` | true | Big damage number (and "<NAME> FELLED" for bosses) slams in. |
 | `splats` | true | Red blots on the lens that drip and fade. |
+| `slam` | true | The grapple drag: a ring of heaved ground where the dragged foe lands (`Gibs.slam`). |
+| `strike` | true | The grapple drag: The Hook's blow lands; a foe it killed bursts and its loot appears. |
 | `hole` | true | The climb down: `R.hole` = the hero's tile, so the hero's figure is cut at floor level as it sinks (`drawStack` `o.clip`). |
 
 To add a cue kind, add a line to `fire(c)` in `cine.lua`. Keep it presentational.
@@ -246,6 +249,24 @@ GD_TEST=5 GD_REC=1 GD_KCTIMES=99 GD_DEATHCAM=spin xvfb-run -a -s "-screen 0 1280
 ffmpeg -framerate 30 -i ~/.local/share/love/glyphdelve/rec%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p death.mp4
 ```
 
+### 5.2 The grapple drag (`A.grapple`)
+
+Every grappling-hook throw that drags a foe in (The Hook's Silver Grapple, or the plain Grappling Hook on any hero) is filmed. `A.grapple { dist, strike, side }` returns the sequence plus its beats, which the director reads: `tThrow` (the hook bites), `tDragS`/`tDragE` (the haul), `tStrike` (The Hook's follow-through; nil for the plain hook). About 0.85 to 1.2 s depending on distance; input is held until just after the strike (`unlock`), and a press skips it.
+
+| Beat | What you see |
+| :--- | :--- |
+| Throw (0 → `tThrow`) | The camera swings in over the hero's shoulder (`la = π`). The hook (`J`, silver) flies out on a beaded rope (`R.rope`) as the hero leans into the throw. |
+| Bite (→ `tDragS`) | A thud, a small shake, the foe flashes white and jolts toward the hero. |
+| Haul (→ `tDragE`) | The stand-in (`run.proxies[1]`, tipped back, bouncing) is yanked across the ground on the rope, the hero braced back hauling. **The ground comes up** along its path: every 0.3 tiles `Gibs.heave` lifts thick slabs either side of the furrow that rise and sink back, flings plates and clods of earth sideways and ahead, throws turf (on grass), rolls dust, and leaves a torn furrow (floor decals). The camera swings round to the side and pushes in. |
+| Slam (`tDragE`) | It lands beside the hero in a ring of heaved ground (`Gibs.slam`, the `slam` cue). Without a strike, a brief slow-motion breath, then back to play. |
+| Strike (`tStrike`, The Hook) | A wind-up, the lunge, then the hitstop: white flash, speed lines, shake, a 0.07 s freeze and a breath of slow motion. Only now do the damage number, CRITICAL and STUNNED float up (`R.floatDelay`) and, if the blow killed it, the foe bursts and its loot appears (the `strike` cue). |
+
+The soil is chosen from the landing tile and biome (`Gibs.soil`): earth and turf in the forest, sand in the desert and on beaches, bare dirt in caves, cracked flagstones in ruins, crypts and tombs.
+
+How it stays presentation-only: logic resolves the whole throw at once (the foe moved, stunned, struck). `Cine.onGrapple` hides the real foe (`R.hideMons`, its `rx/ry` snapped to where it landed) and films a stand-in; floating numbers created during that turn get a `delay` (`R.floatDelay`, cleared on the first frame). If the blow kills it, `Cine.onKill` hands the kill to the drag (`run.grap.kill`), which hides its drops on the first frame and bursts it on the strike. A critical kill still rolls the kill cam (`Cine.chance`, or `Cine.force`): it takes over once the foe is hauled in (`tDragE`) and plays its own wind-up and blow on the foe where it landed. A heavy foe (Ogre, Colossus, boss) hauls the hero instead and is not filmed.
+
+Test: `GD_TEST=5 GD_HERO=hook GD_KILLCAM=any GD_KCACT=fire GD_KCHP=99 GD_KCDIST=5 GD_KCTIMES="0.12,0.3,0.48,0.6,0.72,0.84,0.96,1.08,1.4" xvfb-run -a -s "-screen 0 1280x720x24" love .` (a foe 5 tiles off that survives the blow; drop `GD_KCHP` for the kill and kill-cam hand-over; `GD_HERO=amazon GD_KCACT=hook` for the plain hook; `GD_LEVEL=2` for sand). `GD_KCHP` sets the test foe's health and `GD_KCDIST` how far off a ranged target stands.
+
 ---
 
 ## 6. Render hooks (`render.lua`)
@@ -261,13 +282,16 @@ ffmpeg -framerate 30 -i ~/.local/share/love/glyphdelve/rec%04d.png -c:v libx264 
 | `R.hideItems` | Tile index → true: loot not drawn. |
 | `R.hole` | `{ x, y }` (the `hole` cue): the hero on this tile is cut at floor level (`o.clip`). |
 | `R.cinematic` | True while anything plays (the idle zoom creep waits). |
+| `R.hideMons` | Monster → true: not drawn, its `rx/ry` held where it is (the grapple drag films a stand-in). |
+| `R.floatDelay` | Seconds (world time): new floating numbers wait this long (the grapple's damage waits for the filmed blow). |
+| `R.rope` | `{ x1, y1, z1, x2, y2, z2, col, sag }`: a beaded line drawn in the world (the grapple's rope). |
 | `R.onLevelStart` | Called on a new level's camera snap. |
 | `R.burst(x, y, g, col, n, body)`, `R.slain` | Unfilmed kills (`killMon` when the kill cam passes). Every player shot (`R.shot`: arrows, knives, bolts, oil) registers where and when it lands; a burst inside that spot waits until the shot arrives, and with `body = { id, rx, ry, boss }` the dead monster stays drawn where it stood (in `R.slain`, blinking white on the hit) until then. Without this, logic removes the foe the moment the shot is fired. |
 | `R.addPart(q)`, `R.clearShots(glyph)` | Particles: `x, y, z, vx, vy, vz, life, max, grav, g, col, scale` plus `rot, spin, glow, th` (extruded), `fadeT`, `alpha`, `grow`, `bounce`, `floor`, `splat` (chance of a floor decal on first landing), `gib = true` (keep its colour). |
 | `R.addDecal(x, y, g, col, s, r)` | Floor splat that fades over 40 turns. Cleared on a new map. |
 | `drawStack(lay, x, y, z0, b, o)` | `o.pose`, `o.solid`, `o.only = part`, `o.look`, `o.clip` (layers fade out below this height), plus the old options. |
 
-`gibs.lua`: `Gibs.burst(R, actor, { style, dx, dy, power, rng, prewarm })`, `Gibs.lines(R, x, y, rng)`, `Gibs.flames(R, x, y, rng)`. Use the director's own RNG, never the game's, so seeded runs stay reproducible.
+`gibs.lua`: `Gibs.burst(R, actor, { style, dx, dy, power, rng, prewarm })`, `Gibs.lines(R, x, y, rng)`, `Gibs.flames(R, x, y, rng)`, `Gibs.heave(R, x, y, { dx, dy, soil, power, rng })` and `Gibs.slam(R, x, y, { soil, rng })` (the ground coming up under a dragged foe; `Gibs.soil(tile, biome)` picks its palette). Use the director's own RNG, never the game's, so seeded runs stay reproducible.
 
 ---
 

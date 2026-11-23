@@ -8,7 +8,7 @@ local Game = {}
 local G -- current run state
 Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
   kill = function() return false end, die = function() return false end, levelup = function() end,
-  ankh = function() return false end, win = function() end }
+  ankh = function() return false end, win = function() end, grapple = function() return false end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -1216,8 +1216,15 @@ function Game.grapple(it)
   end end
   if not bx then msg(heavy and "No footing beside it" or "No room to land it") return false end
   p.en = p.en - d.en
-  Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
-  Game.fx.sfx("swing")
+  -- a foe dragged in is filmed (cine.lua A.grapple: the throw, the ground heaving
+  -- up as it is hauled over, then the strike); logic resolves at once as always
+  local filmed = not heavy and Game.fx.grapple {
+    m = m, id = m.def.id, g = m.def.g, col = m.def.col, boss = m.def.ai == "boss",
+    x0 = m.rx, y0 = m.ry, x1 = bx, y1 = by, hx = p.x, hy = p.y, strike = silver, turn = G.turn }
+  if not filmed then
+    Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
+    Game.fx.sfx("swing")
+  end
   m.awake = true
   if heavy then
     p.x, p.y = bx, by
@@ -1231,9 +1238,9 @@ function Game.grapple(it)
   else
     monMove(m, bx, by)
     m.stun = math.max(m.stun, silver and Game.GRAPPLE_STUN or 1)
-    Game.fx.float(m.x, m.y - 0.6, silver and "STUNNED" or "HOOKED", C.cyan)
     msg("You drag the " .. Game.monName(m) .. " in")
     if silver then attack(m, m.x - p.x, m.y - p.y, true) end
+    if m.hp > 0 then Game.fx.float(m.x, m.y - 0.6, silver and "STUNNED" or "HOOKED", C.cyan) end   -- not over a foe the blow felled
   end
   p.attacked = true
   p.sneak = false
