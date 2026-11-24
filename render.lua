@@ -442,6 +442,13 @@ end
 -- sq = scale, parts = { weapon = { rot, px, py, dx, dy }, ... } }. A part turns
 -- around its pivot (px, py in layer units: the hand). Layers carry part tags
 -- from playerStack. o.only = draw just the layers of that part (motion trails).
+-- a fall (death cinematic): the height z of a layer after the legs fold (kneel)
+-- and the figure tips over (fsin, fcos); returns the new height and how far it
+-- has swung out. At file level so drawStack allocates no closure per call.
+local function bend(z, kneel, fcos, fsin)
+  z = z - kneel * math.min(z, 0.55) * 0.8
+  return z * fcos + 0.03 * fsin, z * fsin
+end
 local function drawStack(lay, x, y, z0, b, o)
   o = o or NO
   local zoom, alpha, gm, sm = o.zoom or 1, o.alpha or 1, o.glowMul or 1, o.shMul or 1
@@ -460,10 +467,6 @@ local function drawStack(lay, x, y, z0, b, o)
     kneel, fall = pose.kneel or 0, pose.fall or 0
     ffx, ffy = pose.fx or 0, pose.fy or 0
     fsin, fcos = math.sin(fall), math.cos(fall)
-  end
-  local function bend(z)
-    z = z - kneel * math.min(z, 0.55) * 0.8
-    return z * fcos + 0.03 * fsin, z * fsin
   end
   if pose then
     x, y, z0 = x + (pose.dx or 0), y + (pose.dy or 0), z0 + (pose.dz or 0)
@@ -513,9 +516,9 @@ local function drawStack(lay, x, y, z0, b, o)
       local gl, sh = (L.glow or 0) * gm, (L.sh or 0.55) * sm
       local zb = bt and z0 + bt[i] + (zt - z0 - L.z)
       if kneel > 0 or fall ~= 0 then
-        local zr, h = bend(zt - z0)
+        local zr, h = bend(zt - z0, kneel, fcos, fsin)
         wx, wy, zt = wx + ffx * h, wy + ffy * h, z0 + zr
-        if zb then zb = math.min(zt, z0 + (bend(zb - z0))) end
+        if zb then zb = math.min(zt, z0 + (bend(zb - z0, kneel, fcos, fsin))) end
       end
       if o.clip and zt < o.clip then   -- below the rim of a hole: fades out as it sinks past it
         a = a * math.max(0, 1 - (o.clip - zt) / 0.22)
@@ -703,10 +706,14 @@ local function ladder(x, y, b, outdoor)
   end
 end
 
+-- Option tables reused every tile and frame (drawStack never keeps them), so
+-- drawing the terrain allocates nothing. Set every field before each use.
+local OPT_G, OPT_TREE, OPT_TERR = {}, {}, {}
 local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
   if not STK.floor[biome] then return false end
   local tm = R.time
   local gm = mem and 0 or 1
+  OPT_G.glowMul = gm
   if t == "floor" or t == "grass" then stackFloor(biome, x, y, h, b)
   elseif t == "beach" then
     stackFloor(biome, x, y, h, b, "beach")
@@ -720,7 +727,7 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
     local bob = math.sin(tm * 1.2 + x * 0.7 + y * 0.5) * 0.08
     local w = mem and 0 or wave(sh, h, tm)
     local lift = t == "surf" and w * 0.35 or 0          -- the swell brightens as it shoals
-    drawStack(STK.terrain[t], x + bob, y, lift * 0.3, b * (1 + lift), { glowMul = gm })
+    drawStack(STK.terrain[t], x + bob, y, lift * 0.3, b * (1 + lift), OPT_G)
     if not mem then
       local a = t == "surf" and math.min(1, w * 1.3) or w * 0.3 * math.max(0, 1 - (sh - 3) / 6) -- whitecaps fade out to sea
       if a > 0.05 then drawStack(STK.terrain.foam, x - bob, y, t == "surf" and -0.05 or -0.25, b, { alpha = a, glowMul = 0 }) end
@@ -734,42 +741,44 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
     local blk = STK.terrain.pyramid_block
     for z = 0, top - 0.2, 0.25 do drawStack(blk, x, y, z, b * (0.45 + 0.4 * z / top)) end
     drawStack(STK.terrain.pyramid_cap, x, y, top, b * (0.8 + 0.04 * k))
-    if k >= 5 then drawStack(STK.terrain.pyramid_tip, x, y, top + 0.1, math.max(b, 0.6), { glowMul = gm }) end
+    if k >= 5 then drawStack(STK.terrain.pyramid_tip, x, y, top + 0.1, math.max(b, 0.6), OPT_G) end
   elseif t == "wall" or t == "torch" then
     local v = STK.wall[biome]
-    drawStack(v[h % #v + 1], x, y, 0, b, { glowMul = gm })
+    drawStack(v[h % #v + 1], x, y, 0, b, OPT_G)
     if t == "torch" then
       local fl = 0.8 + 0.2 * math.sin(tm * 11 + h)
-      drawStack(sandy(biome) and STK.torchSand or STK.torch, x, y, 0, mem and b or fl, { glowMul = gm })
+      drawStack(sandy(biome) and STK.torchSand or STK.torch, x, y, 0, mem and b or fl, OPT_G)
     end
   elseif t == "tree" or t == "palm" then
     stackFloor(biome, x, y, h, b)
     local hi = 1
     if pdist < 3.2 then hi = 0.25 + 0.75 * math.max(0, (pdist - 1.2) / 2) end
     local set = t == "palm" and STK.palm or STK.tree
-    drawStack(set[h % #set + 1], x, y, 0, b, { hiAlpha = hi, sway = TREE_SWAY * (0.12 + windNow), seed = h })
+    OPT_TREE.hiAlpha, OPT_TREE.sway, OPT_TREE.seed = hi, TREE_SWAY * (0.12 + windNow), h
+    drawStack(set[h % #set + 1], x, y, 0, b, OPT_TREE)
   elseif t == "brazier" then
     stackFloor(biome, x, y, h, b)
-    drawStack(STK.terrain.brazier, x, y, 0, mem and b or (0.8 + 0.2 * math.sin(tm * 9 + h)), { glowMul = gm })
+    drawStack(STK.terrain.brazier, x, y, 0, mem and b or (0.8 + 0.2 * math.sin(tm * 9 + h)), OPT_G)
   elseif t == "stairs" then
     local pulse = mem and 1 or (0.85 + 0.15 * math.sin(tm * 3))
     if biome ~= "desert" then stoneRing(x, y, h, math.max(b, 0.5), D.outdoor[biome]) end
     local lay = biome == "desert" and STK.terrain.tombdoor or (D.outdoor[biome] and STK.terrain.cavemouth or STK.terrain.stairs)
-    drawStack(lay, x, y, 0, math.max(b, 0.5) * pulse, { glowMul = gm })
+    drawStack(lay, x, y, 0, math.max(b, 0.5) * pulse, OPT_G)
     if biome ~= "desert" then ladder(x, y, math.max(b, 0.5), D.outdoor[biome]) end
   elseif t == "water" or t == "lava" then
     local w = math.sin(tm * (t == "lava" and 1.1 or 1.5) + x * 0.9 + y * 0.6) * 0.08
-    drawStack(STK.terrain[t], x + w, y, 0, b, { glowMul = gm })
+    drawStack(STK.terrain[t], x + w, y, 0, b, OPT_G)
   elseif t == "trap" then
     stackFloor(biome, x, y, h, b)
     if G.trapSeen[Gen.idx(G.map, x, y)] then drawStack(STK.terrain.trap, x, y, 0, b) end
   elseif t == "mushroom" then
     stackFloor(biome, x, y, h, b)
-    drawStack(STK.terrain.mushroom, x, y, 0, mem and b or (0.75 + 0.25 * math.sin(tm * 1.7 + h)), { glowMul = gm })
+    drawStack(STK.terrain.mushroom, x, y, 0, mem and b or (0.75 + 0.25 * math.sin(tm * 1.7 + h)), OPT_G)
   elseif STK.terrain[t] then
     if FLOORED[t] then stackFloor(biome, x, y, h, b) end
     local sw = t == "bush" and windNow > 0.01 and GRASS_SWAY * 1.2 * windNow or nil
-    drawStack(sandy(biome) and STK.terrain[t .. "_sand"] or STK.terrain[t], x, y, 0, b, { glowMul = gm, sway = sw, flat = sw and true, seed = h })
+    OPT_TERR.glowMul, OPT_TERR.sway, OPT_TERR.flat, OPT_TERR.seed = gm, sw, sw and true, h
+    drawStack(sandy(biome) and STK.terrain[t .. "_sand"] or STK.terrain[t], x, y, 0, b, OPT_TERR)
   else
     return false
   end
