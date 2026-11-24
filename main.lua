@@ -69,7 +69,7 @@ if not os.getenv("GD_LOGIC") then
   Game.fx.die = function(ev) deathFilmed = Cine.onDeath(ev); return deathFilmed end
   Game.fx.ankh = Cine.onAnkh   -- the Ankh saves the hero: A.notyet
   Game.fx.grapple = Cine.onGrapple   -- a grapple drag: the hook, the ground heaving up, the strike (A.grapple)
-  Game.fx.win = Cine.onWin     -- the ending: the heroes at a campfire at sunset (A.ending, on the 3D stage)
+  Game.fx.win = Cine.onWin     -- the ending: the heroes at a campfire as the sun rises (A.ending, on the 3D stage)
   -- a level up: the hero rises in a blast of light (A.levelup); its `pulse` cue lights the gold
   -- edges. The Ankh's "not yet" (no level passed) only pulses the edges.
   Cine.onPulse = Edge.pulse

@@ -589,7 +589,7 @@ end
 -- named sequences for Cine.play
 -- THE ENDING ---------------------------------------------------------------
 -- After the run is won: the four heroes round a campfire on a hilltop at the
--- forest's edge, talking while the sun sets behind the ridges. It plays on the
+-- forest's edge, talking as the night ends and the sun rises behind the ridges. It plays on the
 -- stage (stage.lua, a real 3D view with a sky) rather than the play camera, in
 -- seven shots. The stage holds its last shot behind the victory screen.
 -- stage.shots: { t, a, b, ease } a slow move from framing a to b, cut at the next
@@ -607,17 +607,19 @@ function A.ending()
     stage = {
       set = "campfire", length = L, hold = true,
       shots = {
-        { t = 0, a = { tg = { "fire", 0, 0.9, -0.5 }, c = { 1.33, 0.05, 8.6 } }, b = { tg = { "fire", 0, 0.88, -0.3 }, c = { 1.36, 0.12, 6.6 } } },   -- wide: the camp, the sun
+        { t = 0, a = { tg = { "fire", 0, 0.9, -0.5 }, c = { 1.33, 0.05, 8.6 } }, b = { tg = { "fire", 0, 0.88, -0.3 }, c = { 1.36, 0.12, 6.6 } } },   -- wide: the camp under the stars
         { t = 6, a = { tg = { "warrior" }, c = { 1.38, -0.5, 3.3 } }, b = { tg = { "warrior" }, c = { 1.38, -0.38, 2.8 } } },                          -- the Warrior speaks
         { t = 11, a = { tg = { "mage", 0, 0.75, 0.2 }, c = { 1.39, 0.14, 3.3 } }, b = { tg = { "mage", 0, 0.75, 0.2 }, c = { 1.39, 0.04, 3.0 } } },   -- the Mage, over the fire
         { t = 16, a = { tg = { "amazon" }, c = { 1.37, -0.05, 3.0 } }, b = { tg = { "amazon" }, c = { 1.37, -0.2, 2.7 } } },                            -- the Amazon's story
         { t = 21, a = { tg = { "hook", 0, 0.75, 0.2 }, c = { 1.32, -0.34, 3.2 } }, b = { tg = { "hook", 0, 0.75, 0.2 }, c = { 1.32, -0.26, 2.8 } } },  -- The Hook, over the fire
-        { t = 26, a = { tg = { "fire", -0.3, 0.75, -0.6 }, c = { 1.47, 0.36, 5.4 } }, b = { tg = { "fire", -0.3, 0.7, -0.6 }, c = { 1.47, 0.3, 4.7 } } }, -- low: the sun goes down
-        { t = 32, ease = true, a = { tg = { "fire", 0, 0.85, -0.3 }, c = { 1.41, 0.32, 4.6 } }, b = { tg = { "fire", 0, 0.9, -0.5 }, c = { 1.33, 0.05, 8.6 } } }, -- crane out into dusk
+        { t = 26, a = { tg = { "fire", -0.3, 0.75, -0.6 }, c = { 1.47, 0.36, 5.4 } }, b = { tg = { "fire", -0.3, 0.7, -0.6 }, c = { 1.47, 0.3, 4.7 } } }, -- low: the sun comes up
+        { t = 32, ease = true, a = { tg = { "fire", 0, 0.85, -0.3 }, c = { 1.41, 0.32, 4.6 } }, b = { tg = { "fire", 0, 0.9, -0.5 }, c = { 1.33, 0.05, 8.6 } } }, -- crane out into the dawn
       },
       beats = { { 6.4, 10.8, "warrior" }, { 11.3, 15.8, "mage" }, { 16.3, 20.6, "amazon" }, { 21.4, 25.6, "hook" }, { 33.0, 35.6, "warrior" } },
       laughs = { { 19.6, 20.6, "amazon", 0.06 }, { 20.0, 20.8, "warrior", 0.03 }, { 24.6, 25.6, "mage", 0.04 }, { 24.9, 25.8, "amazon", 0.05 } },
-      sun = { { 0, 0.068 }, { 26, 0.038 }, { 32.5, -0.025 }, { 41, -0.08 } },
+      -- a sunrise: it opens in the dark under the stars (the sun well below the ridges), the sky
+      -- pales, the sun clears the horizon at about 23 s and climbs slowly through the last shots
+      sun = { { 0, -0.085 }, { 6, -0.07 }, { 23, 0.0 }, { 41, 0.07 } },
     },
   }
 end
