@@ -110,8 +110,10 @@ D.loot = {
   {"maul",2,3},{"lantern",2,1},{"mirror",2,2},{"ankh",1,3},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
   {"mace",2,4},{"bow",3,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
   {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
-  -- relics (each hero only rolls its own; Focus and the retrieval relics once per run)
-  {"focus",2,2},{"vessel",3,2},{"huntknife",3,2},{"bandolier",3,2},
+  -- relics (each hero only rolls its own; Focus once per run). The Huntress Knife and the Bandolier
+  -- are not rolled: arrow and dagger recovery are innate now, so neither would change anything.
+  -- Give them a new effect before putting {"huntknife",3,2},{"bandolier",3,2} back.
+  {"focus",2,2},{"vessel",3,2},
 }
 
 -- HEROES -----------------------------------------------------------------

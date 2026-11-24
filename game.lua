@@ -409,13 +409,14 @@ local function killMon(m)
   for i, o in ipairs(G.mons) do if o == m then table.remove(G.mons, i) break end end
   G.monAt[idx(m.x, m.y)] = nil
   local filmed = Game.fx.kill(killEvent(m))
-  -- thrown daggers always drop when the foe falls (100% chance); arrows recover 90% for the Amazon (75% with Huntress Knife)
+  -- thrown daggers always drop when the foe falls (100% chance); the Amazon recovers 90% of her arrows
   if m.stuck then
     for _, it in ipairs(m.stuck) do dropNear(m.x, m.y, it) end
     m.stuck = nil
   end
   if m.arrows then
-    -- the Amazon recovers 90% of arrows from a fallen foe innately; others need the Huntress Knife (75%)
+    -- the Amazon recovers 90% of arrows from a fallen foe innately. The Huntress Knife (75% for anyone
+    -- holding it) is out of the loot table for now: only she could find it, and her own rate is higher
     local rate = G.hero == "amazon" and Game.AMAZON_ARROW_RECOVER or (Game.relic("huntknife") and Game.ARROW_RECOVER)
     if rate then
       local n = 0
@@ -585,6 +586,7 @@ function Game.armor()
 end
 
 local function hurtPlayer(dmg, source, pierce, from)
+  if G.dead then return end   -- already fallen this turn (starvation, then poison): one death, one cause
   local p = G.p
   if not pierce then
     local sd = p.shield and D.items[p.shield.id]
@@ -1113,6 +1115,7 @@ function Game.fire()
   hitCtx = { kind = "bow", weapon = "bow", dx = m.x - p.x, dy = m.y - p.y }
   Game.fx.shot(p.x, p.y, m.x, m.y, "-", C.cream)
   Game.fx.sfx("bow")
+  p.sneak = false   -- a bowstring is not quiet either
   if G.hero == "amazon" then m.arrows = (m.arrows or 0) + 1 end
   if rnd() < 0.85 then
     local dmg = rnd(bd.dmg[1], bd.dmg[2]) + p.bow.plus + math.floor((p.lv - 1) / 2)
@@ -1498,6 +1501,7 @@ function Game.useItem(it)
     if not m then msg("No target in sight") return false end
     Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
     Game.fx.sfx("bow")
+    p.sneak = false
     m.awake = true
     if m.def.ai == "boss" then msg(Game.monName(m) .. " snaps the cords")
     else m.root = math.max(m.root or 0, Game.BOLAS_TURNS); Game.fx.float(m.x, m.y - 0.6, "ROOTED", C.brown); msg(Game.monName(m) .. " is bound") end
@@ -1524,6 +1528,7 @@ function Game.useItem(it)
     hitCtx = { kind = "oil", weapon = "oil", dx = m.x - p.x, dy = m.y - p.y }
     Game.fx.shot(p.x, p.y, m.x, m.y, "o", C.ember, "oil")
     Game.fx.shake(4)
+    p.sneak = false
     local cx, cy = m.x, m.y
     for dy = -1, 1 do for dx = -1, 1 do
       local o = G.monAt[idx(cx + dx, cy + dy)]
