@@ -934,6 +934,7 @@ R.LIGHT = {
   fireHit = { r = 3.0, p = 0.8, c = R.FIRE_LIGHT, flick = 0.3, rise = 0.03 },
   levelup = { r = 6.5, p = 1.15, c = { 1.0, 0.93, 0.70 }, rise = 0.18 },   -- the hero aglow as they rise (A.levelup)
   chest = { r = 4.2, p = 0.9, c = { 1.0, 0.80, 0.36 }, flick = 0.12, rise = 0.2 },   -- gold light out of a gilded chest (A.chest)
+  shrine = { r = 5.5, p = 1.0, c = { 1.0, 0.24, 0.18 }, rise = 0.12 },                -- a shrine's blessing taken: a red glow (Cine.onShrine)
   spark = { r = 2.8, p = 0.6, c = R.BLUE_LIGHT, flick = 0.2, rise = 0.08 },          -- a flicker at the tip of the Mage's wand (an idle)
 }
 local pending = {}   -- shots in flight: bursts where they land (the oil's fire, a felled foe) wait for them

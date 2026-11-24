@@ -74,6 +74,7 @@ if not os.getenv("GD_LOGIC") then
   -- edges. The Ankh's "not yet" (no level passed) only pulses the edges.
   Cine.onPulse = Edge.pulse
   Game.fx.levelup = function(lv) Edge.pulse(); if lv then Cine.onLevelUp() end end
+  Game.fx.shrine = Cine.onShrine   -- a blessing taken: a glowing red ripple from the shrine
   Game.fx.chest = Cine.onChest   -- opening a chest: a quick lid-pop, or the gilded chest's close-up in gold light (A.chest)
 end
 Game.locked = Cine.blocking
@@ -686,6 +687,14 @@ local function testDrive(dt)
   if rec and frame >= 22 then   -- GD_REC=1: every frame (fixed 1/30 s steps) as recNNNN.png
     recN = recN + 1
     love.graphics.captureScreenshot(string.format("rec%04d.png", recN))
+  end
+  if os.getenv("GD_SHRINE") and state == "play" and frame == 40 then   -- GD_SHRINE=1 (with GD_FRAMES): a shrine beside the hero, its ripple
+    local Gen, p = require "gen", G.p
+    for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+      if Gen.walk[Gen.get(G.map, p.x + d[1], p.y + d[2])] then
+        Gen.set(G.map, p.x + d[1], p.y + d[2], "shrine"); Game.fx.shrine(p.x + d[1], p.y + d[2]) break
+      end
+    end
   end
   local idleN = os.getenv("GD_IDLE")   -- GD_IDLE=1|2|3: play that idle of the hero's (GD_HERO), stills at GD_KCTIMES
   local cineName = os.getenv("GD_CINE") or (idleN and "idle")

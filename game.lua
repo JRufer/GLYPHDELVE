@@ -9,7 +9,7 @@ local G -- current run state
 Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
   kill = function() return false end, die = function() return false end, levelup = function() end,
   ankh = function() return false end, win = function() end, grapple = function() return false end,
-  chest = function() return false end }
+  chest = function() return false end, shrine = function() end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -940,7 +940,7 @@ local function shrine(x, y)
   local p = G.p
   local i = idx(x, y)
   if G.used[i] then msg("The shrine is silent") return end
-  local function done(text) G.used[i] = true; msg(text); Game.fx.sfx("level"); Game.ui.close() end
+  local function done(text) G.used[i] = true; msg(text); Game.fx.sfx("level"); Game.fx.shrine(x, y); Game.ui.close() end   -- a red ripple washes out from it
   Game.ui.menu {
     title = "Shrine", hint = "Choose one blessing",
     items = {

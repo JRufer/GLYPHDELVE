@@ -277,6 +277,18 @@ function Cine.onGrapple(ev)
   return true
 end
 
+-- A shrine's blessing taken (Game.fx.shrine): a glowing red ripple washes out
+-- over the ground from the shrine, three rings one after another, in a red
+-- glow. An effect only: no sequence, no camera, no held input.
+local SHRINE_RED, SHRINE_HOT = { 1.0, 0.20, 0.16 }, { 1.0, 0.46, 0.32 }
+function Cine.onShrine(x, y)
+  for k, sp in ipairs { 5.4, 4.2, 3.1 } do
+    Gibs.ripple(R, x, y, { rng = rng, speed = sp, n = 52 - k * 6, scale = 1.7 - k * 0.15, life = 0.9, delay = (k - 1) * 0.17,
+      col = k == 2 and SHRINE_HOT or SHRINE_RED, sparkCol = SHRINE_HOT, alpha = 0.7, glow = 1.3 })
+  end
+  R.lightPart(x, y, R.LIGHT.shrine, 1.3, 0.8)
+end
+
 -- A level up (Game.fx.levelup with the new level): A.levelup plays as soon as
 -- nothing else is on film, so a kill cam for the blow that earned it goes first.
 function Cine.onLevelUp()
