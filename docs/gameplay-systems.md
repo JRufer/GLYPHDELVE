@@ -58,7 +58,7 @@ Every player action that consumes time calls `endTurn()` in [`game.lua`](../game
    - Explicitly **Waiting** (`Game.wait()`) immediately restores `+1` Energy *before* `endTurn()`, meaning waiting recovers energy rapidly.
 5. **Monster Phase**:
    - Runs `monstersTurn()`.
-   - **Slowed (`p.slow > 0`)**: Decrements by 1 each turn; on even turns (`G.turn % 2 == 0`), `monstersTurn()` runs a **second** time, effectively giving monsters double turns while the player is slowed by webs or Myconid spores.
+   - **Slowed (`p.slow > 0`)**: Decrements by 1 each turn; on even turns (`G.turn % 2 == 0`), `monstersTurn()` runs a **second** time, effectively giving monsters double turns while the player is slowed by Myconid spores.
 6. **Shield Brace Reset & FOV**:
    - Clears `p.brace` (unless `Game.wait()` re-applies it for the upcoming monster phase) and recomputes Field of View (`Game.computeFOV()`).
 
@@ -297,7 +297,7 @@ Interactive tiles are triggered by bumping into them (or pressing Wait/Act while
   1. **Spike Trap**: `3 + depth` piercing damage.
   2. **Dart Trap**: `1` piercing damage + `+8` turns of Poison.
   3. **Alarm Trap**: Sets `G.alarm = true`, waking every monster on the floor.
-- **Webs (`x`)**: Found in crypts and spun by Arachnids. Stepping onto a web destroys the web and inflicts `+3` turns of Slow. Can be burned away with **Oil**.
+- **Webs (`x`)**: Found in crypts and spun by Arachnids. Walking into a web holds you for one turn (foes act twice that turn) and tears the web (`p.webbed`). A foe that walks into one is likewise held for one turn (`stun 1`, "TANGLED") and tears it; Arachnids and phasing foes cross freely. A foe knocked into a web by a Maul is tangled for 2 turns. Can be burned away with **Oil**.
 - **Lava (`~`, ember/red)**: Found in The Ember Vault. Emits light (`r = 4, p = 0.8`) and deals `4` piercing damage per turn to the player. Non-flying/non-fire monsters avoid pathing through lava.
 - **Water (`~`, blue)**: Wading through water is walkable and occasionally logs `"You wade through cold water"`.
 

@@ -299,6 +299,39 @@ return function(save)
     assert(b.x == sx + 1 and b.y == sy, "a level up knocks a foe in sight back one square")
   end
   G.mons, G.monAt = {}, {}
+  -- Webs: walking into one holds you for a turn (the foes act twice) and tears it; a foe that walks
+  -- into one is held for a turn too; the spiders that spin them are not
+  sx, sy = fresh()
+  do
+    p.x, p.rx = sx, sx
+    Gen.set(G.map, sx + 1, sy, "web")
+    local far = foe("rat", sx + 6, sy)
+    Game.computeFOV()
+    Game.act(1, 0)
+    assert(p.x == sx + 1 and Gen.get(G.map, sx + 1, sy) == "floor" and not p.webbed, "the hero walks into the web and it tears")
+    assert(far.x == sx + 4, "caught in a web: the foes get two turns")
+    G.mons, G.monAt = {}, {}
+    sx, sy = fresh()
+    p.x, p.rx = sx, sx
+    Gen.set(G.map, sx + 4, sy, "web")
+    local m = foe("rat", sx + 5, sy)
+    Game.computeFOV()
+    Game.wait()
+    assert(m.x == sx + 4 and Gen.get(G.map, sx + 4, sy) == "floor", "a foe walks into the web and it tears")
+    Game.wait()
+    assert(m.x == sx + 4, "a foe caught in a web is held for one turn")
+    Game.wait()
+    assert(m.x == sx + 3, "then it comes on")
+    G.mons, G.monAt = {}, {}
+    sx, sy = fresh()
+    p.x, p.rx = sx, sx
+    Gen.set(G.map, sx + 4, sy, "web")
+    local sp = foe("arach", sx + 5, sy)
+    Game.computeFOV()
+    Game.wait(); Game.wait()
+    assert(sp.x == sx + 3 and Gen.get(G.map, sx + 4, sy) == "web", "a spider crosses its web freely and leaves it whole")
+  end
+  G.mons, G.monAt = {}, {}
   -- Doors: a foe never opens one, not even one roused by an alarm with the hero just beyond it
   sx, sy = fresh()
   do
