@@ -243,9 +243,10 @@ end
 local WHITE, PALE, GOLDEN = { 1, 1, 1 }, { 1, 0.96, 0.82 }, { 1, 0.82, 0.36 }
 local FLOURISH = { "*", "+", "'", ".", "cjk:◇", "cjk:※", "cjk:・", "*" }
 -- A ring of light that ripples out over the ground from (x, y).
--- o = { rng, speed (tiles/s), life, col, n, z, scale }
+-- o = { rng, speed (tiles/s), life, col, n, z, scale, alpha }
 function Gibs.ripple(R, x, y, o)
   local rng = o.rng
+  local al = o.alpha or 0.42   -- faint: the rings wash over the ground, they do not cover it
   local n, sp, life = o.n or 44, o.speed or 5.5, o.life or 0.75
   local off = rng:random() * 6.283
   for i = 1, n do
@@ -253,11 +254,11 @@ function Gibs.ripple(R, x, y, o)
     local c, s = math.cos(a), math.sin(a)
     R.addPart { g = "-", col = o.col or PALE, x = x + c * 0.25, y = y + s * 0.25, z = o.z or 0.12,
       vx = c * sp, vy = s * sp, vz = 0, grav = 0, rot = a + 1.5708, scale = o.scale or 1.5, grow = 2.2,
-      glow = 1.1, life = life, max = life, fadeT = life * 0.7, gib = true }
+      glow = 0.7, alpha = al, life = life, max = life, fadeT = life * 0.7, gib = true }
     if i % 4 == 0 then   -- a few sparks ride the ring
       R.addPart { g = "*", col = WHITE, x = x + c * 0.3, y = y + s * 0.3, z = (o.z or 0.12) + 0.1,
         vx = c * sp * 0.92, vy = s * sp * 0.92, vz = 0.5, grav = 0.6, spin = 5, scale = 0.45,
-        glow = 1.2, life = life * 0.9, max = life, fadeT = life * 0.6, gib = true }
+        glow = 0.9, alpha = math.min(1, al * 1.5), life = life * 0.9, max = life, fadeT = life * 0.6, gib = true }
     end
   end
 end
@@ -269,12 +270,12 @@ function Gibs.flourish(R, x, y, o)
   local a, r = o.ph or rf(0, 6.283), rf(0.42, 0.7)
   local c, s = math.cos(a), math.sin(a)
   local life = rf(0.7, 1.1)
-  R.addPart { g = FLOURISH[rng:random(#FLOURISH)], col = rng:random() < 0.75 and WHITE or PALE,
+  R.addPart { g = FLOURISH[rng:random(#FLOURISH)], col = o.col or (rng:random() < 0.75 and WHITE or PALE), alpha = o.alpha,
     x = x + c * r, y = y + s * r, z = (o.z or 0) + rf(0.05, 0.5),
     vx = -s * 0.9 - c * 0.15, vy = c * 0.9 - s * 0.15, vz = rf(1.0, 1.7), grav = -0.3, spin = rf(-4, 4), rot = rf(0, 6.283),
     scale = rf(0.35, 0.7), glow = 1.2, life = life, max = life, fadeT = life * 0.55, gib = true }
 end
--- Gold light spilling up out of an opened chest. o = { rng, n, power }
+-- Gold light spilling up out of an opened chest. o = { rng, n, power, col, z }
 function Gibs.sparkle(R, x, y, o)
   local rng = o.rng
   local rf = function(a, b) return a + (b - a) * rng:random() end
@@ -282,8 +283,8 @@ function Gibs.sparkle(R, x, y, o)
   for _ = 1, o.n or 26 do
     local a, sp = rf(0, 6.283), rf(0.15, 1.1) * pw
     local life = rf(0.5, 1.0)
-    R.addPart { g = FLOURISH[rng:random(4)], col = rng:random() < 0.3 and WHITE or GOLDEN,
-      x = x + math.cos(a) * 0.15, y = y + math.sin(a) * 0.15, z = 0.55,
+    R.addPart { g = FLOURISH[rng:random(4)], col = rng:random() < 0.3 and WHITE or (o.col or GOLDEN),
+      x = x + math.cos(a) * 0.15, y = y + math.sin(a) * 0.15, z = o.z or 0.55,
       vx = math.cos(a) * sp, vy = math.sin(a) * sp, vz = rf(1.2, 2.6) * pw, grav = 2.2, spin = rf(-6, 6),
       scale = rf(0.3, 0.6), glow = 1.2, life = life, max = life, fadeT = life * 0.5, gib = true }
   end

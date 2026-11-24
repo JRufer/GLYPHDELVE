@@ -18,7 +18,7 @@ local rng = love.math.newRandomGenerator(os.time())
 local pending, run = nil, nil
 local deathPending   -- the hero fell this turn: the death cam starts on the next update
 local levelPending   -- the hero levelled up: A.levelup plays once nothing else is on film
-local lastStyle, lastDeath
+local lastStyle, lastDeath, lastIdle
 local vignette
 
 local GRADE0 = { sat = 1, keepRed = 0, invert = 0, bright = 1, vig = 0, bars = 0, glow = 1 }
@@ -138,6 +138,21 @@ end
 -- alpha fades the whole figure (the climb down: the hero sinks into the dark).
 local BODY_FIELDS = { "fwd", "side", "dz", "rot", "sq", "kneel", "fall", "fa", "alpha" }
 local BODY0 = { fwd = 0, side = 0, dz = 0, rot = 0, sq = 1, kneel = 0, fall = 0, fa = 0, alpha = 1 }
+-- PART TRACKS: seq.parts = { weapon = { { t, rot, dx, dy, dz, ease }, ... }, wand = ..., shield = ..., bow = ... }
+-- turns and moves a hand-held part about its pivot (A.pivot) over time, like a
+-- body track for one tagged group of layers (the idles: a sword twirl, a whirled hook).
+local PART_FIELDS = { "rot", "dx", "dy", "dz" }
+local PART0 = { rot = 0, dx = 0, dy = 0, dz = 0 }
+local function partPoses(t)
+  local out = {}
+  for part, keys in pairs(run.seq.parts) do
+    local a, b, u = bracket(keys, t)
+    local pv = A.pivot[part] or { 0, 0 }
+    out[part] = { rot = a.rot + (b.rot - a.rot) * u, dx = a.dx + (b.dx - a.dx) * u, dy = a.dy + (b.dy - a.dy) * u,
+      dz = a.dz + (b.dz - a.dz) * u, px = pv[1], py = pv[2] }
+  end
+  return out
+end
 local function bodyPose(t)
   local a, b, u = bracket(run.seq.body, t)
   local function f(k) return a[k] + (b[k] - a[k]) * u end
@@ -165,7 +180,27 @@ local function hideDrops(G, evs)
   return hide
 end
 
+-- IDLES: little animations the hero plays when the controls are left alone
+-- (main.lua's idle timer). An idle is a sequence like any other, flagged
+-- `idle`: it never holds input, moves the camera or grades the picture, and
+-- the first input (or any other cinematic) ends it, the pose easing to rest.
+local IDLE_OUT = 0.16
+local function dropIdle() if run and run.seq.idle then finish() end end
+function Cine.idle() return run ~= nil and run.seq.idle == true end
+function Cine.stopIdle() if run and run.seq.idle and not run.out then run.out = 0 end end
+-- n (optional): which of the hero's three; otherwise random, never the same twice running
+function Cine.playIdle(n)
+  local G = Game.state()
+  if run or pending or deathPending or levelPending or not G or G.dead or G.won or G.backdrop then return false end
+  local list = A.idles[G.p.hero or "warrior"] or A.idles.warrior
+  if not n then repeat n = rng:random(#list) until n ~= lastIdle or #list < 2 end
+  n = math.max(1, math.min(#list, n))
+  lastIdle = n
+  return Cine.play(list[n]({ side = rng:random() < 0.5 and -1 or 1 })) or false
+end
+
 function Cine.onKill(ev)
+  dropIdle()
   -- the foe a grapple is dragging in died to the follow-through: the drag owns
   -- it (its burst waits for the filmed blow); a critical still rolls a kill cam,
   -- which takes over once the foe has been hauled in
@@ -202,6 +237,7 @@ end
 -- next update. ev = { x, y, rx, ry, dx, dy (from the attacker; 0,0 when nothing
 -- struck: poison, hunger, a trap), cause, dmg, turn }.
 function Cine.onDeath(ev)
+  dropIdle()
   local G = Game.state()
   if not G or G.backdrop then return false end
   deathPending = { G = G, ev = ev }
@@ -211,6 +247,7 @@ end
 -- The Ankh took a killing blow (game.lua hurtPlayer -> Game.fx.ankh): the
 -- death starts, then the hero rises (A.notyet). Always filmed, like a death.
 function Cine.onAnkh(ev)
+  dropIdle()
   local G = Game.state()
   if not G or G.backdrop then return false end
   deathPending = { G = G, ev = ev, ankh = true }
@@ -251,6 +288,7 @@ end
 -- dropped its loot): film the lid lifting on a stand-in, the loot hidden until
 -- the `reveal` cue. Returns true when it claims the moment (no plain burst).
 function Cine.onChest(ev)
+  dropIdle()
   local G = Game.state()
   if run or pending or deathPending or not G or G.dead or G.won then return false end
   local p = G.p
@@ -265,7 +303,7 @@ function Cine.onChest(ev)
       if it and not ev.before[it] then hide[i] = true end
     end
   end end
-  if not Cine.play(A.chest { side = rng:random() < 0.5 and -1 or 1 },
+  if not Cine.play(A.chest { side = rng:random() < 0.5 and -1 or 1, plain = not ev.gilded },
     { chest = { x = ev.x, y = ev.y }, at = { p.x + dx * 0.6, p.y + dy * 0.6 },
       dirx = dx / dl, diry = dy / dl, ang = math.atan2(dy, dx) }) then return false end
   R.hideItems = hide
@@ -277,12 +315,13 @@ end
 local function begin(seq, G, extra)
   fill(seq.cam, CAM_FIELDS, CAM0)
   if seq.body then fill(seq.body, BODY_FIELDS, BODY0) end
+  for _, keys in pairs(seq.parts or {}) do fill(keys, PART_FIELDS, PART0) end
   for _, g in ipairs(seq.grade) do for k, v in pairs(GRADE0) do if g[k] == nil then g[k] = v end end end
   table.sort(seq.cues, function(a, b) return a.t < b.t end)
   run = { seq = seq, t = -seq.pre, G = G, cue = 1, proxies = {}, dirx = 1, diry = 0, ang = 0 }
   for k, v in pairs(extra or {}) do run[k] = v end
   R.proxies = run.proxies
-  R.cinematic = true
+  R.cinematic = not seq.idle   -- an idle is plain play: the camera's own idle creep carries on
   if G and G.p then G.p.lunge = nil end
   Cine.active, Cine.current = true, seq
 end
@@ -437,8 +476,16 @@ local function fire(c)
     if ch then lx, ly = ch.x, ch.y end
     R.lightPart(lx, ly, R.LIGHT[c.light[1]], c.light[2], c.light[3])
   end
-  if c.aura then run.aura = { till = run.t + c.aura, acc = 0, ph = rng:random() * 6.283 } end   -- white flourishes winding up round the hero
-  if c.sparkle and ch then Gibs.sparkle(R, ch.x, ch.y, { rng = rng, n = c.sparkle.n, power = c.sparkle.power }) end
+  if c.aura then   -- flourishes winding up round the hero: seconds, or { seconds, rate, col, alpha }
+    local a = type(c.aura) == "table" and c.aura or { c.aura }
+    run.aura = { till = run.t + a[1], rate = a.rate or 34, col = a.col, alpha = a.alpha, acc = 0, ph = rng:random() * 6.283 }
+  end
+  if c.sparkle and ch then Gibs.sparkle(R, ch.x, ch.y, { rng = rng, n = c.sparkle.n, power = c.sparkle.power, col = c.sparkle.col }) end
+  if c.glint then   -- a few sparks off the hero's gear: { fwd, side, z, n, power, col } (the idles)
+    local g, hx, hy = c.glint, heroAt()
+    Gibs.sparkle(R, hx + (g.fwd or 0) * run.dirx - (g.side or 0) * run.diry, hy + (g.fwd or 0) * run.diry + (g.side or 0) * run.dirx,
+      { rng = rng, n = g.n or 6, power = g.power or 0.45, col = g.col, z = g.z or 0.9 })
+  end
   if c.pulse and Cine.onPulse then Cine.onPulse(c.pulse) end   -- the gold screen edges, held this long (edge.lua)
   local gr = run.grap
   if c.slam and gr then Gibs.slam(R, gr.x1, gr.y1, { soil = gr.soil, rng = rng }) end
@@ -589,22 +636,37 @@ function Cine.update(dt)
     hp = hp or {}
     hp.look = scalarAt(seq.look, t)
   end
+  if seq.parts then
+    hp = hp or {}
+    hp.parts = partPoses(t)
+  end
+  if run.out then   -- an idle interrupted: the pose eases back to rest, then play carries on
+    run.out = run.out + dt
+    local k = 1 - A.ease.outQuad(math.min(1, run.out / IDLE_OUT))
+    if hp then
+      for _, f in ipairs { "dx", "dy", "dz", "rot", "kneel", "fall", "look" } do if hp[f] then hp[f] = hp[f] * k end end
+      if hp.sq then hp.sq = 1 + (hp.sq - 1) * k end
+      for _, pp in pairs(hp.parts or {}) do pp.rot, pp.dx, pp.dy, pp.dz = pp.rot * k, pp.dx * k, pp.dy * k, pp.dz * k end
+    end
+    run.aura = nil
+    if run.out >= IDLE_OUT then finish(); return dt end
+  end
   R.heroPose = hp
   -- white flourishes winding up round the floating hero (the `aura` cue)
   local au = run.aura
   if au and t < au.till then
-    au.acc = au.acc + dt * 34
+    au.acc = au.acc + dt * au.rate
     local hx, hy = heroAt()
     while au.acc >= 1 do
       au.acc = au.acc - 1
       au.ph = au.ph + 2.4   -- about the golden angle: successive sparks wind round in a helix
-      Gibs.flourish(R, hx, hy, { rng = rng, ph = au.ph, z = (hp and hp.dz or 0) * 0.6 })
+      Gibs.flourish(R, hx, hy, { rng = rng, ph = au.ph, z = (hp and hp.dz or 0) * 0.6, col = au.col, alpha = au.alpha })
     end
   end
   -- the gilded chest on film: its lid lifts, then it fades as the loot appears
   if run.chest and seq.lid then
     R.cineChest = { x = run.chest.x, y = run.chest.y, open = scalarAt(seq.lid, t), alpha = scalarAt(seq.fade, t),
-      lx = run.dirx * 0.28, ly = run.diry * 0.28 }
+      lx = run.dirx * 0.28, ly = run.diry * 0.28, col = seq.chestCol, glow = seq.chestGlow }
   end
   -- the doomed monster flinches as the blow comes, then is knocked back
   local G = run.G
@@ -646,6 +708,7 @@ end
 -- and grade over it.
 function Cine.late()
   if not run then return end
+  if run.seq.idle then return end   -- an idle never touches the camera or the grade
   local seq, t = run.seq, run.t
   local a, b, u = bracket(seq.cam, t)
   local function f(k) return a[k] + (b[k] - a[k]) * u end
@@ -695,6 +758,7 @@ end
 function Cine.blocking() return run ~= nil and not run.skip and run.t < run.seq.unlock end
 function Cine.skip()
   if not run or run.skip then return end
+  if run.seq.idle then Cine.stopIdle() return end
   local seq = run.seq
   if seq.skipTo then   -- this sequence skips by jumping ahead (the intro: straight to the pull-back)
     if run.t < seq.skipTo then
@@ -863,8 +927,8 @@ function Cine.selfCheck()
   end
   -- the level up: the hero lands again, the camera and clock hand back; the gilded chest likewise,
   -- and its loot is shown before play resumes
-  for _, name in ipairs { "levelup", "chest" } do
-    local seq = name == "chest" and A.chest { side = 1 } or A.sequences.levelup()
+  for _, name in ipairs { "levelup", "chest", "plain chest" } do
+    local seq = name == "chest" and A.chest { side = 1 } or (name == "plain chest" and A.chest { side = 1, plain = true }) or A.sequences.levelup()
     local dz, peak = 0, 0
     for _, k in ipairs(seq.body) do dz = k.dz or dz; peak = math.max(peak, dz) end
     assert(dz == 0, name .. ": the hero must end on the ground")
@@ -877,9 +941,45 @@ function Cine.selfCheck()
       if c.reveal and c.t <= seq.skipTo then shown = true end
       if c.ripple then rippled = true end
     end
-    if name == "chest" then assert(shown and seq.lid and seq.fade and seq.fade[#seq.fade][2] == 0, "chest: the loot must show and the stand-in go")
+    if name ~= "levelup" then assert(shown and seq.lid and seq.fade and seq.fade[#seq.fade][2] == 0, "chest: the loot must show and the stand-in go")
     else assert(rippled and peak > 0.5, "levelup: a blast of light and a hero in the air") end
     n = n + 1
+  end
+  -- the idles: three per hero; none holds input or moves the camera, every track ends at rest
+  local D = require "data"
+  for _, h in ipairs(D.heroes) do
+    local list = A.idles[h.id]
+    assert(list and #list == 3, h.id .. ": three idle animations")
+    for i, fn in ipairs(list) do
+      local seq = fn({ side = 1 })
+      local nm = h.id .. " idle " .. i
+      assert(seq.idle and seq.unlock == 0 and seq.hud == "hold" and seq.post > 0.8 and seq.post < 4, nm .. ": shape")
+      assert(#seq.cam == 1 and seq.cam[1].w == 0 and #seq.time == 1 and seq.time[1][2] == 1 and #seq.grade == 1, nm .. ": plain play")
+      assert(seq.body or seq.parts or seq.look, nm .. ": something must move")
+      local function rest(v, turn) return math.abs(turn and (v % (2 * math.pi)) or v) < 1e-6 or (turn and math.abs((v % (2 * math.pi)) - 2 * math.pi) < 1e-6) end
+      if seq.body then
+        local v = {}
+        for _, k in ipairs(seq.body) do
+          assert(k.t >= 0 and k.t <= seq.post, nm .. ": body key outside")
+          for _, f in ipairs { "fwd", "side", "dz", "rot", "kneel", "fall" } do if k[f] ~= nil then v[f] = k[f] end end
+          if k.sq ~= nil then v.sq = k.sq end
+        end
+        for _, f in ipairs { "fwd", "side", "dz", "kneel", "fall" } do assert(rest(v[f] or 0), nm .. ": body " .. f .. " must end at rest") end
+        assert(rest(v.rot or 0, true) and (v.sq or 1) == 1, nm .. ": body must end upright")
+      end
+      for part, keys in pairs(seq.parts or {}) do
+        assert(part == "weapon" or part == "wand" or part == "shield" or part == "bow", nm .. ": unknown part " .. part)
+        local v = {}
+        for _, k in ipairs(keys) do for _, f in ipairs { "rot", "dx", "dy", "dz" } do if k[f] ~= nil then v[f] = k[f] end end end
+        assert(rest(v.rot or 0, true) and rest(v.dx or 0) and rest(v.dy or 0) and rest(v.dz or 0), nm .. ": " .. part .. " must end at rest")
+      end
+      if seq.look then assert(seq.look[#seq.look][2] == 0, nm .. ": the head must end facing front") end
+      for _, c in ipairs(seq.cues) do
+        assert(c.t >= 0 and c.t <= seq.post and not c.sfx and not c.shake and not c.flash, nm .. ": a quiet cue inside the sequence")
+        if c.light then assert(R.LIGHT[c.light[1]], nm .. ": unknown light") end
+      end
+      n = n + 1
+    end
   end
   local intro = A.sequences.intro()
   assert(intro.skipTo and intro.look and intro.hud == "hold", "intro sequence")

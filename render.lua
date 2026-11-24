@@ -37,7 +37,7 @@ R.proxies = {}              -- cinematic-only actors: a dead monster still on fi
 R.heroPose = nil            -- cinematic pose for the hero (replaces the lunge)
 R.corpse = nil              -- the fallen hero's last pose, kept after the death cinematic
 R.hideItems = nil           -- tile index -> true: loot hidden until a gib reveals it
-R.cineChest = nil           -- { x, y, open, alpha }: a gilded chest still on film, its lid lifting (A.chest)
+R.cineChest = nil           -- { x, y, open, alpha, col, glow }: a chest still on film, its lid lifting (A.chest)
 R.cineProj = nil            -- a projectile the kill cam rides: { g, col, x, y, z, rot, glow }
 R.hideMons = nil            -- monster -> true: not drawn (a cinematic stand-in is shown instead, the grapple drag)
 R.floatDelay = nil          -- seconds: new floating numbers wait this long (until the filmed strike lands)
@@ -934,6 +934,7 @@ R.LIGHT = {
   fireHit = { r = 3.0, p = 0.8, c = R.FIRE_LIGHT, flick = 0.3, rise = 0.03 },
   levelup = { r = 6.5, p = 1.15, c = { 1.0, 0.93, 0.70 }, rise = 0.18 },   -- the hero aglow as they rise (A.levelup)
   chest = { r = 4.2, p = 0.9, c = { 1.0, 0.80, 0.36 }, flick = 0.12, rise = 0.2 },   -- gold light out of a gilded chest (A.chest)
+  spark = { r = 2.8, p = 0.6, c = R.BLUE_LIGHT, flick = 0.2, rise = 0.08 },          -- a flicker at the tip of the Mage's wand (an idle)
 }
 local pending = {}   -- shots in flight: bursts where they land (the oil's fire, a felled foe) wait for them
 -- a light with no glyph (a flash of light, the glow of a fire), fading out
@@ -1577,9 +1578,10 @@ function R.drawWorld(G, dim)
   local cc = R.cineChest
   if cc and cc.alpha > 0.01 then
     local o = cc.open
-    put(GL.CHEST, cc.x, cc.y, 0.2, C.yellow, dim * 0.75, nil, cc.alpha, 0.15 * o)
-    if o > 0.02 then put("cjk:●", cc.x, cc.y, 0.42, CHEST_GLOW, dim, 0.55 + 0.25 * o, cc.alpha * o, 1.3, 0, nil, 0, true) end
-    put(GL.CHEST, cc.x + (cc.lx or 0) * o, cc.y + (cc.ly or 0) * o, 0.55 + 0.55 * o, C.yellow, dim, nil, cc.alpha, 0.2 + 0.4 * o, 0.45 * o)
+    local col, gk = cc.col or C.yellow, cc.glow or 1   -- gilded: yellow and bright; a plain chest: brown, a faint glimmer
+    put(GL.CHEST, cc.x, cc.y, 0.2, col, dim * 0.75, nil, cc.alpha, 0.15 * o * gk)
+    if o > 0.02 then put("cjk:●", cc.x, cc.y, 0.42, CHEST_GLOW, dim, (0.55 + 0.25 * o) * (0.6 + 0.4 * gk), cc.alpha * o * gk, 1.3 * gk, 0, nil, 0, true) end
+    put(GL.CHEST, cc.x + (cc.lx or 0) * o, cc.y + (cc.ly or 0) * o, 0.55 + 0.55 * o, col, dim, nil, cc.alpha, (0.2 + 0.4 * o) * gk, 0.45 * o)
   end
   -- cinematic proxies (a slain monster kept on film until its gibs fly) and
   -- foes slain by a shot still in flight (standing until it lands)

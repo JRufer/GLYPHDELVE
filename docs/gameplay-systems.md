@@ -73,6 +73,8 @@ A faint glow around the window edges reports the hero's condition without readin
 | Both | Red edge, green ring | The green steps inward so the two never mix. |
 | Level up | Gold | Lit for the two seconds of the level-up cinematic (`Edge.pulse(hold)`), then fades in about 1.4 s. The Ankh's rescue is a single pulse. |
 
+**Idle animations.** After 5 s in play without input the hero plays one of their three idle animations, then another after every 3.5 s of rest; any input ends it at once (see `docs/animation-system.md` 5.4).
+
 Peak opacities are kept low (about 0.13 to 0.24) so the tint is felt more than seen. During a cinematic it drops to 35%, since the cinematic carries its own grade. Preview with `GD_TEST=5 GD_EDGE=poison|hurt|both|gold` (writes `edge-<state>.png` to the save folder).
 
 ---

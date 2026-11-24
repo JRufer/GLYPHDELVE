@@ -74,7 +74,7 @@ if not os.getenv("GD_LOGIC") then
   -- edges. The Ankh's "not yet" (no level passed) only pulses the edges.
   Cine.onPulse = Edge.pulse
   Game.fx.levelup = function(lv) Edge.pulse(); if lv then Cine.onLevelUp() end end
-  Game.fx.chest = Cine.onChest   -- opening a gilded chest: a close-up, gold light and sparks (A.chest)
+  Game.fx.chest = Cine.onChest   -- opening a chest: a quick lid-pop, or the gilded chest's close-up in gold light (A.chest)
 end
 Game.locked = Cine.blocking
 -- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
@@ -602,7 +602,7 @@ function love.load()
       for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, -1 } } do
         local x, y = p.x + d[1], p.y + d[2]
         if Gen.walk[Gen.get(G.map, x, y)] and not G.monAt[(y - 1) * G.map.w + x] and not G.items[(y - 1) * G.map.w + x] then
-          Gen.set(G.map, x, y, "gchest")
+          Gen.set(G.map, x, y, os.getenv("GD_CHEST") == "plain" and "chest" or "gchest")   -- GD_CHEST=plain: a regular chest
           Game.addItem(Game.newItem("key"))
           kcPlan = { act = "melee", dx = d[1], dy = d[2] }
           break
@@ -677,10 +677,11 @@ local function testDrive(dt)
     recN = recN + 1
     love.graphics.captureScreenshot(string.format("rec%04d.png", recN))
   end
-  local cineName = os.getenv("GD_CINE")
+  local idleN = os.getenv("GD_IDLE")   -- GD_IDLE=1|2|3: play that idle of the hero's (GD_HERO), stills at GD_KCTIMES
+  local cineName = os.getenv("GD_CINE") or (idleN and "idle")
   if cineName and state == "play" and not kcStarted and frame == 40 then   -- GD_CINE=<name>: play a named sequence
     kcPlan = kcPlan or {}
-    Cine.play(cineName)
+    if idleN then Cine.playIdle(tonumber(idleN)) else Cine.play(cineName) end
   end
   -- GD_WIN=1: win the run (the ending plays, stills at GD_KCTIMES, then the victory
   -- screen over its last shot as kcover.png); GD_WIN=skip: skip the ending at once
@@ -832,6 +833,7 @@ local function ambience()
   return { ocean = waterNear }
 end
 
+local updateIdle   -- the idle-animation timer (defined with the input handlers below)
 function love.update(dt)
   dt = rec and 1 / 30 or math.min(dt, 0.05)
   Tilt.update(dt)
@@ -842,6 +844,7 @@ function love.update(dt)
   local wdt = Cine.update(dt)       -- world time: slowed or frozen by a kill cam
   R.update(wdt, G, dt)
   Cine.late()
+  updateIdle(dt)                    -- the hero's idle animations when the controls are left alone
   Cine.tickStage(dt)                -- the ending's last shot stays alive behind the victory screen
   Edge.update(dt, G, state == "play")
   if state ~= "over" then S.setMusic(musicFor()) end   -- the end screen keeps the run's tune
@@ -1151,7 +1154,26 @@ local function menuKey(key)
   elseif key == "escape" or key == "i" or key == "c" or key == "backspace" then closeMenu() end
 end
 
+-- IDLE: leave the controls alone for IDLE_WAIT seconds in play and the hero
+-- plays one of their three idle animations (anims.lua A.idles), then another
+-- every IDLE_GAP seconds of rest after each, until any input or turn.
+local IDLE_WAIT, IDLE_GAP = 5, 3.5
+local idleT, idleTurn = 0, nil
+local function noteInput() idleT = 0; Cine.stopIdle() end
+updateIdle = function(dt)
+  if test and not os.getenv("GD_IDLETIMER") then return end   -- test runs: no timer (GD_IDLE plays one; GD_IDLETIMER=1 turns it on)
+  if state ~= "play" or not G or menu or G.dead or G.won then idleT = 0; Cine.stopIdle() return end
+  if G.turn ~= idleTurn then idleTurn = G.turn; noteInput() return end   -- a turn passed (a held stick or key too)
+  if Cine.active then if not Cine.idle() then idleT = 0 end return end
+  idleT = idleT + dt
+  if idleT >= IDLE_WAIT then
+    Cine.playIdle()
+    idleT = IDLE_WAIT - IDLE_GAP
+  end
+end
+
 local function handleKey(key, isrepeat)
+  noteInput()
   if key == "f11" and not T.mobile then toggleFullscreen() return end
   if menu then menuKey(key) return end
   if state == "title" then
@@ -1205,6 +1227,7 @@ end
 
 -- TOUCH / MOUSE ----------------------------------------------------------
 local function tapAt(cx, cy)   -- UI units
+  noteInput()
   if menu then
     local L = menuLayout()
     local i = L.top + math.floor((cy - L.ly + 2) / ROW)
