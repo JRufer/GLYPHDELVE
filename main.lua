@@ -74,17 +74,28 @@ if not os.getenv("GD_LOGIC") then
   -- edges. The Ankh's "not yet" (no level passed) only pulses the edges.
   Cine.onPulse = Edge.pulse
   Game.fx.levelup = function(lv) Edge.pulse(); if lv then Cine.onLevelUp() end end
+  Game.fx.shrine = Cine.onShrine   -- a blessing taken: a glowing red ripple from the shrine
   Game.fx.chest = Cine.onChest   -- opening a chest: a quick lid-pop, or the gilded chest's close-up in gold light (A.chest)
 end
 Game.locked = Cine.blocking
 -- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
 local introOn = true
-R.onLevelStart = function() if introOn then Cine.play("intro") end end
+local arrivedBy   -- how the hero came down to this floor: "climb" | "tombdoor" (nil: a new run)
+-- below ground they drop in from above before looking round (A.introDrop), unless they
+-- walked in through the pyramid's door
+R.onLevelStart = function()
+  local how = arrivedBy
+  arrivedBy = nil
+  if not introOn then return end
+  local below = G and G.map and not D.outdoor[G.map.biome]
+  Cine.play((below and how ~= "tombdoor") and "introdrop" or "intro")
+end
 -- the way down: film the hero climbing into the hole (or walking into the
 -- pyramid's door), then the game builds the next floor and its intro fades up
 Game.fx.descend = function(kind, go)
   if not introOn then return false end
   -- the pyramid's door faces south: the hero walks north, in through it
+  arrivedBy = kind
   Cine.play(kind, { onEnd = go, dirx = 0, diry = -1, ang = -math.pi / 2 })
   return true
 end
@@ -676,6 +687,14 @@ local function testDrive(dt)
   if rec and frame >= 22 then   -- GD_REC=1: every frame (fixed 1/30 s steps) as recNNNN.png
     recN = recN + 1
     love.graphics.captureScreenshot(string.format("rec%04d.png", recN))
+  end
+  if os.getenv("GD_SHRINE") and state == "play" and frame == 40 then   -- GD_SHRINE=1 (with GD_FRAMES): a shrine beside the hero, its ripple
+    local Gen, p = require "gen", G.p
+    for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+      if Gen.walk[Gen.get(G.map, p.x + d[1], p.y + d[2])] then
+        Gen.set(G.map, p.x + d[1], p.y + d[2], "shrine"); Game.fx.shrine(p.x + d[1], p.y + d[2]) break
+      end
+    end
   end
   local idleN = os.getenv("GD_IDLE")   -- GD_IDLE=1|2|3: play that idle of the hero's (GD_HERO), stills at GD_KCTIMES
   local cineName = os.getenv("GD_CINE") or (idleN and "idle")

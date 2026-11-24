@@ -299,6 +299,19 @@ return function(save)
     assert(b.x == sx + 1 and b.y == sy, "a level up knocks a foe in sight back one square")
   end
   G.mons, G.monAt = {}, {}
+  -- Doors: a foe never opens one, not even one roused by an alarm with the hero just beyond it
+  sx, sy = fresh()
+  do
+    p.x, p.rx = sx, sx
+    Gen.set(G.map, sx + 2, sy, "door")
+    for dy = -1, 1, 2 do if Gen.get(G.map, sx + 2, sy + dy) ~= "wall" then Gen.set(G.map, sx + 2, sy + dy, "wall") end end
+    local d = foe("rat", sx + 3, sy)
+    Game.computeFOV()
+    for _ = 1, 6 do G.alarm = true; Game.wait() end
+    assert(Gen.get(G.map, sx + 2, sy) == "door", "a foe must not open a door, even on an alarm")
+    assert(d.x ~= sx + 2 or d.y ~= sy, "a foe must not stand in a closed doorway")
+  end
+  G.mons, G.monAt = {}, {}
   -- Bolas: roots a foe in place for 3 turns; bosses snap the cords
   sx, sy = fresh()
   m = foe("rat", sx + 2, sy); Game.computeFOV()

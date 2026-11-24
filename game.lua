@@ -9,7 +9,7 @@ local G -- current run state
 Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
   kill = function() return false end, die = function() return false end, levelup = function() end,
   ankh = function() return false end, win = function() end, grapple = function() return false end,
-  chest = function() return false end }
+  chest = function() return false end, shrine = function() end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -658,6 +658,7 @@ local function monFree(x, y, m)
     if x < 2 or y < 2 or x > G.map.w - 1 or y > G.map.h - 1 then return false end
   else
     if not Gen.walk[t] then return false end
+    if t == "door" then return false end   -- foes never open doors, whatever draws them (a chase, an alarm, a lure)
     if t == "lava" and m.def.id ~= "imp" and m.def.ai ~= "boss" then return false end
     if t == "surf" and (m.def.id == "mummy" or m.def.id == "colossus") then return false end
   end
@@ -667,7 +668,6 @@ local function monFree(x, y, m)
 end
 
 local function monMove(m, nx, ny)
-  if tile(nx, ny) == "door" then setTile(nx, ny, "dooropen") end
   G.monAt[idx(m.x, m.y)] = nil
   if m.def.ai == "web" and rnd() < 0.2 and tile(m.x, m.y) == "floor" then setTile(m.x, m.y, "web") end
   m.x, m.y = nx, ny
@@ -940,7 +940,7 @@ local function shrine(x, y)
   local p = G.p
   local i = idx(x, y)
   if G.used[i] then msg("The shrine is silent") return end
-  local function done(text) G.used[i] = true; msg(text); Game.fx.sfx("level"); Game.ui.close() end
+  local function done(text) G.used[i] = true; msg(text); Game.fx.sfx("level"); Game.fx.shrine(x, y); Game.ui.close() end   -- a red ripple washes out from it
   Game.ui.menu {
     title = "Shrine", hint = "Choose one blessing",
     items = {

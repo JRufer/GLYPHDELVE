@@ -243,7 +243,7 @@ end
 local WHITE, PALE, GOLDEN = { 1, 1, 1 }, { 1, 0.96, 0.82 }, { 1, 0.82, 0.36 }
 local FLOURISH = { "*", "+", "'", ".", "cjk:◇", "cjk:※", "cjk:・", "*" }
 -- A ring of light that ripples out over the ground from (x, y).
--- o = { rng, speed (tiles/s), life, col, n, z, scale, alpha }
+-- o = { rng, speed (tiles/s), life, col, n, z, scale, alpha, glow, delay (s, world time), sparkCol }
 function Gibs.ripple(R, x, y, o)
   local rng = o.rng
   local al = o.alpha or 0.42   -- faint: the rings wash over the ground, they do not cover it
@@ -254,9 +254,9 @@ function Gibs.ripple(R, x, y, o)
     local c, s = math.cos(a), math.sin(a)
     R.addPart { g = "-", col = o.col or PALE, x = x + c * 0.25, y = y + s * 0.25, z = o.z or 0.12,
       vx = c * sp, vy = s * sp, vz = 0, grav = 0, rot = a + 1.5708, scale = o.scale or 1.5, grow = 2.2,
-      glow = 0.7, alpha = al, life = life, max = life, fadeT = life * 0.7, gib = true }
+      glow = o.glow or 0.7, alpha = al, life = life, max = life, fadeT = life * 0.7, gib = true, delay = o.delay }
     if i % 4 == 0 then   -- a few sparks ride the ring
-      R.addPart { g = "*", col = WHITE, x = x + c * 0.3, y = y + s * 0.3, z = (o.z or 0.12) + 0.1,
+      R.addPart { g = "*", col = o.sparkCol or WHITE, delay = o.delay, x = x + c * 0.3, y = y + s * 0.3, z = (o.z or 0.12) + 0.1,
         vx = c * sp * 0.92, vy = s * sp * 0.92, vz = 0.5, grav = 0.6, spin = 5, scale = 0.45,
         glow = 0.9, alpha = math.min(1, al * 1.5), life = life * 0.9, max = life, fadeT = life * 0.6, gib = true }
     end

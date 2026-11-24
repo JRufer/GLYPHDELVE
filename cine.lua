@@ -277,6 +277,18 @@ function Cine.onGrapple(ev)
   return true
 end
 
+-- A shrine's blessing taken (Game.fx.shrine): a glowing red ripple washes out
+-- over the ground from the shrine, three rings one after another, in a red
+-- glow. An effect only: no sequence, no camera, no held input.
+local SHRINE_RED, SHRINE_HOT = { 1.0, 0.20, 0.16 }, { 1.0, 0.46, 0.32 }
+function Cine.onShrine(x, y)
+  for k, sp in ipairs { 5.4, 4.2, 3.1 } do
+    Gibs.ripple(R, x, y, { rng = rng, speed = sp, n = 52 - k * 6, scale = 1.7 - k * 0.15, life = 0.9, delay = (k - 1) * 0.17,
+      col = k == 2 and SHRINE_HOT or SHRINE_RED, sparkCol = SHRINE_HOT, alpha = 0.7, glow = 1.3 })
+  end
+  R.lightPart(x, y, R.LIGHT.shrine, 1.3, 0.8)
+end
+
 -- A level up (Game.fx.levelup with the new level): A.levelup plays as soon as
 -- nothing else is on film, so a kill cam for the blow that earned it goes first.
 function Cine.onLevelUp()
@@ -980,6 +992,16 @@ function Cine.selfCheck()
       end
       n = n + 1
     end
+  end
+  -- the dungeon intro: the hero drops in, lands and stands before the look round; same hand-back as the intro
+  do
+    local seq, plain = A.sequences.introdrop(), A.sequences.intro()
+    local last, v = seq.body[#seq.body], {}
+    for _, k in ipairs(seq.body) do for _, f in ipairs { "dz", "kneel", "sq" } do if k[f] ~= nil then v[f] = k[f] end end end
+    assert(seq.body[1].dz > 1 and v.dz == 0 and v.kneel == 0 and v.sq == 1, "introdrop: falls in, ends standing")
+    assert(seq.look[2][1] >= last.t - 0.31 and seq.skipTo >= last.t and seq.unlock == seq.skipTo and seq.hud == "hold", "introdrop: looks round once landed")
+    assert(seq.post > plain.post and seq.cam[#seq.cam].w == 0 and seq.grade[1].bright == 0, "introdrop: up out of black, back to play")
+    n = n + 1
   end
   local intro = A.sequences.intro()
   assert(intro.skipTo and intro.look and intro.hud == "hold", "intro sequence")
