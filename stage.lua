@@ -83,8 +83,11 @@ vec4 effect(vec4 col, Image tex, vec2 uv, vec2 sc) {
 #endif
 ]]
 
--- the sky: a dusk gradient, the sun, cloud streaks, two far ridges, stars as it darkens
+-- the sky: a dawn/dusk gradient, the sun, cloud streaks, two far ridges, stars while it is dark
 local SKY_SRC = [[
+#if defined(GL_ES) && defined(GL_FRAGMENT_PRECISION_HIGH)
+precision highp float;   // phones default to mediump here: too coarse for the sun's disc, the stars and the hashes
+#endif
 uniform mat4 uInv; uniform vec3 uEye; uniform vec2 uSize; uniform float uFlip;
 uniform vec3 uSun; uniform float uK; uniform float uTime;
 float hsh(float n) { return fract(sin(n) * 43758.5453); }
@@ -108,14 +111,16 @@ vec4 effect(vec4 col, Image tex, vec2 uv, vec2 sc) {
   c = mix(n, c, uK);
   float side = 0.5 + 0.5 * dot(normalize(d.xz), normalize(uSun.xz));
   c *= mix(0.55, 1.15, side * side) * mix(0.8, 1.0, uK);
+  c *= mix(0.38, 1.0, smoothstep(-0.088, -0.04, uSun.y));   // deep night before the first light: the sky is nearly black
   float up = smoothstep(-0.06, 0.0, uSun.y);
   c += (lin(vec3(1.0, 0.55, 0.25)) * pow(max(sd, 0.0), 24.0) * 0.9 + lin(vec3(1.0, 0.75, 0.4)) * pow(max(sd, 0.0), 300.0) * 2.0) * up;
   vec2 sg = floor(vec2(az * 140.0, e * 140.0)); float st = hsh(sg.x * 17.0 + sg.y * 131.0);
-  c += vec3(0.9, 0.9, 1.0) * step(0.985, st) * smoothstep(0.08, 0.3, e) * (1.0 - smoothstep(0.0, 0.45, uK)) * (0.5 + 0.5 * sin(uTime * 3.0 + st * 60.0));
+  c += vec3(0.9, 0.9, 1.0) * 1.3 * step(0.972, st) * smoothstep(0.08, 0.3, e) * (1.0 - smoothstep(0.0, 0.45, uK)) * (0.5 + 0.5 * sin(uTime * 3.0 + st * 60.0));
   float band = smoothstep(0.05, 0.08, e) * (1.0 - smoothstep(0.16, 0.24, e));
   float cl = smoothstep(0.52, 0.8, fbm(az * 9.0 + uTime * 0.004) * (0.6 + 0.6 * vn(e * 60.0 + az * 3.0)));
   vec3 cc = mix(lin(vec3(0.42, 0.22, 0.36)), lin(vec3(1.0, 0.58, 0.42)), clamp(side * side * 1.2, 0.0, 1.0));
   cc = mix(lin(vec3(0.16, 0.10, 0.2)), cc, 0.35 + 0.65 * uK);
+  cc *= mix(0.3, 1.0, smoothstep(-0.088, -0.04, uSun.y));   // clouds are only dim shapes until the light comes
   c = mix(c, cc, cl * band * 0.85);
   float disc = smoothstep(0.9993, 0.99955, sd);
   c = mix(c, lin(vec3(1.0, 0.86, 0.55)) * 4.0, disc);
@@ -454,7 +459,7 @@ local function scalar(keys, t)   -- { { t, v }, ... } linear
 end
 
 -- The campfire on the hilltop at the forest's edge (the ending): the four heroes
--- on logs round a fire, the open side toward the sunset. spec.beats say who
+-- on logs round a fire, the open side toward the sunrise. spec.beats say who
 -- talks when, spec.shots frame it, spec.sun sets the sun's height over time.
 function sets.campfire(spec, G)
   local MW, MH, FX, FY = 40, 34, 20, 22
@@ -564,7 +569,7 @@ function sets.campfire(spec, G)
       e.scale = 1 - w * 0.8
       e.visible = w < 0.85
     end
-    -- who is talking, and everyone's turn toward them (or the sunset)
+    -- who is talking, and everyone's turn toward them (or the sunrise)
     local beat
     for _, b in ipairs(spec.beats) do if t >= b[1] and t < b[2] then beat = b end end
     local speaker = beat and beat[3]
