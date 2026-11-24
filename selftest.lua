@@ -125,8 +125,11 @@ return function(save)
   for _ = 1, 20 do Game.fire() end
   local stuck = m.arrows
   assert(stuck == 20, "arrows shot by the Amazon stay with the foe")
+  -- count only what the kill adds: the map (unseeded here) may already have arrows lying about,
+  -- and the foe's own loot can add more
+  local lying = ground("arrows")
   Game.AMAZON_ARROW_RECOVER = 1; finish(m); Game.AMAZON_ARROW_RECOVER = 0.90
-  assert(ground("arrows") == stuck, "Amazon recovers arrows from fallen foes (90% each)")
+  assert(ground("arrows") - lying >= stuck, "Amazon recovers arrows from fallen foes (90% each)")
   -- Warrior: starts with a Sword (main weapon) and an equipped Dagger (projectile); throws daggers while keeping the Sword for close combat;
   -- picking up a dagger when none is equipped auto-equips it.
   m = duel("warrior")
