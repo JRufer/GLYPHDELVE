@@ -419,7 +419,7 @@ local function heroStatLines(h)
   local ranged
   if h.mana then
     local d = D.items.wand
-    ranged = string.format("Wand %d-%d (%d mp, 1/%dt)", d.dmg[1], d.dmg[2], h.mana, h.recharge or Game.MANA_RECHARGE)
+    ranged = string.format("Wand %d-%d (%d mp, 1/%dt)", d.dmg[1], d.dmg[2], h.mana, Game.MANA_RECHARGE)
   elseif h.arrows then
     local d = D.items.bow
     ranged = string.format("Bow %d-%d (%d arrows, %d%% return)", d.dmg[1], d.dmg[2], h.arrows, math.floor(Game.AMAZON_ARROW_RECOVER * 100 + 0.5))

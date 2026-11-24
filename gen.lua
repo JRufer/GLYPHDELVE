@@ -11,7 +11,7 @@ Gen.walk = { floor=true, grass=true, dooropen=true, door=true, stairs=true, bush
 Gen.opaque = { wall=true, torch=true, tree=true, door=true, bush=true, pillar=true, void=true,
   dune=true, palm=true, pyramid=true, obelisk=true, statue=true }
 -- biomes built of sandstone (level 2): render.lua and game.lua dress them differently
-Gen.sandy = { desert=true, tomb=true, necropolis=true, sandcave=true, sunvault=true }
+Gen.sandy = D.sandy   -- from D.biomes
 
 local function idx(m, x, y) return (y - 1) * m.w + x end
 Gen.idx = idx
@@ -438,20 +438,18 @@ end
 build = function(depth, level)
   local def = D.levels[level or 1].depths[depth]
   local b = def.biome
-  local m
-  if b == "forest" then m = new("tree"); genForest(m); keepLargest(m, "tree")
-  elseif b == "cave" then m = new("wall"); genCave(m); keepLargest(m, "wall"); addTorches(m, 4)
-  elseif b == "vault" then m = new("wall"); genVault(m); addTorches(m, 26)
-  elseif b == "desert" then m = new("sea"); genDesert(m); keepLargest(m, "dune")
-  elseif b == "tomb" or b == "necropolis" then m = new("wall"); genTomb(m, b == "necropolis"); keepLargest(m, "wall"); addTorches(m, 12)
-  elseif b == "sandcave" then m = new("wall"); genSandCave(m); keepLargest(m, "wall"); addTorches(m, 6)
-  elseif b == "sunvault" then m = new("wall"); genSunVault(m); addTorches(m, 20)
-  else m = new("wall"); genRooms(m, b == "crypt"); keepLargest(m, "wall"); addTorches(m, b == "crypt" and 10 or 16) end
+  local bd = assert(D.biomes[b], "no D.biomes row for biome " .. tostring(b))
+  local gens = { forest = genForest, rooms = genRooms, cave = genCave, vault = genVault, desert = genDesert,
+    tomb = genTomb, sandcave = genSandCave, sunvault = genSunVault }
+  local m = new(bd.fill)
+  assert(gens[bd.gen], "no generator " .. tostring(bd.gen))(m, bd.variant)
+  if bd.solid then keepLargest(m, bd.solid) end
+  if bd.torches then addTorches(m, bd.torches) end
   m.biome, m.depth = b, depth
   m.name = def.names[rnd(#def.names)]
 
   local free = Gen.freeCells(m)
-  if not m.start and b == "desert" and m.exit then
+  if not m.start and bd.shore and m.exit then
     -- wash ashore: start on the floor tile next to the beach that is farthest from the tomb door
     local de = Gen.bfs(m, m.exit.x, m.exit.y)
     local fd = -1

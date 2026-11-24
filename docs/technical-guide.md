@@ -327,3 +327,24 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
   - Because local builds and CI builds share the same signing certificate, players and developers can install local test APKs and GitHub Release APKs interchangeably as in-place upgrades without uninstalling or losing their `save.lua` progress.
 - **Automated Releases ([`./release.sh`](../release.sh))**:
   - Every push to `main` publishes a GitHub Release tagged `v0.1-build.<N>` (marked as `latest`) with `glyphdelve-android.apk`, `glyphdelve-windows.zip`, `glyphdelve-linux.tar.gz`, and `glyphdelve.love` attached.
+
+## Adding content without touching the rules
+
+Monster quirks, biome behaviour and quoted rule numbers are data, so new content should not need `if id == ...` in the code.
+
+**Monsters (`D.monsters` in `data.lua`).** Besides `ai`, a row can carry:
+
+| Flag | Effect |
+| :--- | :--- |
+| `shot = "-"` | glyph of its ranged shot (`"*"` when unset) |
+| `fire = true` | its shot is a fireball (lit, drawn as fire) |
+| `venom = 0.35` | chance its spit blinds instead of wounding |
+| `lavaproof = true` | walks on lava unharmed |
+| `noSurf = true` | will not wade into the surf |
+| `heavy = true` | knock-back and the grappling hook cannot move it |
+
+A level's boss-floor escorts are `guards = { ... }` on its `D.levels` row (`Game.BOSS_GUARDS` of them spawn).
+
+**Biomes (`D.biomes` in `data.lua`).** One row per biome: `outdoor`, `sandy`, `grass` (floor sways in wind), `tombDoor` (the way down is a door), `oasis`, `shore` (start on the beach), and the map recipe: `gen` (generator in `gen.lua`), `variant`, `fill`, `solid`, `torches`. `D.outdoor`, `D.sandy` and `Gen.sandy` are lookups built from these rows. A biome's floor and wall art still lives in `render.lua` (`floorSets`, `floorCol`, `wallCol`, `wallTex`) and `glyphs.lua`.
+
+**Rule numbers.** Constants are `Game.NAME` in `game.lua` (`Game.xpNeed`, `LOW_DUR`, `LUNGE_T`, `PECKISH` / `HUNGRY` / `STARVING`, `BOW_RANGE`, `OIL_RANGE`, `SNARE_SIGHT`, ...). An item `desc` in `data.lua` can quote one as `{NAME}`; `game.lua` fills it in when it loads, so the text cannot drift from the rule.
