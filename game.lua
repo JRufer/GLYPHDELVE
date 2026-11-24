@@ -101,11 +101,13 @@ function Game.rollPlus(it, good)
 end
 -- what the Pedlar asks: consumables are cheap, gear dearer, and a +2 very dear
 Game.PLUS_PRICE = { 40, 400 }
+Game.PRICE_CHEAP, Game.PRICE_GEAR = 20, 60          -- consumables, ammo and keys; everything else
+Game.PRICE_PER_DEPTH, Game.PRICE_PLUS2_DEPTH = 5, 15   -- added per depth; extra per depth on a +2
 function Game.price(it)
   local d = D.items[it.id]
-  local base = (d.kind == "use" or d.kind == "ammo" or d.kind == "key") and 20 or 60
+  local base = (d.kind == "use" or d.kind == "ammo" or d.kind == "key") and Game.PRICE_CHEAP or Game.PRICE_GEAR
   local plus = it.plus or 0
-  return base + G.depth * 5 + (Game.PLUS_PRICE[plus] or 0) + (plus >= 2 and G.depth * 15 or 0)
+  return base + G.depth * Game.PRICE_PER_DEPTH + (Game.PLUS_PRICE[plus] or 0) + (plus >= 2 and G.depth * Game.PRICE_PLUS2_DEPTH or 0)
 end
 
 -- 10 slots, +2 per Packrat rank, +4 with the Delver's Pack (max 20)
@@ -409,6 +411,7 @@ end
 
 -- COMBAT ---------------------------------------------------------------
 Game.XP_PER_LEVEL = 40
+Game.LEVEL_HP = 4          -- max health gained per level
 Game.BOSS_GUARDS = 6
 -- xp to climb from level lv to the next (the HUD shows the same figure)
 function Game.xpNeed(lv) return Game.XP_PER_LEVEL * lv end
@@ -418,7 +421,7 @@ local function gainXP(n)
   while p.xp >= Game.xpNeed(p.lv) do
     p.xp = p.xp - Game.xpNeed(p.lv)
     p.lv = p.lv + 1
-    p.maxhp = p.maxhp + 4
+    p.maxhp = p.maxhp + Game.LEVEL_HP
     p.hp = math.min(p.maxhp, p.hp + math.floor(p.maxhp / 2))
     msg("Reached level " .. p.lv)
     Game.fx.float(p.x, p.y, "LEVEL UP", C.yellow)
@@ -547,6 +550,14 @@ Game.springSnare = springSnare
 -- damage (to both monsters) and a 1-turn stun. Landing on lava sears it, a web
 -- tangles it, a trap or a set snare springs on it. Heavy foes don't budge.
 Game.KNOCK, Game.KNOCK_SLAM = 2, 3
+Game.STUN_CHANCE, Game.STUN_TURNS = 0.35, 2            -- a stunning weapon's hit
+-- what foes do to the hero
+Game.MON_SHOT_HIT = 0.7                                -- chance a foe's ranged shot lands
+Game.BITE_CHANCE = 0.5                                 -- chance a poisonous or spore-laden hit takes hold
+Game.BITE_POISON, Game.VENOM_POISON, Game.DART_POISON = 6, 4, 8   -- turns of poison: a bite, spat venom, a dart trap
+Game.SPORE_SLOW = 4                                    -- turns slowed by spores
+-- what the hero's supplies do
+Game.FOOD_FILLS, Game.MEDICINE_HEAL, Game.DEW_TURNS = 750, 14, 20   -- hunger removed, health restored, turns of regeneration
 Game.LUNGE_T = 0.12   -- seconds an attack lunge lasts (render.lua draws it from the same figure)
 Game.LOW_DUR = 8      -- durability at which gear warns and the HUD marks it
 local function knockBack(m, dx, dy)
@@ -615,7 +626,7 @@ local function attack(m, dx, dy, crit)
     critHit = crit or false
     local dead = hurtMon(m, roll(m))
     critHit = false
-    if not dead and wd and wd.stun and rnd() < 0.35 then m.stun = 2; Game.fx.float(m.x, m.y - 0.6, "STUN", C.cyan) end
+    if not dead and wd and wd.stun and rnd() < Game.STUN_CHANCE then m.stun = Game.STUN_TURNS; Game.fx.float(m.x, m.y - 0.6, "STUN", C.cyan) end
     if not dead and wd and wd.knock then knockBack(m, dx, dy) end
     if wd and wd.reach then
       local o = G.monAt[idx(m.x + dx, m.y + dy)]
@@ -836,8 +847,8 @@ local function monAttack(m)
   local hp0 = p.hp
   hurtPlayer(dmg, Game.monName(m), nil, m)
   if p.hp < hp0 and not G.dead then
-    if m.def.poison and rnd() < 0.5 then p.poison = p.poison + 6; msg("Poisoned") end
-    if m.def.slow and rnd() < 0.5 then p.slow = p.slow + 4; msg("Spores slow you") end
+    if m.def.poison and rnd() < Game.BITE_CHANCE then p.poison = p.poison + Game.BITE_POISON; msg("Poisoned") end
+    if m.def.slow and rnd() < Game.BITE_CHANCE then p.slow = p.slow + Game.SPORE_SLOW; msg("Spores slow you") end
     if m.def.drain and p.en > 0 and not (Game.salted(m.x, m.y) and rnd() < 0.5) then p.en = p.en - 1; msg("The Wraith drinks your vigor") end
   end
 end
@@ -870,11 +881,11 @@ local function monAct(m)
       m.def.fire and "fire" or nil)   -- the Cinder Imp and the Warden spit fire
     if m.def.venom and rnd() < m.def.venom then -- venom in the eyes
       local hp0 = p.hp
-      if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]), Game.monName(m), nil, m) end
-      if p.hp < hp0 and not G.dead then p.poison = p.poison + 4; msg("Venom burns") end
+      if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]), Game.monName(m), nil, m) end
+      if p.hp < hp0 and not G.dead then p.poison = p.poison + Game.VENOM_POISON; msg("Venom burns") end
       return
     end
-    if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0), Game.monName(m), nil, m)
+    if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0), Game.monName(m), nil, m)
     else msg(Game.monName(m) .. " misses") end
     return
   end
@@ -1156,7 +1167,7 @@ function Game.act(dx, dy)
       local r = rnd(3)
       Game.fx.sfx("trap")
       if r == 1 then msg("Spikes!"); hurtPlayer(3 + G.depth, "a spike trap", true)
-      elseif r == 2 then msg("A dart! Poisoned"); p.poison = p.poison + 8; hurtPlayer(1, "a dart trap", true)
+      elseif r == 2 then msg("A dart! Poisoned"); p.poison = p.poison + Game.DART_POISON; hurtPlayer(1, "a dart trap", true)
       else msg("An alarm rings through the dark"); G.alarm = true end
     end
   elseif t == "stairs" then msg(D.biomes[G.map.biome].tombDoor and "The pyramid's door. Press E to enter" or "Stairs down. Press E to descend")
@@ -1250,7 +1261,7 @@ function Game.fire()
   Game.fx.sfx("bow")
   p.sneak = false   -- a bowstring is not quiet either
   if G.hero == "amazon" then m.arrows = (m.arrows or 0) + 1 end
-  if rnd() < 0.85 then
+  if rnd() < Game.BOW_HIT then
     local dmg = rnd(bd.dmg[1], bd.dmg[2]) + p.bow.plus + math.floor((p.lv - 1) / 2)
     if not m.awake then dmg = dmg * 2 end
     if G.hero ~= "amazon" then m.arrows = (m.arrows or 0) + 1 end
@@ -1266,6 +1277,7 @@ end
 -- wand roll + its plus + half the level (x2 on a sleeper). A charge comes back
 -- every MANA_RECHARGE turns (MANA_FOCUS with the Focus Crystal).
 Game.BOW_RANGE = 9
+Game.BOW_HIT = 0.85        -- chance an arrow lands
 Game.ARROW_RECOVER = 0.75
 Game.AMAZON_ARROW_RECOVER = 0.90
 Game.MANA_RECHARGE = 7
@@ -1723,9 +1735,9 @@ function Game.useItem(it)
   if it.id == "snarekit" then msg("Step into a trap you've spotted to disarm it") return false end
   if k ~= "use" then msg(d.desc) return false end
   local id = it.id
-  if id == "food" then p.hunger = math.max(0, p.hunger - 750); msg("Ate Food")
-  elseif id == "medicine" then p.hp = math.min(p.maxhp, p.hp + 14); msg("Wounds close")
-  elseif id == "dew" then p.regen = p.regen + 20; msg("A cool calm settles in")
+  if id == "food" then p.hunger = math.max(0, p.hunger - Game.FOOD_FILLS); msg("Ate Food")
+  elseif id == "medicine" then p.hp = math.min(p.maxhp, p.hp + Game.MEDICINE_HEAL); msg("Wounds close")
+  elseif id == "dew" then p.regen = p.regen + Game.DEW_TURNS; msg("A cool calm settles in")
   elseif id == "serum" then p.poison, p.slow, p.en = 0, 0, p.maxen; msg("Clarity returns")
   elseif id == "map" then
     for i = 1, G.map.w * G.map.h do local t = G.map.t[i]; if t ~= "wall" and t ~= "tree" and t ~= "sea" then G.seen[i] = true end end
