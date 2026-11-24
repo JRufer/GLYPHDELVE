@@ -981,6 +981,16 @@ function Cine.selfCheck()
       n = n + 1
     end
   end
+  -- the dungeon intro: the hero drops in, lands and stands before the look round; same hand-back as the intro
+  do
+    local seq, plain = A.sequences.introdrop(), A.sequences.intro()
+    local last, v = seq.body[#seq.body], {}
+    for _, k in ipairs(seq.body) do for _, f in ipairs { "dz", "kneel", "sq" } do if k[f] ~= nil then v[f] = k[f] end end end
+    assert(seq.body[1].dz > 1 and v.dz == 0 and v.kneel == 0 and v.sq == 1, "introdrop: falls in, ends standing")
+    assert(seq.look[2][1] >= last.t - 0.31 and seq.skipTo >= last.t and seq.unlock == seq.skipTo and seq.hud == "hold", "introdrop: looks round once landed")
+    assert(seq.post > plain.post and seq.cam[#seq.cam].w == 0 and seq.grade[1].bright == 0, "introdrop: up out of black, back to play")
+    n = n + 1
+  end
   local intro = A.sequences.intro()
   assert(intro.skipTo and intro.look and intro.hud == "hold", "intro sequence")
   -- the ending: a held stage, shots in order, beats inside the film, a sun that sets

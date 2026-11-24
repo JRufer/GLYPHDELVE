@@ -255,6 +255,34 @@ A.styleFn = { executioner = executioner, vertigo = vertigo, impact = impact }
 -- magnification (not scaled by the Zoom setting); the blend back to play runs
 -- in log space, so the pull-back reads as a steady dolly.
 local INTRO_CLOSE, INTRO_OUT, INTRO_OUT_LEN = 9, 2.05, 0.5
+-- Below ground the hero arrives from above: the same close-up, but they drop
+-- into frame out of the dark, land in a crouch (a thud, a jolt, a puff of
+-- dust), straighten up, and only then look left and right. INTRO_DROP is how
+-- much later everything else happens. Played by main.lua on floors reached by
+-- the climb down (not the forest, the island, or through the pyramid's door).
+local INTRO_DROP, DROP_LAND = 0.9, 0.42
+function A.introDrop()
+  local seq = A.intro()
+  local D = INTRO_DROP
+  seq.name = "Dungeon intro"
+  seq.post, seq.unlock, seq.skipTo = seq.post + D, seq.unlock + D, seq.skipTo + D
+  for i = 2, #seq.cam do seq.cam[i].t = seq.cam[i].t + D end
+  for i = 2, #seq.look do seq.look[i][1] = seq.look[i][1] + D end
+  seq.grade = { { t = 0, bright = 0 }, { t = 0.25, ease = "outQuad" } }
+  seq.body = {
+    { t = 0, dz = 2.3, sq = 1.03 },                                         -- falling, feet first
+    { t = DROP_LAND, dz = 0, sq = 1.03, ease = "inQuad" },                  -- hits the floor
+    { t = DROP_LAND + 0.09, sq = 0.9, kneel = 0.6, ease = "outQuad" },      -- folds into a crouch
+    { t = DROP_LAND + 0.38, sq = 0.94, kneel = 0.55 },
+    { t = D + 0.3, sq = 1, kneel = 0, ease = "inOutCubic" },                -- straightens up
+  }
+  seq.cues = {
+    { t = DROP_LAND, sfx = "thud", shake = 0.3 },
+    { t = DROP_LAND, ripple = { speed = 2.4, n = 26, life = 0.55, scale = 0.9, alpha = 0.3, col = { 0.74, 0.70, 0.62 } } },   -- dust off the floor
+    { t = DROP_LAND + 0.05, ripple = { speed = 1.4, n = 18, life = 0.6, scale = 0.7, alpha = 0.22, col = { 0.74, 0.70, 0.62 } } },
+  }
+  return seq
+end
 function A.intro()
   return {
     name = "Level intro", pre = 0, post = INTRO_OUT + INTRO_OUT_LEN,
@@ -911,6 +939,6 @@ A.idles = {
 }
 
 A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor, ending = A.ending, turnaround = A.turnaround,
-  levelup = A.levelup }
+  levelup = A.levelup, introdrop = A.introDrop }
 
 return A

@@ -79,12 +79,22 @@ end
 Game.locked = Cine.blocking
 -- every new level opens with its intro cinematic (anims.lua A.intro), played by the same director
 local introOn = true
-R.onLevelStart = function() if introOn then Cine.play("intro") end end
+local arrivedBy   -- how the hero came down to this floor: "climb" | "tombdoor" (nil: a new run)
+-- below ground they drop in from above before looking round (A.introDrop), unless they
+-- walked in through the pyramid's door
+R.onLevelStart = function()
+  local how = arrivedBy
+  arrivedBy = nil
+  if not introOn then return end
+  local below = G and G.map and not D.outdoor[G.map.biome]
+  Cine.play((below and how ~= "tombdoor") and "introdrop" or "intro")
+end
 -- the way down: film the hero climbing into the hole (or walking into the
 -- pyramid's door), then the game builds the next floor and its intro fades up
 Game.fx.descend = function(kind, go)
   if not introOn then return false end
   -- the pyramid's door faces south: the hero walks north, in through it
+  arrivedBy = kind
   Cine.play(kind, { onEnd = go, dirx = 0, diry = -1, ang = -math.pi / 2 })
   return true
 end
