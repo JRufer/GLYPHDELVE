@@ -78,7 +78,7 @@ Frail, with a ranged attack that costs nothing to carry but has to recharge.
 | :--- | :--- |
 | Max health / energy | 12 / 3 |
 | Mana charges | 3 (`mana = 3`) |
-| Recharge | 1 charge every 7 turns (`recharge = 7`, `Game.MANA_RECHARGE`) |
+| Recharge | 1 charge every 7 turns (`Game.MANA_RECHARGE = 7`) |
 | Starting kit | Wand (readied, off hand), Dagger (readied, main hand), 2 Food, 1 Medicine |
 
 ### Two hands

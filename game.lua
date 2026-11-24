@@ -305,9 +305,9 @@ function Game.enter(depth)
   local lvl = G.level or 1
   if m.boss then
     spawnMon(D.monById[Game.level().boss], m.boss.x, m.boss.y).awake = false
-    local guards = lvl == 2 and { "mummy", "ushabti" } or { "imp", "ghoul" }
-    for _ = 1, 6 do
-      local c = nextFree(8); if c then spawnMon(D.monById[guards[rnd(2)]], c.x, c.y) end
+    local guards = Game.level().guards
+    for _ = 1, Game.BOSS_GUARDS do
+      local c = nextFree(8); if c then spawnMon(D.monById[guards[rnd(#guards)]], c.x, c.y) end
     end
   else
     local pool = {}
@@ -371,11 +371,15 @@ function Game.newRun(save, level, hero)
 end
 
 -- COMBAT ---------------------------------------------------------------
+Game.XP_PER_LEVEL = 40
+Game.BOSS_GUARDS = 6
+-- xp to climb from level lv to the next (the HUD shows the same figure)
+function Game.xpNeed(lv) return Game.XP_PER_LEVEL * lv end
 local function gainXP(n)
   local p = G.p
   p.xp = p.xp + n
-  while p.xp >= 40 * p.lv do
-    p.xp = p.xp - 40 * p.lv
+  while p.xp >= Game.xpNeed(p.lv) do
+    p.xp = p.xp - Game.xpNeed(p.lv)
     p.lv = p.lv + 1
     p.maxhp = p.maxhp + 4
     p.hp = math.min(p.maxhp, p.hp + math.floor(p.maxhp / 2))
@@ -475,7 +479,7 @@ local function wearWeapon(w, slot)
       for _, it in ipairs(G.p.bag) do if it.id == "dagger" then it.eq = true; G.p.dagger = it; break end end
     end
     if slot == "weapon" and G.p.dagger then G.p.weapon = G.p.dagger end
-  elseif w.dur == 8 then msg(Game.itemName(w) .. " is about to break") end
+  elseif w.dur == Game.LOW_DUR then msg(Game.itemName(w) .. " is about to break") end
 end
 
 -- SNARES & KNOCKBACK ------------------------------------------------------------
@@ -502,6 +506,8 @@ Game.springSnare = springSnare
 -- damage (to both monsters) and a 1-turn stun. Landing on lava sears it, a web
 -- tangles it, a trap or a set snare springs on it. Heavy foes don't budge.
 Game.KNOCK, Game.KNOCK_SLAM = 2, 3
+Game.LUNGE_T = 0.12   -- seconds an attack lunge lasts (render.lua draws it from the same figure)
+Game.LOW_DUR = 8      -- durability at which gear warns and the HUD marks it
 local function knockBack(m, dx, dy)
   if Game.hookHeavy(m) then Game.fx.float(m.x, m.y - 0.6, "UNMOVED", C.grey) return end
   local p = G.p
@@ -522,7 +528,7 @@ local function knockBack(m, dx, dy)
     G.monAt[idx(nx, ny)] = m
   end
   local i, t = idx(m.x, m.y), tile(m.x, m.y)
-  if t == "lava" and m.def.id ~= "imp" then
+  if t == "lava" and not m.def.lavaproof then
     Game.fx.float(m.x, m.y - 0.6, "SEARED", C.ember); Game.fx.sfx("fire"); hurtMon(m, 6 + G.depth, true)
   elseif t == "web" then
     setTile(m.x, m.y, "floor"); m.stun = math.max(m.stun, 2); Game.fx.float(m.x, m.y - 0.6, "TANGLED", C.bone)
@@ -540,7 +546,7 @@ local function attack(m, dx, dy, crit)
   local w = p.weapon
   local wd = w and D.items[w.id]
   local cost = crit and 0 or (wd and wd.en or 1)
-  p.lunge = { dx = dx, dy = dy, t = 0.12 }
+  p.lunge = { dx = dx, dy = dy, t = Game.LUNGE_T }
   hitCtx = { kind = "melee", weapon = w and w.id, dx = dx, dy = dy }
   local tired = p.en < cost
   if tired then msg("Too tired to strike well. Wait to catch your breath") else p.en = p.en - cost end
@@ -662,8 +668,8 @@ local function monFree(x, y, m)
   else
     if not Gen.walk[t] then return false end
     if t == "door" then return false end   -- foes never open doors, whatever draws them (a chase, an alarm, a lure)
-    if t == "lava" and m.def.id ~= "imp" and m.def.ai ~= "boss" then return false end
-    if t == "surf" and (m.def.id == "mummy" or m.def.id == "colossus") then return false end
+    if t == "lava" and not m.def.lavaproof and m.def.ai ~= "boss" then return false end
+    if t == "surf" and m.def.noSurf then return false end
   end
   if G.monAt[idx(x, y)] then return false end
   if x == G.p.x and y == G.p.y then return false end
@@ -747,7 +753,7 @@ end
 local function monAttack(m)
   local p = G.p
   local dmg = rnd(m.def.dmg[1], m.def.dmg[2]) + m.plus + math.floor(G.depth / 3)
-  m.lunge = { dx = p.x - m.x, dy = p.y - m.y, t = 0.12 }
+  m.lunge = { dx = p.x - m.x, dy = p.y - m.y, t = Game.LUNGE_T }
   local hp0 = p.hp
   hurtPlayer(dmg, Game.monName(m), nil, m)
   if p.hp < hp0 and not G.dead then
@@ -780,9 +786,9 @@ local function monAct(m)
   end
   if ai == "erratic" and rnd() < 0.45 then monWander(m) return end
   if (ai == "ranged" or ai == "boss") and sees and d <= 6 and rnd() < (ai == "boss" and 0.35 or 0.65) then
-    Game.fx.shot(m.x, m.y, p.x, p.y, ai == "ranged" and m.def.id == "archer" and "-" or "*", m.def.col,
-      m.def.col == C.ember and "fire" or nil)   -- the Cinder Imp and the Warden spit fire
-    if m.def.id == "cobra" and rnd() < 0.35 then -- venom in the eyes
+    Game.fx.shot(m.x, m.y, p.x, p.y, m.def.shot or "*", m.def.col,
+      m.def.fire and "fire" or nil)   -- the Cinder Imp and the Warden spit fire
+    if m.def.venom and rnd() < m.def.venom then -- venom in the eyes
       local hp0 = p.hp
       if rnd() < 0.7 then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]), Game.monName(m), nil, m) end
       if p.hp < hp0 and not G.dead then p.poison = p.poison + 4; msg("Venom burns") end
@@ -855,10 +861,12 @@ local function monstersTurn()
 end
 
 -- END OF TURN ----------------------------------------------------------
+-- hunger climbs 1 a turn: past HUNGRY natural healing stops, past STARVING it costs health
+Game.PECKISH, Game.HUNGRY, Game.STARVING = 600, 900, 1150
 local function hungerName(h)
-  if h > 1150 then return "Starving", C.red end
-  if h > 900 then return "Hungry", C.gold end
-  if h > 600 then return "Peckish", C.white end
+  if h > Game.STARVING then return "Starving", C.red end
+  if h > Game.HUNGRY then return "Hungry", C.gold end
+  if h > Game.PECKISH then return "Peckish", C.white end
 end
 Game.hungerName = function() return hungerName(G.p.hunger) end
 
@@ -868,11 +876,11 @@ local function endTurn()
   p.hunger = p.hunger + (has("leaf") and 0.6 or 1)
   local hn = hungerName(p.hunger)
   if hn ~= p.lastHunger then p.lastHunger = hn; if hn then msg("You are " .. hn:lower()) end end
-  if p.hunger > 1150 and G.turn % 3 == 0 then hurtPlayer(1, "starvation", true) end
+  if p.hunger > Game.STARVING and G.turn % 3 == 0 then hurtPlayer(1, "starvation", true) end
   if p.poison > 0 then p.poison = p.poison - 1; if G.turn % 2 == 0 then hurtPlayer(1, "poison", true) end end
   if p.regen > 0 then p.regen = p.regen - 1; p.hp = math.min(p.maxhp, p.hp + 1) end
   if has("moss") and G.turn % 6 == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
-  if p.hunger <= 900 and G.turn % 14 == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
+  if p.hunger <= Game.HUNGRY and G.turn % 14 == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
   if tile(p.x, p.y) == "lava" then hurtPlayer(4, "lava", true); msg("The lava sears you") end
   if not p.attacked then
     p.enTick = p.enTick + 1
@@ -1057,8 +1065,8 @@ function Game.act(dx, dy)
       elseif r == 2 then msg("A dart! Poisoned"); p.poison = p.poison + 8; hurtPlayer(1, "a dart trap", true)
       else msg("An alarm rings through the dark"); G.alarm = true end
     end
-  elseif t == "stairs" then msg(G.map.biome == "desert" and "The pyramid's door. Press E to enter" or "Stairs down. Press E to descend")
-  elseif t == "water" and rnd() < 0.3 then msg(G.map.biome == "desert" and "Cool oasis water" or "You wade through cold water")
+  elseif t == "stairs" then msg(D.biomes[G.map.biome].tombDoor and "The pyramid's door. Press E to enter" or "Stairs down. Press E to descend")
+  elseif t == "water" and rnd() < 0.3 then msg(D.biomes[G.map.biome].oasis and "Cool oasis water" or "You wade through cold water")
   elseif t == "surf" and rnd() < 0.25 then msg("Waves wash around your ankles") end
   pickup()
   endTurn()
@@ -1077,7 +1085,7 @@ function Game.wait()
       G.p.hp = math.min(G.p.maxhp, G.p.hp + 3)
       Game.enter(G.depth + 1)
     end
-    if Game.fx.descend and Game.fx.descend(G.map.biome == "desert" and "tombdoor" or "climb", go) then return end
+    if Game.fx.descend and Game.fx.descend(D.biomes[G.map.biome].tombDoor and "tombdoor" or "climb", go) then return end
     go()
     return
   end
@@ -1116,7 +1124,7 @@ function Game.fire()
   end
   local a = has("arrows")
   if not a then msg("Out of arrows") return end
-  local m = nearestFoe(9)
+  local m = nearestFoe(Game.BOW_RANGE)
   if not m then msg("No target in sight") return end
   a.n = a.n - 1
   if a.n <= 0 then for i, it in ipairs(p.bag) do if it == a then table.remove(p.bag, i) break end end end
@@ -1141,6 +1149,7 @@ end
 -- A bolt from the wand at the nearest visible foe: one mana charge, always hits,
 -- wand roll + its plus + half the level (x2 on a sleeper). A charge comes back
 -- every MANA_RECHARGE turns (MANA_FOCUS with the Focus Crystal).
+Game.BOW_RANGE = 9
 Game.ARROW_RECOVER = 0.75
 Game.AMAZON_ARROW_RECOVER = 0.90
 Game.MANA_RECHARGE = 7
@@ -1238,10 +1247,9 @@ end
 -- they shrug it off), and a foe it drags into reach takes a free critical from
 -- his main weapon (double damage, a critical for the kill cam).
 Game.HOOK_RANGE = 6
-Game.HOOK_HEAVY = { ogre = true, colossus = true }
 Game.GRAPPLE_STUN = 2
 local HOOK_LAND_BAD = { lava = true, trap = true, web = true, door = true, surf = true }
-function Game.hookHeavy(m) return Game.HOOK_HEAVY[m.def.id] or m.def.ai == "boss" end
+function Game.hookHeavy(m) return m.def.heavy or m.def.ai == "boss" end   -- heavy: a flag on the D.monsters row
 function Game.grapple(it)
   if Game.locked() then return false end
   if G.dead or G.won then return false end
@@ -1338,7 +1346,7 @@ function Game.dig(x, y)
   Game.fx.burst(x, y, D.G.RUBBLE or "%", C.stone)
   Game.fx.shake(3)
   Game.fx.sfx("hit")
-  p.lunge = { dx = x - p.x, dy = y - p.y, t = 0.12 }
+  p.lunge = { dx = x - p.x, dy = y - p.y, t = Game.LUNGE_T }
   p.attacked = true
   p.sneak = false
   it.dur = (it.dur or D.items.pick.dur) - 1
@@ -1357,6 +1365,7 @@ end
 -- that walks onto one springs it (spike hurts, dart stuns, alarm rings).
 -- An alarm snare set down rings at once: foes nearby come to the bell.
 Game.SNARE_DISARM, Game.LURE_TURNS, Game.LURE_R = 0.8, 8, 10
+Game.SNARE_SIGHT = 9   -- a snare is laid toward the nearest foe within this many tiles
 function Game.disarm(x, y)
   local p = G.p
   local kit = has("snarekit")
@@ -1378,7 +1387,7 @@ function Game.disarm(x, y)
 end
 local function setSnare(it, kind)
   local p = G.p
-  local foe = nearestFoe(9)
+  local foe = nearestFoe(Game.SNARE_SIGHT)
   local best, bx, by = 1e9, nil, nil
   for dy = -1, 1 do for dx = -1, 1 do
     local x, y = p.x + dx, p.y + dy
@@ -1411,6 +1420,7 @@ local function consume(it)
 end
 
 Game.BOLAS_RANGE, Game.BOLAS_TURNS = 7, 3
+Game.OIL_RANGE = 7
 Game.SMOKE_R, Game.SMOKE_TURNS = 2, 6
 -- Smoke Bomb: every foe chasing the hero forgets them (unaware again, no bell
 -- or alarm can call it back); it takes up the chase only on seeing the hero
@@ -1532,7 +1542,7 @@ function Game.useItem(it)
   elseif id == "snare_spike" or id == "snare_dart" or id == "snare_alarm" then
     if not setSnare(it, id:sub(7)) then return false end
   elseif id == "oil" then
-    local m = nearestFoe(7)
+    local m = nearestFoe(Game.OIL_RANGE)
     if not m then msg("No target in sight") return false end
     hitCtx = { kind = "oil", weapon = "oil", dx = m.x - p.x, dy = m.y - p.y }
     Game.fx.shot(p.x, p.y, m.x, m.y, "o", C.ember, "oil")
@@ -1605,7 +1615,7 @@ function Game.nearby()
         end
         local t = G.map.t[i]
         local f = (sandy and sandName[t]) or featName[t]
-        if t == "stairs" and G.map.biome == "desert" then f = { "Tomb Door", ">", C.yellow } end
+        if t == "stairs" and D.biomes[G.map.biome].tombDoor then f = { "Tomb Door", ">", C.yellow } end
         local common = t == "tree" or t == "torch" or t == "dune" or t == "surf" or t == "sea" or t == "palm"
         if f and (t ~= "trap" or G.trapSeen[i]) then
           cand[#cand + 1] = { d = d + (common and 20 or 0), name = f[1], g = f[2], col = f[3], icon = "tile:" .. t }
@@ -1639,6 +1649,11 @@ end
 function Game.skyLight()
   if not (G and G.map and D.outdoor[G.map.biome]) then return 0 end
   return Game.daylight()
+end
+
+-- Item descriptions quote rule numbers as {NAME}: fill them in from the constants above.
+for _, d in pairs(D.items) do
+  if d.desc then d.desc = d.desc:gsub("{([%u_]+)}", function(k) return tostring(assert(Game[k], "no Game." .. k .. " for an item desc")) end) end
 end
 
 return Game

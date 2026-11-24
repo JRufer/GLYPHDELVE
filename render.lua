@@ -621,7 +621,7 @@ local function drawFloor(biome, x, y, h, b, key)
   local set, cols = floorSets[key or biome], floorCol[key or biome]
   if not D.outdoor[biome] then b = b * FLOOR_UNDER end
   local gx, gy = x, y
-  if biome == "forest" and not key and windNow > 0.01 then   -- grass sways
+  if D.biomes[biome].grass and not key and windNow > 0.01 then   -- grass sways
     gx, gy = x + R.windDir.x * GRASS_SWAY * windNow, y + R.windDir.y * GRASS_SWAY * windNow
   end
   if rip > 0.01 then
@@ -643,7 +643,7 @@ local function stackFloor(biome, x, y, h, b, key)
   if not D.outdoor[biome] then b = b * FLOOR_UNDER end
   local lay = v[h % #v + 1]
   local o
-  if biome == "forest" and not key and windNow > 0.01 then   -- grass sways
+  if D.biomes[biome].grass and not key and windNow > 0.01 then   -- grass sways
     GRASS_O.sway, GRASS_O.seed = GRASS_SWAY * windNow, h
     o = GRASS_O
   end
@@ -761,10 +761,11 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
     drawStack(STK.terrain.brazier, x, y, 0, mem and b or (0.8 + 0.2 * math.sin(tm * 9 + h)), OPT_G)
   elseif t == "stairs" then
     local pulse = mem and 1 or (0.85 + 0.15 * math.sin(tm * 3))
-    if biome ~= "desert" then stoneRing(x, y, h, math.max(b, 0.5), D.outdoor[biome]) end
-    local lay = biome == "desert" and STK.terrain.tombdoor or (D.outdoor[biome] and STK.terrain.cavemouth or STK.terrain.stairs)
+    local door = D.biomes[biome].tombDoor
+    if not door then stoneRing(x, y, h, math.max(b, 0.5), D.outdoor[biome]) end
+    local lay = door and STK.terrain.tombdoor or (D.outdoor[biome] and STK.terrain.cavemouth or STK.terrain.stairs)
     drawStack(lay, x, y, 0, math.max(b, 0.5) * pulse, OPT_G)
-    if biome ~= "desert" then ladder(x, y, math.max(b, 0.5), D.outdoor[biome]) end
+    if not door then ladder(x, y, math.max(b, 0.5), D.outdoor[biome]) end
   elseif t == "water" or t == "lava" then
     local w = math.sin(tm * (t == "lava" and 1.1 or 1.5) + x * 0.9 + y * 0.6) * 0.08
     drawStack(STK.terrain[t], x + w, y, 0, b, OPT_G)
@@ -1342,7 +1343,7 @@ function R.snapCam(G) R.cam.x, R.cam.y = G.p.x, G.p.y end
 -- WORLD ----------------------------------------------------------------
 local function lungeOff(e)
   if not e.lunge then return 0, 0 end
-  local s = math.sin(math.pi * (1 - e.lunge.t / 0.12)) * 0.35
+  local s = math.sin(math.pi * (1 - e.lunge.t / Game.LUNGE_T)) * 0.35
   return e.lunge.dx * s, e.lunge.dy * s
 end
 
@@ -1767,7 +1768,7 @@ local function resolveIcon(spec, G)
     elseif id == "torch" then return isSand and STK.torchSand or STK.torch
     elseif id == "pyramid" then return STK.terrain.pyramid_tip
     elseif id == "stairs" then
-      return biome == "desert" and STK.terrain.tombdoor or (D.outdoor[biome] and STK.terrain.cavemouth or STK.terrain.stairs)
+      return D.biomes[biome].tombDoor and STK.terrain.tombdoor or (D.outdoor[biome] and STK.terrain.cavemouth or STK.terrain.stairs)
     else
       return (isSand and STK.terrain[id .. "_sand"]) or STK.terrain[id]
     end
@@ -2068,7 +2069,7 @@ local function statRows(G)
       end
     end)
   end
-  local lv, xp = "lv " .. p.lv, "(" .. p.xp .. "/" .. (40 * p.lv) .. ")"
+  local lv, xp = "lv " .. p.lv, "(" .. p.xp .. "/" .. Game.xpNeed(p.lv) .. ")"
   add((#lv + 1 + #xp) * 8, function(x, y)
     R.text(lv, x, y, C.white)
     R.text(xp, x + (#lv + 1) * 8, y, C.gold)
@@ -2077,7 +2078,7 @@ local function statRows(G)
     local g, col = Game.itemGlyph(it)
     local name = Game.itemName(it)
     if it.id == "bow" then local a = Game.has("arrows"); name = name .. " (" .. (a and a.n or 0) .. ")" end
-    local low = it.dur and it.dur <= 8
+    local low = it.dur and it.dur <= Game.LOW_DUR
     add(16 + #name * 8, function(x, y)
       R.icon("item:" .. it.id, x, y, g, col, false, G)
       R.text(name, x + 16, y, low and C.red or (dim and C.grey or C.white))
@@ -2089,7 +2090,7 @@ local function statRows(G)
     local dn = Game.daggerCount()
     if p.weapon and p.weapon.id == "dagger" then dn = dn - 1 end
     local name = Game.itemName(p.dagger) .. (dn > 1 and (" (" .. dn .. ")") or "")
-    local low = p.dagger.dur and p.dagger.dur <= 8
+    local low = p.dagger.dur and p.dagger.dur <= Game.LOW_DUR
     add(16 + #name * 8, function(x, y)
       R.icon("item:dagger", x, y, g, col, false, G)
       R.text(name, x + 16, y, low and C.red or C.white)

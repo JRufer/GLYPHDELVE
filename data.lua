@@ -3,7 +3,28 @@ local D = {}
 
 D.BG = {0, 0, 0}  -- jet black
 -- biomes open to the sky; everywhere else always gets the night view
-D.outdoor = { forest = true, desert = true }
+-- BIOMES ----------------------------------------------------------------
+-- One row per biome; gen.lua, game.lua and render.lua read these flags, not biome names.
+--   outdoor   open sky: daylight, wind, day/night        sandy   sandstone dressing (level 2)
+--   grass     floor glyphs sway in the wind               tombDoor  the way down is a door, not a ladder hole
+--   oasis     its water is oasis water                    shore   the run starts washed up on the beach
+--   gen       generator in gen.lua (variant: its option)  fill    tile the map starts filled with
+--   solid     keep only the largest open area, turning the rest into this tile (nil: keep everything)
+--   torches   wall torches to place
+D.biomes = {
+  forest     = { outdoor = true, grass = true, gen = "forest", fill = "tree", solid = "tree" },
+  ruins      = { gen = "rooms", fill = "wall", solid = "wall", torches = 16 },
+  crypt      = { gen = "rooms", variant = true, fill = "wall", solid = "wall", torches = 10 },
+  cave       = { gen = "cave", fill = "wall", solid = "wall", torches = 4 },
+  vault      = { gen = "vault", fill = "wall", torches = 26 },
+  desert     = { outdoor = true, sandy = true, tombDoor = true, oasis = true, shore = true, gen = "desert", fill = "sea", solid = "dune" },
+  tomb       = { sandy = true, gen = "tomb", fill = "wall", solid = "wall", torches = 12 },
+  necropolis = { sandy = true, gen = "tomb", variant = true, fill = "wall", solid = "wall", torches = 12 },
+  sandcave   = { sandy = true, gen = "sandcave", fill = "wall", solid = "wall", torches = 6 },
+  sunvault   = { sandy = true, gen = "sunvault", fill = "wall", torches = 20 },
+}
+D.outdoor, D.sandy = {}, {}   -- lookups by biome id, built from the rows above
+for id, b in pairs(D.biomes) do D.outdoor[id], D.sandy[id] = b.outdoor or nil, b.sandy or nil end
 
 D.C = {
   stone = {0.56, 0.56, 0.57}, dstone = {0.40, 0.40, 0.42}, white = {0.92, 0.92, 0.90},
@@ -42,6 +63,7 @@ D.custom = {
 local C, G = D.C, D.G
 
 -- ITEMS ---------------------------------------------------------------
+-- A {NAME} in a desc is filled in from Game.NAME when game.lua loads, so the text follows the rule.
 D.items = {
   -- weapons: dmg range, energy cost, durability
   dagger = {name="Dagger", g="!", col=C.cream, kind="weapon", dmg={2,4}, en=1, dur=70, desc="Light. Triple damage on unaware foes"},
@@ -56,7 +78,7 @@ D.items = {
   -- Level 2 only (lv=2): a polished bronze disc. Braced, it sends shots back
   mirror = {name="Bronze Mirror", g="[", col=C.gold, kind="shield", dur=35, block=0.15, brace=0.5, reflect=true, lv=2, desc="Weak guard, but braced it reflects arrows, spit and fire"},
   -- the off hand: open for light, shut for stealth; set it down to light a room
-  lantern = {name="Hooded Lantern", g="q", col=C.ember, kind="lantern", desc="Use to open or shut the hood. Open: +4 light, foes wake easier. Shut: quieter. Drop it to light a room"},
+  lantern = {name="Hooded Lantern", g="q", col=C.ember, kind="lantern", desc="Use to open or shut the hood. Open: +{LANTERN_OPEN} light, foes wake easier. Shut: quieter. Drop it to light a room"},
   -- the Mage's wand: held in the off hand (instead of a shield), fires magic bolts
   wand   = {name="Wand",   g="/", col=C.cyan, kind="wand", dmg={3,6}, hero="mage", desc="Press F to cast a bolt. One mana charge each"},
   cloak  = {name="Cloak",  g="n", col=C.orange, kind="armor", armor=1, desc="Armor 1"},
@@ -71,7 +93,7 @@ D.items = {
   fang    = {name="Fang",    g="v", col=C.bone,   kind="charm", desc="Kills restore 1 health"},
   -- relics: hero power-ups. Taken on pickup (no bag slot), last the whole run,
   -- and only ever found by the hero they belong to (hero=)
-  focus     = {name="Focus Crystal", g="*", col=C.cyan,   kind="relic", hero="mage",    desc="Regain a mana charge every 5 turns instead of 7"},
+  focus     = {name="Focus Crystal", g="*", col=C.cyan,   kind="relic", hero="mage",    desc="Regain a mana charge every {MANA_FOCUS} turns instead of {MANA_RECHARGE}"},
   vessel    = {name="Mana Vessel",   g="o", col=C.blue,   kind="relic", hero="mage",    desc="+1 mana charge. Each one found adds another"},
   huntknife = {name="Huntress Knife", g="!", col=C.orange, kind="relic", hero="amazon", desc="75% of the arrows in a fallen foe are recovered"},
   bandolier = {name="Bandolier",     g="=", col=C.brown,  kind="relic", hero="warrior", desc="Daggers thrown into a foe are recovered when it falls"},
@@ -81,7 +103,7 @@ D.items = {
   dew      = {name="Dew",      g="u", col=C.cyan,   kind="use", stack=true, desc="Makes health regenerate"},
   serum    = {name="Serum",    g="j", col=C.gold,   kind="use", stack=true, desc="Cures ailments, restores energy"},
   oil      = {name="Oil",      g="o", col=C.ember,  kind="use", stack=true, desc="Hurl at the nearest foe. Burns"},
-  bolas    = {name="Bolas",    g=":", col=C.brown, kind="use", stack=true, desc="Hurl at the nearest foe. Roots it for 3 turns"},
+  bolas    = {name="Bolas",    g=":", col=C.brown, kind="use", stack=true, desc="Hurl at the nearest foe. Roots it for {BOLAS_TURNS} turns"},
   smoke    = {name="Smoke Bomb", g="\"", col=C.grey, kind="use", stack=true, desc="A cloud that blocks sight. Foes who lose you forget you"},
   salt     = {name="Grave Salt", g=",", col=C.white, kind="use", stack=true, desc="A ring wraiths cannot cross. Inside it they are solid"},
   snare_spike = {name="Spike Snare", g="^", col=C.red,    kind="use", stack=true, desc="Set beside you. Spikes the next foe to step on it"},
@@ -92,10 +114,10 @@ D.items = {
   -- tools: used from the bag (or a hotkey), wear down with use
   pick     = {name="Pickaxe", g="(", col=C.grey, kind="tool", dur=5, desc="Use it, then move into a wall to dig through"},
   snarekit = {name="Snare Kit", g="+", col=C.bone, kind="tool", dur=10, desc="Step into a spotted trap to disarm it and keep it as a snare"},
-  grapple  = {name="Silver Grapple", g="J", col=C.steel, kind="grapple", en=1, hero="hook", desc="The Hook's own. Always in his off hand and never wears out. F or G throws it: stuns the foe 2 turns, and one dragged into reach takes a critical from your weapon"},
+  grapple  = {name="Silver Grapple", g="J", col=C.steel, kind="grapple", en=1, hero="hook", desc="The Hook's own. Always in his off hand and never wears out. F or G throws it: stuns the foe {GRAPPLE_STUN} turns, and one dragged into reach takes a critical from your weapon"},
   hook     = {name="Grappling Hook", nothero="hook", g="J", col=C.grey, kind="tool", dur=20, en=1, desc="Press G (or use it) to yank the nearest foe to you. Heavy foes pull you to them"},
   -- packs: taken on pickup, no bag slot; one per run
-  pack     = {name="Delver's Pack", g="8", col=C.brown, kind="pack", desc="+4 bag slots for the rest of the run. Uses no slot"},
+  pack     = {name="Delver's Pack", g="8", col=C.brown, kind="pack", desc="+{PACK_SLOTS} bag slots for the rest of the run. Uses no slot"},
   whet     = {name="Whetstone", g="=", col=C.grey,  kind="use", stack=true, desc="Restores and hones your weapon"},
   key      = {name="Key",      g="f", col=C.yellow, kind="key", stack=true, desc="Opens a gilded chest"},
   sunstone = {name="Sunstone", g=G.GEM, col=C.yellow, kind="quest", desc="It hums with stolen daylight"},
@@ -122,7 +144,7 @@ D.loot = {
 D.heroes = {
   { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "sword", "dagger" }, throws = true,
     desc = "Steel and grit. Fights with a sword and throws daggers" },
-  { id = "mage", name = "Mage", hp = 12, en = 3, mana = 3, recharge = 7, kit = { "wand", "dagger" },
+  { id = "mage", name = "Mage", hp = 12, en = 3, mana = 3, kit = { "wand", "dagger" },
     desc = "Frail, but casts magic bolts from a wand. Mana charges refill over time" },
   { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, arrows = 2,
     desc = "Strong and quick to shoot. Starts with a bow and 2 arrows" },
@@ -134,6 +156,10 @@ for _, h in ipairs(D.heroes) do D.heroById[h.id] = h end
 
 -- MONSTERS -------------------------------------------------------------
 -- ai: melee | erratic | ranged | web | slow | phase | boss
+-- Behaviour flags (game.lua reads these, never a monster's id or colour):
+--   shot      glyph of its ranged shot ("*" when unset)      fire      the shot is a fireball (lit, burns)
+--   venom     chance its spit blinds instead of wounding     lavaproof walks on lava unharmed
+--   noSurf    will not wade into the surf                     heavy     too big for knock-back or the hook to move
 D.monsters = {
   {id="rat",      name="Rat",       g="r", col=C.brown,  hp=5,  dmg={1,2}, xp=6,  d={1,3}, ai="melee",  desc="Bold when hungry. Always hungry"},
   {id="bat",      name="Bat",       g="b", col=C.purple, hp=4,  dmg={1,2}, xp=7,  d={1,4}, ai="erratic", fast=true, desc="Flits about without pattern"},
@@ -141,26 +167,26 @@ D.monsters = {
   {id="wriggler", name="Wriggler",  g="w", col=C.pink,   hp=7,  dmg={1,3}, xp=9,  d={1,4}, ai="melee",  poison=true, desc="Its bite festers"},
   {id="snake",    name="Adder",     g="S", col=C.gold,   hp=9,  dmg={2,3}, xp=12, d={2,5}, ai="melee",  poison=true, desc="Patient and venomous"},
   {id="arach",    name="Arachnid",  g="A", col=C.purple, hp=11, dmg={2,4}, xp=15, d={2,6}, ai="web",    desc="Spins webs that bind"},
-  {id="archer",   name="Archer",    g="R", col=C.bone,   hp=9,  dmg={2,4}, xp=16, d={2,7}, ai="ranged", desc="Dead hands, steady aim"},
+  {id="archer",   name="Archer",    g="R", col=C.bone,   hp=9,  dmg={2,4}, xp=16, d={2,7}, ai="ranged", shot="-", desc="Dead hands, steady aim"},
   {id="skel",     name="Skeleton",  g="s", col=C.bone,   hp=13, dmg={2,5}, xp=16, d={3,6}, ai="melee",  desc="Rattles toward the living"},
   {id="undead",   name="Undead",    g="U", col=C.red,    hp=22, dmg={3,6}, xp=22, d={3,7}, ai="slow",   desc="Slow. Do not let it corner you"},
   {id="ghoul",    name="Ghoul",     g="G", col=C.yellow, hp=18, dmg={3,6}, xp=24, d={4,8}, ai="melee",  desc="Feeds on what the crypt keeps"},
   {id="myco",     name="Myconid",   g="M", col=C.cyan,   hp=16, dmg={2,4}, xp=22, d={5,8}, ai="melee",  slow=true, desc="Its spores weigh on the limbs"},
   {id="wraith",   name="Wraith",    g="W", col=C.cyan,   hp=14, dmg={3,5}, xp=28, d={5,8}, ai="phase",  drain=true, desc="Walks through walls. Drinks vigor"},
-  {id="imp",      name="Cinder Imp",g="i", col=C.ember,  hp=12, dmg={3,5}, xp=26, d={6,8}, ai="ranged", fast=false, desc="Spits fire from afar"},
-  {id="ogre",     name="Ogre",      g="O", col=C.moss,   hp=36, dmg={5,9}, xp=40, d={6,8}, ai="slow",   desc="A wall with fists"},
-  {id="warden",   name="Vault Warden", g="V", col=C.ember, hp=95, dmg={5,9}, xp=200, d={99,99}, ai="boss", desc="Keeper of the Sunstone",
+  {id="imp",      name="Cinder Imp",g="i", col=C.ember,  hp=12, dmg={3,5}, xp=26, d={6,8}, ai="ranged", shot="*", fire=true, lavaproof=true, fast=false, desc="Spits fire from afar"},
+  {id="ogre",     name="Ogre",      g="O", col=C.moss,   hp=36, dmg={5,9}, xp=40, d={6,8}, ai="slow", heavy=true,   desc="A wall with fists"},
+  {id="warden",   name="Vault Warden", g="V", col=C.ember, hp=95, dmg={5,9}, xp=200, d={99,99}, ai="boss", fire=true, desc="Keeper of the Sunstone",
     summon={"imp","skel"}, drop="sunstone", callMsg="The Warden calls its servants", fallMsg="The Warden falls. Something gleams"},
   -- Level 2, the Isle of Sands (lv=2: only spawn there)
   {id="scarab",   name="Scarab",    g="c", col=C.teal,   hp=5,  dmg={1,2}, xp=6,  d={1,3}, lv=2, ai="melee",  desc="A beetle the size of a fist, all jaw"},
   {id="jackal",   name="Jackal",    g="j", col=C.dsand,  hp=6,  dmg={1,3}, xp=8,  d={1,4}, lv=2, ai="erratic", fast=true, desc="Circles, then darts in"},
   {id="scorpion", name="Scorpion",  g="x", col=C.orange, hp=8,  dmg={1,3}, xp=10, d={1,5}, lv=2, ai="melee",  poison=true, desc="The tail finds the gap in any armor"},
-  {id="cobra",    name="Spitting Cobra", g="S", col=C.lime, hp=9, dmg={2,4}, xp=15, d={1,6}, lv=2, ai="ranged", desc="Spits venom from afar"},
+  {id="cobra",    name="Spitting Cobra", g="S", col=C.lime, hp=9, dmg={2,4}, xp=15, d={1,6}, lv=2, ai="ranged", venom=0.35, desc="Spits venom from afar"},
   {id="ushabti",  name="Ushabti",   g="u", col=C.lapis,  hp=13, dmg={2,5}, xp=16, d={2,6}, lv=2, ai="melee",  desc="A clay servant, still working"},
-  {id="mummy",    name="Mummy",     g="m", col=C.bone,   hp=22, dmg={3,6}, xp=22, d={1,7}, lv=2, ai="slow",   desc="Slow. Its grip is not"},
+  {id="mummy",    name="Mummy",     g="m", col=C.bone,   hp=22, dmg={3,6}, xp=22, d={1,7}, lv=2, ai="slow", noSurf=true,   desc="Slow. Its grip is not"},
   {id="locusts",  name="Locust Swarm", g="y", col=C.lime, hp=8, dmg={2,3}, xp=18, d={4,8}, lv=2, ai="erratic", fast=true, desc="A buzzing cloud of mouths"},
   {id="sandwraith", name="Sand Wraith", g="W", col=C.sand, hp=14, dmg={3,5}, xp=28, d={5,8}, lv=2, ai="phase", drain=true, desc="Blows through stone like wind"},
-  {id="colossus", name="Colossus",  g="K", col=C.sand,   hp=36, dmg={5,9}, xp=40, d={6,8}, lv=2, ai="slow",   desc="A temple statue that stood up"},
+  {id="colossus", name="Colossus",  g="K", col=C.sand,   hp=36, dmg={5,9}, xp=40, d={6,8}, lv=2, ai="slow", heavy=true, noSurf=true,   desc="A temple statue that stood up"},
   {id="pharaoh",  name="Hollow Pharaoh", g="P", col=C.gold, hp=100, dmg={5,9}, xp=200, d={99,99}, lv=2, ai="boss", desc="Keeper of the Sun Disk",
     summon={"mummy","scarab"}, drop="sundisk", callMsg="The Pharaoh raises its servants", fallMsg="The Pharaoh crumbles to dust. Gold gleams"},
 }
@@ -221,10 +247,10 @@ D.lore = {
 -- LEVELS: each is its own run, chosen from the title screen
 D.levels = {
   { name = "The Thornwood", short = "I", desc = "Forest, ruins, crypts and caves. Eight depths",
-    depths = D.depths, lore = D.lore, boss = "warden",
+    depths = D.depths, lore = D.lore, boss = "warden", guards = { "imp", "ghoul" },
     winTitle = "THE SUN RETURNS", winLine = "You carried the Sunstone out of the dark" },
   { name = "The Isle of Sands", short = "II", desc = "A desert island of dunes, pyramids and sandstone tombs",
-    depths = D.sandDepths, lore = D.sandLore, boss = "pharaoh",
+    depths = D.sandDepths, lore = D.sandLore, boss = "pharaoh", guards = { "mummy", "ushabti" },
     winTitle = "NOON RETURNS", winLine = "You carried the Sun Disk up into the light" },
 }
 
