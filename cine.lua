@@ -185,6 +185,7 @@ end
 -- `idle`: it never holds input, moves the camera or grades the picture, and
 -- the first input (or any other cinematic) ends it, the pose easing to rest.
 local IDLE_OUT = 0.16
+local finish   -- defined below (ends whatever is on film); dropIdle needs it first
 local function dropIdle() if run and run.seq.idle then finish() end end
 function Cine.idle() return run ~= nil and run.seq.idle == true end
 function Cine.stopIdle() if run and run.seq.idle and not run.out then run.out = 0 end end
@@ -385,7 +386,7 @@ local function startDeath(d)
   begin(seq, G, { ev = ev, dirx = dx / dl, diry = dy / dl, ang = math.atan2(dy, dx), dying = true })
 end
 
-local function finish()
+finish = function()
   if run and run.seq.corpse then R.corpse = R.heroPose end   -- the hero stays where they fell
   -- a stage sequence closes its stage, unless it holds its last shot (the ending
   -- stays up behind the victory screen; Cine.reset closes it on leaving the run)

@@ -449,6 +449,8 @@ Game.SNEAK_GAP = 1.0
 local function now() return love and love.timer and love.timer.getTime() or 0 end
 function Game.sneaking() return G and G.p and G.p.sneak or false end
 
+-- true while The Hook's free critical lands (set by attack): hurtMon marks the hit for the kill cam
+local critHit = false
 local function hurtMon(m, dmg, quiet)
   m.lastDmg, m.lastSneak = dmg, not m.awake or critHit
   m.hp = m.hp - dmg
@@ -532,7 +534,6 @@ end
 
 -- crit: The Hook's follow-through on a foe his grapple dragged in. Free (no
 -- energy), double damage, and it counts as a critical for the kill cam.
-local critHit = false
 local function attack(m, dx, dy, crit)
   local p = G.p
   local w = p.weapon
