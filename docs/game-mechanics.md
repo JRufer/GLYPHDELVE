@@ -66,7 +66,7 @@ Fights with a main weapon in close combat while hurling daggers from his bag as 
   - When the monster dies, every dagger stuck in it **always** drops beside its body (`100%` recovery, without needing any relic).
   - **Auto-Equip on Pickup**: Whenever you pick up a dagger and do not currently have a dagger equipped (`not p.dagger`), it automatically equips (`p.dagger = it; it.eq = true`, and if you have no main close-combat weapon equipped either, it also equips as `p.weapon`).
 
-> **To be detailed later.** The Warrior is due a fuller mechanic of his own, on a par with mana and arrows. Thrown daggers plus the Bandolier are the placeholder for it.
+> **To be detailed later.** The Warrior is due a fuller mechanic of his own, on a par with mana and arrows. Thrown daggers are the placeholder for it.
 
 ---
 
@@ -149,14 +149,13 @@ Relics are items of `kind = "relic"`:
 - **Taken on pickup**: they take effect at once, last the whole run, and **never use a bag slot** (`takeRelic` in `game.lua`; held in `p.relics`). They are listed in the HUD under the equipment.
 - **Only for their hero**: each has `hero = "<id>"`, and `rollLoot` skips relics that belong to another hero, so a Warrior never finds a Mana Vessel.
 - **Where they come from**: the normal loot table from **depth 2** on (monster drops, chests, the Pedlar), and they count as "good" loot for gilded chests and the Pedlar's best slot.
-- One-per-run relics (Bandolier, Focus Crystal, Huntress Knife) stop appearing once held; the Mana Vessel keeps appearing.
+- The one-per-run relic (Focus Crystal) stops appearing once held; the Mana Vessel keeps appearing.
+- The Bandolier and the Huntress Knife are defined in `D.items` but are **not in the loot table**: dagger recovery (100%) and the Amazon's arrow recovery (90%) are innate, so neither relic had any effect. They need a new effect before they return.
 
 | Relic | Hero | Loot weight | From depth |
 | :--- | :--- | :---: | :---: |
-| Bandolier | Warrior | 3 | 2 |
 | Focus Crystal | Mage | 2 | 2 |
 | Mana Vessel | Mage | 3 | 2 |
-| Huntress Knife | Amazon | 3 | 2 |
 
 (For comparison: Food has weight 10, a Sword 3, each charm 1.)
 
