@@ -59,6 +59,7 @@ local function closeMenu() menu = nil end
 Game.ui.menu, Game.ui.close = openMenu, closeMenu
 Game.fx.float, Game.fx.burst, Game.fx.shake, Game.fx.shot = R.float, R.burst, R.shake, R.shot
 Game.fx.sfx = S.play
+Game.fx.door = R.doorSwing   -- a door swinging open or shut, or shaking under a foe's blows (render.lua)
 Game.fx.levelup = function() Edge.pulse() end   -- screen edges pulse gold (edge.lua)
 -- kill cam (cine.lua): some kills replay in slow motion; never under the headless self-test
 Cine.init { R = R, S = S, Game = Game }
@@ -688,6 +689,45 @@ local function testDrive(dt)
     recN = recN + 1
     love.graphics.captureScreenshot(string.format("rec%04d.png", recN))
   end
+  -- GD_SCENE=aim|poison|shop|door (with GD_FRAMES): stage one of the newer systems for stills.
+  -- aim: three foes, an oil flask being aimed (stepped to the 2nd target); poison: a Poison Bomb
+  -- among foes; shop: a Pedlar with too few coins (red prices); door: the hero shuts a door at frame 40
+  local scene = os.getenv("GD_SCENE")
+  if scene and state == "play" and (frame == 34 or (scene == "door" and frame == 40)) then
+    local Gen, p = require "gen", G.p
+    if frame == 34 then
+      G.mons, G.monAt = {}, {}
+      if scene == "door" then
+        local best
+        for y = 2, G.map.h - 1 do for x = 2, G.map.w - 1 do
+          if not best and Gen.get(G.map, x, y) == "door" and Gen.walk[Gen.get(G.map, x - 1, y)] and Gen.walk[Gen.get(G.map, x + 1, y)] then best = { x, y } end
+        end end
+        if best then Gen.set(G.map, best[1], best[2], "dooropen"); p.x, p.y, p.rx, p.ry = best[1], best[2], best[1], best[2] end
+      elseif scene == "shop" then
+        for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+          if Gen.walk[Gen.get(G.map, p.x + d[1], p.y + d[2])] then
+            Gen.set(G.map, p.x + d[1], p.y + d[2], "merchant"); p.gold = tonumber(os.getenv("GD_GOLD") or "") or 70
+            Game.computeFOV(); Game.act(d[1], d[2]) break
+          end
+        end
+      else
+        local n = 0
+        for r = 2, 4 do for dy = -r, r do for dx = -r, r do
+          local x, y = p.x + dx, p.y + dy
+          local tt = Gen.get(G.map, x, y)
+          if n < 3 and math.max(math.abs(dx), math.abs(dy)) == r and (tt == "floor" or tt == "grass") and G.vis[Gen.idx(G.map, x, y)] then
+            if n < 3 and not G.monAt[Gen.idx(G.map, x, y)] and love.math.random() < 0.25 then
+              local m = Game.spawnMon(D.monById[n == 1 and "skel" or "rat"], x, y); m.awake, m.stun, m.hp = true, 99, 99; n = n + 1
+            end
+          end
+        end end end
+        Game.computeFOV()
+        local it = Game.newItem(scene == "aim" and "oil" or "poison"); Game.addItem(it); Game.useItem(it)
+        if scene == "aim" then Game.aimStep(1) end
+      end
+      R.snapCam(G)
+    else Game.wait() end
+  end
   if os.getenv("GD_SHRINE") and state == "play" and frame == 40 then   -- GD_SHRINE=1 (with GD_FRAMES): a shrine beside the hero, its ripple
     local Gen, p = require "gen", G.p
     for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
@@ -727,7 +767,7 @@ local function testDrive(dt)
       elseif a == "descend" then introOn = true; Game.wait()   -- GD_CLIMB: the climb down, then the next floor's intro
       elseif a == "fire" then Game.fire() elseif a == "throw" then Game.throw()
       elseif a == "hook" then Game.grapple()   -- GD_KCACT=hook: throw a grappling hook (any hero is given one)
-      elseif a == "oil" then Game.useItem(kcPlan.oil) else Game.act(kcPlan.dx, kcPlan.dy) end
+      elseif a == "oil" then if Game.useItem(kcPlan.oil) and Game.aiming() then Game.aimFire() end else Game.act(kcPlan.dx, kcPlan.dy) end
     end
     if Cine.active then
       kcStarted = true
@@ -773,7 +813,7 @@ local function testDrive(dt)
       end end
       if bx == 0 and by == 0 then Game.wait() else Game.act(bx, by) end
     elseif r == 9 then Game.wait() else Game.fire() end
-  elseif menu and state ~= "title" and not os.getenv("GD_MENU") and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
+  elseif menu and state ~= "title" and not os.getenv("GD_MENU") and not os.getenv("GD_SCENE") and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
   -- GD_FRAMES=n: n quick frames (every 4th) for an animated look at the waves, then quit
   -- GD_EDGE=poison|hurt|both|gold: hold an edge tint and take one still (edge.png)
   local ge = os.getenv("GD_EDGE")
@@ -992,7 +1032,7 @@ local function drawMenu()
     -- the label gets what the right-hand column leaves it
     local labelEnd = it.slider and L.slx - 6 or (it.right and rx - #it.right * 8 - 8 or rx)
     R.text(R.clip(it.label, (labelEnd - x0 - L.lx) / 8), x0 + L.lx, y, col)
-    if it.right and not it.slider then R.textR(it.right, rx, y, it.dim and C.dgrey or C.white) end
+    if it.right and not it.slider then R.textR(it.right, rx, y, it.dim and C.dgrey or (it.rightCol or C.white)) end
     if it.slider then
       local sl = it.slider
       local v = sl.get()
@@ -1181,7 +1221,7 @@ local idleT, idleTurn = 0, nil
 local function noteInput() idleT = 0; Cine.stopIdle() end
 updateIdle = function(dt)
   if test and not os.getenv("GD_IDLETIMER") then return end   -- test runs: no timer (GD_IDLE plays one; GD_IDLETIMER=1 turns it on)
-  if state ~= "play" or not G or menu or G.dead or G.won then idleT = 0; Cine.stopIdle() return end
+  if state ~= "play" or not G or menu or G.dead or G.won or G.aim then idleT = 0; Cine.stopIdle() return end
   if G.turn ~= idleTurn then idleTurn = G.turn; noteInput() return end   -- a turn passed (a held stick or key too)
   if Cine.active then if not Cine.idle() then idleT = 0 end return end
   idleT = idleT + dt
@@ -1219,9 +1259,18 @@ local function handleKey(key, isrepeat)
       if Cine.blocking() then if not isrepeat then Cine.skip() end return end
       Cine.skip()
     end
+    -- aiming an oil flask: the game holds still; left/right picks the target, action throws, back cancels
+    if Game.aiming() then
+      if isrepeat then return end
+      local mv = moves[key]
+      if mv then Game.aimStep((mv[1] < 0 or (mv[1] == 0 and mv[2] < 0)) and -1 or 1); S.play("select")
+      elseif key == "space" or key == "." or key == "kp5" or key == "e" or key == "return" or key == "kpenter" or key == "f" then Game.aimFire()
+      elseif key == "escape" or key == "backspace" or key == "i" or key == "tab" then Game.aimCancel() end
+      return
+    end
     local mv = moves[key]
     if mv then Game.act(mv[1], mv[2])
-    elseif key == "space" or key == "." or key == "kp5" or key == "e" or key == "return" then if not isrepeat or key == "space" then Game.wait() end
+    elseif key == "space" or key == "." or key == "kp5" or key == "e" or key == "return" then if not isrepeat or key == "space" then Game.wait(isrepeat) end
     elseif isrepeat then return
     elseif key == "i" or key == "tab" then openInventory()
     elseif key == "f" then Game.fire()

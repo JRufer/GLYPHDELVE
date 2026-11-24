@@ -786,9 +786,75 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
   return true
 end
 
+-- DOORS: a quick swing when one opens or shuts, a shudder under a foe's blows,
+-- splinters when it breaks (game.lua calls Game.fx.door = R.doorSwing)
+local DOOR_SWING, DOOR_SHAKE = 0.2, 0.28
+local doorAnims, doorMap = {}, nil
+function R.doorSwing(x, y, kind)
+  local G = Game.state()
+  if not (G and G.map) then return end
+  if doorMap ~= G.map then doorAnims, doorMap = {}, G.map end
+  if kind == "break" then
+    doorAnims[Gen.idx(G.map, x, y)] = nil
+    R.burst(x, y, "+", C.brown, 6)
+    return
+  end
+  doorAnims[Gen.idx(G.map, x, y)] = { kind = kind, t = R.time }
+end
+-- f: how far open (0 shut .. 1 open); jx: a sideways judder
+local function drawDoorFrame(t, x, y, b, biome, h, f, jx, see)
+  see = see or 1   -- the shut leaf's opacity: see-through while the hero stands in the doorway
+  if R.detailed and STK.floor[biome] then
+    local sd = sandy(biome)
+    local shut = sd and STK.terrain.door_sand or STK.terrain.door
+    local open = sd and STK.terrain.dooropen_sand or STK.terrain.dooropen
+    if f > 0 then stackFloor(biome, x, y, h, b) end
+    if f < 1 then drawStack(shut, x, y, 0, b, { alpha = (1 - f) * see, pose = { dx = jx - 0.32 * f } }) end
+    if f > 0 then drawStack(open, x, y, 0, b, { alpha = f }) end
+  else
+    if f > 0 then drawFloor(biome, x, y, h, b) end
+    if f < 1 then
+      local a, sc = (1 - f) * see, 1 - 0.5 * f
+      put("+", x + jx - 0.3 * f, y, 0.2, C.dbrown, b * 0.6, sc, a)
+      put("+", x + jx - 0.3 * f, y, 0.8, C.brown, b * 0.8, sc, a)
+      put("+", x + jx - 0.3 * f, y, 1.4, C.brown, b, sc, a)
+    end
+    if f > 0 then
+      put("'", x - 0.3, y, 0.6, C.brown, b, 1, f)
+      put("'", x - 0.3, y, 1.2, C.brown, b, 1, f)
+    end
+  end
+end
+local DOOR_SEE = 0.4
+local function doorAnimated(G, t, x, y, b, mem, biome, h)
+  if mem then return false end
+  local see = (G.p and G.p.x == x and G.p.y == y) and DOOR_SEE or 1
+  local i = Gen.idx(G.map, x, y)
+  local a = doorMap == G.map and doorAnims[i]
+  if not a then
+    if see < 1 and t == "door" then drawDoorFrame(t, x, y, b, biome, h, 0, 0, see) return true end
+    return false
+  end
+  local k = (R.time - a.t) / (a.kind == "hit" and DOOR_SHAKE or DOOR_SWING)
+  if k >= 1 or (t ~= "door" and t ~= "dooropen") then
+    doorAnims[i] = nil
+    if see < 1 and t == "door" then drawDoorFrame(t, x, y, b, biome, h, 0, 0, see) return true end
+    return false
+  end
+  if a.kind == "hit" then
+    if t ~= "door" then return false end
+    drawDoorFrame(t, x, y, b, biome, h, 0, 0.09 * math.sin(k * 38) * (1 - k), see)
+  else
+    local e = k * k * (3 - 2 * k)
+    drawDoorFrame(t, x, y, b, biome, h, a.kind == "open" and e or 1 - e, 0, see)
+  end
+  return true
+end
+
 local function drawTile(G, t, x, y, b, mem, pdist)
   local biome = G.map.biome
   local h = hash(x, y)
+  if (t == "door" or t == "dooropen") and doorAnimated(G, t, x, y, b, mem, biome, h) then return end
   if R.detailed and drawTileStacked(G, t, x, y, b, mem, pdist, biome, h) then return end
   local tm = R.time
   if t == "floor" or t == "grass" then drawFloor(biome, x, y, h, b)
@@ -1531,13 +1597,28 @@ function R.drawWorld(G, dim)
       local x, y = (i - 1) % map.w + 1, math.floor((i - 1) / map.w) + 1
       if x >= x0 and x <= x1 and y >= y0 and y <= y1 and G.seen[i] then
         local a = math.min(1, left / 3) * (G.vis[i] and 0.75 or 0.45)
+        local tox = G.toxic and G.toxic[i]   -- a Poison Bomb's cloud: sickly green
         for k = 0, 2 do
           local ph = R.time * (0.6 + 0.15 * k) + x * 1.3 + y * 0.7 + k * 2.1
           put("cjk:●", x + 0.18 * math.sin(ph), y + 0.16 * math.cos(ph * 0.8), 0.25 + k * 0.32 + 0.05 * math.sin(ph),
-            k == 1 and C.stone or C.grey, 0.75 * dim, 1.05 - k * 0.15, a * (0.55 - 0.1 * k), 0, nil, nil, 0)
+            tox and (k == 1 and C.lime or C.dgreen) or (k == 1 and C.stone or C.grey), 0.75 * dim, 1.05 - k * 0.15,
+            a * (0.55 - 0.1 * k), tox and 0.15 or 0, nil, nil, 0)
         end
       end
     end
+  end
+  -- aiming an oil flask: the four squares it will set alight glow on the floor, the target marked
+  if G.aim and G.aim.tiles then
+    local pulse = 0.5 + 0.5 * math.sin(R.time * 6)
+    for _, c in ipairs(G.aim.tiles) do
+      if c.x >= x0 and c.x <= x1 and c.y >= y0 and c.y <= y1 then
+        put(GL.BLOCK, c.x, c.y, 0.05, C.ember, 1, 0.98, 0.42 + 0.18 * pulse, 1, nil, nil, 0)
+        put("cjk:囗", c.x, c.y, 0.07, C.yellow, 1, 1.02, 0.75 + 0.25 * pulse, 1, nil, nil, 0)
+        put(GL.FLAME, c.x, c.y, 0.3 + 0.08 * pulse, C.yellow, 1, 0.5, 0.45 + 0.3 * pulse, 1, nil, nil, 0)
+      end
+    end
+    local m = G.aim.list[G.aim.sel]
+    if m then put("v", m.x, m.y, 2.1 + 0.15 * pulse, C.yellow, 1, 0.8, 0.95, 1, nil, nil, 0) end
   end
   -- blood splats from kill cams, fading over DECAL_TURNS turns
   if decalMap ~= map then decals = {}; decalMap = map end
@@ -2088,7 +2169,7 @@ local function statRows(G)
   if p.dagger and p.dagger ~= p.weapon then
     local g, col = Game.itemGlyph(p.dagger)
     local dn = Game.daggerCount()
-    if p.weapon and p.weapon.id == "dagger" then dn = dn - 1 end
+    if p.weapon and p.weapon.id == "dagger" then dn = dn - (p.weapon.n or 1) end
     local name = Game.itemName(p.dagger) .. (dn > 1 and (" (" .. dn .. ")") or "")
     local low = p.dagger.dur and p.dagger.dur <= Game.LOW_DUR
     add(16 + #name * 8, function(x, y)

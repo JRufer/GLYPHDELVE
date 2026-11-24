@@ -119,6 +119,7 @@ Pressing **F** (or the `FIRE` button) dispatches based on the hero's readied equ
    - Targets the nearest visible monster within **7 tiles** (`Game.THROW_RANGE`), costs **1 Energy**, and **always hits**.
    - Deals **`2.25x`** a dagger roll (`Game.THROW_MULT = 2.25`, giving **5–9 base damage** — stronger than an arrow's 3–6), doubled again (`2x`) on a sleeping target.
    - Consumes `1` dagger durability and sticks the thrown dagger into the enemy (`m.stuck`).
+   - **The Warrior's daggers stack**: all his daggers of the same plus share one bag slot (`n`), so a `+1` stack sits apart from a plain one. A throw takes one off the top of the stack and the stack stays readied. The stack shares one durability: when it runs out, one dagger breaks and the rest carry on with fresh edges. Other heroes' daggers don't stack.
    - **100% Dagger Recovery & Auto-Equip on Pickup**: When the enemy dies, every thrown dagger stuck in it **always drops** (`100%` chance) beside its body. Whenever you pick up a dagger and do not have a dagger equipped (`not p.dagger`), it automatically equips (`it.eq = true`) into your projectile dagger slot (`p.dagger`, and also as `p.weapon` if your main hand is empty).
 
 ### Defense, Blocking & Damage Reduction (`hurtPlayer` in [`game.lua`](../game.lua))
@@ -144,7 +145,9 @@ Every death is filmed, 100% of the time, whatever the Kill cam setting. One of t
 Defined in [`data.lua`](../data.lua) (`D.items` and `D.loot`):
 
 ### Weapons, Bow, Shield & Armor
-Equipping or unequipping gear from the Bag takes **1 turn**. Weapons and bows found as loot have a `20%` chance (`50%` from gilded chests/good loot rolls) to spawn as `+1`, and on depths `> 4` a `15%` chance to spawn as `+2`.
+Equipping or unequipping gear from the Bag takes **1 turn**.
+
+**+1 and +2 weapons** (`Game.rollPlus`): melee weapons, bows and wands come plain, `+1` or `+2`; the plus is added to every hit's damage (melee, arrows, thrown daggers, wand bolts). Found as loot, `+2` is very rare: `3%` (`Game.PLUS2_WILD`), `8%` from gilded chests / the Pedlar's best slot (`Game.PLUS2_GOOD`), at any depth. Otherwise `+1` has a `20%` chance (`50%` good). A **Wand** is only ever found by the Mage, and a found wand is always at least `+1` (she starts with a plain one). Every Pedlar also stocks the hero's own main weapon (`main=` on the `D.heroes` row: Sword for the Warrior and The Hook, **Wand** for the Mage, Bow for the Amazon) at `+1`, or `+2` one time in ten (`Game.SHOP_PLUS2`). See the Pedlar's prices below.
 
 | ID | Name | Glyph | Slot / Kind | Damage | Energy | Durability | Special / Notes |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: | :--- |
@@ -196,10 +199,11 @@ All consumables stack in the bag and consume 1 turn when used.
 | `dew` | Dew | `u` | Grants `+20` turns of `regen` (`+1` HP per turn). |
 | `serum` | Serum | `j` | Clears `poison` and `slow` to 0 and restores Energy (`en`) to `maxen`. |
 | `bolas` | Bolas | `:` | Hurled at the nearest visible foe within 7 tiles (`Game.BOLAS_RANGE`): **roots** it for 3 turns (`m.root`): it can still attack whatever is next to it, but can't move. No damage. Bosses snap the cords. Loot weight 4, depth 1+. |
+| `poison` | Poison Bomb | `"` | A **Smoke Bomb** in every way (the same 5×5 cloud for 6 turns, sight blocked, every chase ended), but the cloud is venomous (`G.toxic`): every foe in it when it bursts, and any that wanders in while it hangs, is **poisoned** for 5 turns after it last breathed it (`Game.POISON_TURNS`), taking `2` damage a turn (`Game.POISON_DMG`, `3` from depth 5). The sting doesn't tell a foe where you are: one that lost you in the cloud stays lost. You breathe it unharmed. The cloud is drawn green. Loot weight 2, depth 3+. |
 | `smoke` | Smoke Bomb | `"` | A **5×5 cloud** around you for 6 turns (`G.smoke`, `Game.SMOKE_R/TURNS`) that **blocks line of sight** both ways. Throwing it **ends every chase on the floor at once** (`Game.forget`): each foe that was after you is unaware again (Dagger 3x, First Strike and sneak kill cams are back). Any awake foe that walks into the cloud, or can't see you while you're hidden in it, forgets you the same way. A forgotten foe (`m.forgot`) ignores noise, alarms and alarm-snare bells, and takes up the chase only on **seeing you with neither of you in smoke** (`Game.seesClearly`), or when you hit it. Ranged foes can't shoot what they can't see. Loot weight 3, depth 2+. |
 | `salt` | Grave Salt | `,` | Pours a ring (radius 2, `Game.SALT_R`) around where you stand for **15 turns** (`G.salt`). Phasing monsters (Wraith, Sand Wraith) **can't cross it**; inside it they're solid (no walking through walls) and their vigor drain works only half the time. Loot weight 3, depth 4+. |
 | `snare_spike` / `snare_dart` / `snare_alarm` | Spike / Dart / Alarm Snare | `^` | From the Snare Kit. Use to set it on a free tile beside you (the one nearest the closest foe; `G.snares`). It springs on the next monster to step there, or be knocked there: **spike** `4 + depth` damage; **dart** 2 damage and a 2-turn stun; **alarm** wakes everything within 8. An **alarm snare rings as it's set**: foes within 10 tiles wake and head for the bell for 8 turns (`G.lure`, `Game.LURE_TURNS`) unless they spot you within 3 tiles on the way. |
-| `oil` | Oil | `o` | Hurls a firebomb at the nearest visible foe within 7 tiles. Deals `random(6, 10) + depth` fire damage in a 3x3 area and burns away `web` tiles. |
+| `oil` | Oil | `o` | **Aimed.** Using it pauses the game on the visible foes within 7 tiles (`Game.OIL_RANGE`), nearest first (`G.aim`). **Left/right** (or up/down) cycles through them while the **four squares** the flask will hit glow on the floor; **action** (Space / E / Enter / F, controller A, touch ACT) throws it, **back** (Esc, controller B, touch MENU, I) puts it away at no cost. The four squares are the 2x2 block round the chosen foe that catches the most foes and never the hero (`Game.oilBlock`). Everything in them takes `random(6, 10) + depth` fire damage, and webs there burn away. Throwing takes the turn and one flask. |
 | `map` | Chart | `?` | Reveals the layout of all non-wall/non-tree tiles and their adjacent walls on the current floor. |
 | `blink` | Blink Rune | `?` | Teleports the player to a random reachable open tile at least 10 Chebyshev tiles away. |
 | `whet` | Whetstone | `=` | Restores equipped melee weapon's durability to its base maximum **plus 15 bonus durability** (`dur = base_dur + 15`). |
@@ -276,19 +280,21 @@ Every floor is a `64 x 44` tile grid (`Gen.W, Gen.H = 64, 44` in [`gen.lua`](../
 Interactive tiles are triggered by bumping into them (or pressing Wait/Act while standing on Stairs):
 
 - **Stairs (`>`)**: Placed at the walkable cell farthest (by BFS distance) from the player's spawn point on Depths 1–7. Descending (`Space` / `E` / `ACT`) heals `+3` HP and enters `depth + 1`. The way down is ringed with stones (pale field stone in the forest, cut stone below ground) and a ladder stands in the hole; taking it plays a close-up of the hero climbing down the ladder into the dark (on the island, walking into the pyramid's door) before the next floor's intro.
-- **Doors (`+` -> `'`)**: Block sight when closed; bumping opens them (`dooropen`) and costs 1 turn. Monsters never open doors, even when chasing the hero or drawn by an alarm or lure: a closed door holds them until the hero opens it (phasing foes such as wraiths still pass through, as they do walls, without opening it).
+- **Doors (`+` -> `'`)**: Block sight when closed; bumping opens them (`dooropen`) and costs 1 turn. **Standing in a doorway, the action button shuts the door** (`Game.toggleDoor`, 1 turn; again opens it). You stay in the doorway and can step out either side; the door stays shut behind you. A held action button only waits, and an item lying on the threshold keeps it from shutting. Opening and shutting play a quick swing; while you stand in a shut doorway its leaf is drawn see-through. Monsters never open doors, even when chasing the hero or drawn by an alarm or lure, but a foe chasing you whose shortest way on is a shut door **batters it**: `5` blows in a row from the same foe (`Game.DOOR_HITS`; the door shudders and BANGs) and it splinters into rubble for good. Turning aside starts its count over. Phasing foes such as wraiths still pass through, as they do walls, without opening it.
 - **Chests (`CHEST`, brown)**: 2–4 per floor (2 in Vault). Bumping opens them, dropping 1 random item and `10 + random(5, 15) * depth` coins.
 - **Gilded Chests (`CHEST`, yellow)**: 1 per floor (Depths 1–7, at least 12 tiles from start). Requires 1 **Key** (`key`) to unlock. Drops **2 high-tier items** (`good = true`: weapons, bows, shields, armor, or charms with +30% bonus enchantment chance) plus `50 + random(5, 15) * depth` coins.
 - **Shrines (`T` with floating `*`)**: 70% chance to spawn 1 per floor (Depths 1–7). Bumping opens a one-time blessing menu:
   - **Vitality**: `+5` Max HP and full heal.
   - **Edge**: Equipped weapon gains `+1` enhancement and full durability repair.
   - **Breath**: `+1` Max Energy and full energy restore.
-- **Pedlar / Merchant (`@` behind `=`)**: Spawns on all even depths (`depth % 2 == 0`) and 30% of odd depths. Sells 5 items:
+- **Pedlar / Merchant (`@` behind `=`)**: Spawns on all even depths (`depth % 2 == 0`) and 30% of odd depths. Sells 6 items:
   - Slot 1: Food
   - Slot 2: Medicine
   - Slots 3–4: Random loot
   - Slot 5: High-tier equipment/charm (`rollLoot(true)`)
-  - **Pricing**: Consumables/Ammo/Keys cost `20 + depth * 5`; Equipment/Charms cost `60 + depth * 5 + plus * 30`.
+  - Slot 6: the hero's own main weapon at `+1`, or `+2` one time in ten (a **Wand +1** for the Mage)
+  - **Pricing** (`Game.price`): Consumables/Ammo/Keys cost `20 + depth * 5`; Equipment/Charms cost `60 + depth * 5`, plus `40` for a `+1` and `400 + depth * 15` for a `+2` (a small fortune).
+  - A price you can't pay right now is shown in **red**.
 - **Lore Tablets (`n`)**: 1 per floor (Depths 1–7). Bumping displays a deterministic inscription from `D.lore` without costing a turn.
 - **Coffins (`=`, Crypts)**: Bumping a coffin for the first time costs 1 turn:
   - 40% chance: crumbles to rubble and spawns an awake **Skeleton** (Depth < 4) or **Ghoul** (Depth >= 4).

@@ -274,6 +274,7 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_REC=1` | With `GD_KILLCAM` or `GD_DEATHCAM`: the clock steps at a fixed 1/30 s and every frame is saved (`rec0001.png`...) for a smooth 30 fps video. | `GD_TEST=5 GD_REC=1 GD_KCTIMES=99 GD_KILLCAM=impact love .` |
 | `GD_CINE=<name>` | Used with `GD_TEST`: plays the registered sequence `A.sequences[name]` (e.g. `intro`) about a second into the run, saves stills `kc01.png...` at `GD_KCTIMES` and quits. | `GD_TEST=5 GD_CINE=intro GD_KCTIMES="0.2,1.0,2.2" love .` |
 | `GD_CLIMB=1\|look` | Used with `GD_TEST`: `1` stands the hero on the way down and takes it (the climb-down cinematic, then the next floor's intro; stills at `GD_KCTIMES`). `look` stands two steps from it instead (to see the stone ring and ladder). | `GD_TEST=7 GD_DEPTH=2 GD_CLIMB=1 GD_KCTIMES="0.3,1.1,1.7" love .` |
+| `GD_SCENE=aim\|poison\|shop\|door` | Used with `GD_TEST`, `GD_PEEK=start` and `GD_FRAMES`: stages one of the newer systems for stills. `aim`: three foes and an oil flask being aimed (the 4-square highlight); `poison`: a Poison Bomb among foes; `shop`: a Pedlar with `GD_GOLD` coins (default 70; prices you can't pay are red); `door`: the hero shuts the door they stand in at frame 40 (use a rooms depth). | `GD_TEST=3 GD_DEPTH=2 GD_PEEK=start GD_SCENE=door GD_FRAMES=7 love .` |
 | `GD_TILT="<x>,<y>"` | Forces a fixed sensor tilt offset (`ox, oy`) on desktop to test or screenshot 3D tilt parallax without a physical accelerometer. | `GD_TILT="0.5,-0.3" love .` |
 
 ---

@@ -28,6 +28,9 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 | Ranged resource | Daggers in bag (or solo dagger in hand) | Mana charges (3, 1 every 7 turns) | Arrows (starts with 2) | 1 energy per throw; the grapple never wears out |
 | Innate projectile recovery | **100%** of thrown daggers drop on kill | N/A (mana recharges over time) | **90%** chance per arrow shot to drop on kill | N/A (the grapple comes back on its line) |
 | Signature relic(s) | *(Innate 100% dagger recovery)* | **Focus Crystal**: 1 charge every 5 turns; **Mana Vessel**: +1 max charge | *(Innate 90% arrow recovery)* | none yet |
+| Main weapon upgrades (`main=`) | Sword +1 / +2 | **Wand +1 / +2** (adds to every bolt) | Bow +1 / +2 | Sword +1 / +2 |
+
+Every hero's main weapon comes in **+1** and **+2** versions; the plus adds to every hit. Each Pedlar always stocks a **+1** of the hero's own main weapon (a **Wand +1** for the Mage), and one time in ten a **+2** instead, at a very high price. In the wild +2s are very rare (3%, 8% from gilded chests). Only the Mage ever finds a wand, and a found one is always at least +1. Details in [gameplay-systems.md](gameplay-systems.md).
 
 ## 3. The F key
 
@@ -64,6 +67,7 @@ Fights with a main weapon in close combat while hurling daggers from his bag as 
 - **Durability, Innate 100% Dagger Retrieval & Auto-Equip**:
   - The thrown dagger loses 1 durability and **sticks in the monster** (`m.stuck`), and the next dagger in the bag automatically equips into `p.dagger`.
   - When the monster dies, every dagger stuck in it **always** drops beside its body (`100%` recovery, without needing any relic).
+- **Stacking**: the Warrior's daggers stack in one bag slot per plus (`x3` in the bag, `Dagger (3)` on the HUD). A throw takes one off the stack, which stays readied; picked-up daggers merge back into it. The stack shares one durability: when it wears out, one dagger breaks and the stack is one shorter.
   - **Auto-Equip on Pickup**: Whenever you pick up a dagger and do not currently have a dagger equipped (`not p.dagger`), it automatically equips (`p.dagger = it; it.eq = true`, and if you have no main close-combat weapon equipped either, it also equips as `p.weapon`).
 
 > **To be detailed later.** The Warrior is due a fuller mechanic of his own, on a par with mana and arrows. Thrown daggers are the placeholder for it.

@@ -340,9 +340,40 @@ return function(save)
     for dy = -1, 1, 2 do if Gen.get(G.map, sx + 2, sy + dy) ~= "wall" then Gen.set(G.map, sx + 2, sy + dy, "wall") end end
     local d = foe("rat", sx + 3, sy)
     Game.computeFOV()
-    for _ = 1, 6 do G.alarm = true; Game.wait() end
+    for _ = 1, Game.DOOR_HITS - 1 do G.alarm = true; Game.wait() end
     assert(Gen.get(G.map, sx + 2, sy) == "door", "a foe must not open a door, even on an alarm")
     assert(d.x ~= sx + 2 or d.y ~= sy, "a foe must not stand in a closed doorway")
+    assert(d.bash and d.bash.n == Game.DOOR_HITS - 1, "a foe batters a shut door in its way")
+    Game.wait()
+    assert(Gen.get(G.map, sx + 2, sy) == "rubble", "five blows in a row and the door gives")
+    Game.wait()
+    assert(d.x == sx + 2 or d.x == sx + 1, "then the foe comes through")
+  end
+  G.mons, G.monAt = {}, {}
+  -- the count is of blows in a row: a foe that turns aside starts over
+  sx, sy = fresh()
+  do
+    Gen.set(G.map, sx + 2, sy, "door")
+    local d = foe("rat", sx + 3, sy)
+    d.acts = 10; d.bash = { i = Gen.idx(G.map, sx + 2, sy), n = 4, act = 8 }   -- the last blow was two actions ago
+    d.acts = 11; Game.bashDoor(d, sx + 2, sy)
+    assert(d.bash.n == 1 and Gen.get(G.map, sx + 2, sy) == "door", "blows only count in a row")
+  end
+  G.mons, G.monAt = {}, {}
+  -- the hero closes a door: stand in the doorway, press action; step out either side, it stays shut
+  sx, sy = fresh()
+  do
+    Gen.set(G.map, sx + 3, sy, "dooropen"); p.x, p.y = sx + 3, sy
+    local t0 = G.turn
+    Game.wait()
+    assert(Gen.get(G.map, sx + 3, sy) == "door" and G.turn == t0 + 1, "action in a doorway shuts the door")
+    Game.wait(true)
+    assert(Gen.get(G.map, sx + 3, sy) == "door", "holding the button just waits")
+    Game.act(-1, 0)
+    assert(p.x == sx + 2 and Gen.get(G.map, sx + 3, sy) == "door", "step out one side: the door stays shut behind")
+    Game.act(1, 0); assert(p.x == sx + 2 and Gen.get(G.map, sx + 3, sy) == "dooropen", "bumping opens it")
+    Game.act(1, 0); Game.wait(); Game.act(1, 0)
+    assert(p.x == sx + 4 and Gen.get(G.map, sx + 3, sy) == "door", "or out the other side")
   end
   G.mons, G.monAt = {}, {}
   -- Bolas: roots a foe in place for 3 turns; bosses snap the cords
@@ -372,6 +403,104 @@ return function(save)
   local back = false
   for _ = 1, 4 do Game.wait(); if o.awake and not o.forgot then back = true break end end
   assert(back, "a forgotten foe takes up the chase again on seeing the hero once the smoke clears")
+  -- Poison Bomb: the same cloud, but foes in it or walking in are poisoned; the hero isn't
+  sx, sy = fresh()
+  m = foe("rat", sx + 5, sy); Game.computeFOV()
+  local pb = Game.newItem("poison"); assert(Game.addItem(pb)); assert(Game.useItem(pb))
+  assert(next(G.smoke) and G.toxic[Gen.idx(G.map, m.x, m.y)] and (m.poison or 0) > 0, "a foe in the cloud is poisoned")
+  assert(not m.awake and m.forgot, "and loses the hero, like a smoke bomb")
+  hp0 = m.hp; Game.wait()
+  assert(m.hp < hp0 and not m.awake and p.poison == 0, "poison stings each turn; the hero breathes it unharmed")
+  local w2 = foe("rat", sx + 6, sy - 3); w2.poison = nil
+  G.monAt[Gen.idx(G.map, w2.x, w2.y)] = nil; w2.x, w2.y = sx + 6, sy + 1; G.monAt[Gen.idx(G.map, w2.x, w2.y)] = w2
+  Game.wait()
+  assert((w2.poison or 0) > 0, "a foe wandering into the cloud is poisoned")
+  for _ = 1, Game.SMOKE_TURNS + Game.POISON_TURNS + 1 do Game.wait() end
+  assert(not next(G.toxic) and (m.poison or 0) == 0, "the cloud and the poison wear off")
+  G.mons, G.monAt = {}, {}
+  -- Oil flask: aimed. It waits on a target (left/right cycles), the four squares glow, action throws
+  sx, sy = fresh()
+  local a1, a2 = foe("rat", sx + 3, sy), foe("rat", sx + 1, sy)
+  a1.hp, a2.hp = 50, 50
+  Game.computeFOV()
+  local oil = Game.newItem("oil", 2); assert(Game.addItem(oil))
+  local t0 = G.turn
+  assert(Game.useItem(oil) and Game.aiming() and G.turn == t0 and oil.n == 2, "using oil starts aiming; time stands still")
+  assert(G.aim.list[1] == a1 and #G.aim.list == 2, "targets nearest first")
+  local function check(tiles)
+    assert(#tiles == 4, "four squares")
+    for _, c in ipairs(tiles) do assert(not (c.x == p.x and c.y == p.y), "never on the hero") end
+  end
+  check(G.aim.tiles)
+  Game.act(1, 0); assert(p.x == sx + 6 and Game.aiming(), "no moving while aiming")
+  Game.aimStep(1); assert(G.aim.list[G.aim.sel] == a2); check(G.aim.tiles)
+  Game.aimStep(1); assert(G.aim.list[G.aim.sel] == a1, "cycles round")
+  local hit = {}; for _, c in ipairs(G.aim.tiles) do hit[c.x .. "," .. c.y] = true end
+  assert(hit[a1.x .. "," .. a1.y], "the target is in the blast")
+  assert(Game.aimFire() and not Game.aiming() and oil.n == 1 and G.turn == t0 + 1, "throwing takes the flask and the turn")
+  assert(a1.hp < 50 and (hit[a2.x .. "," .. a2.y] and a2.hp < 50 or a2.hp == 50), "everything in the four squares burns, nothing else")
+  Game.useItem(oil); Game.aimCancel(); assert(not Game.aiming() and oil.n == 1, "back puts it away")
+  G.mons, G.monAt = {}, {}
+  -- +1 / +2 weapons: the Pedlar stocks the hero's main weapon at +1 or +2 (a Wand for the Mage);
+  -- a price you can't pay is red; a wand found lying about is never plain
+  for _, hero in ipairs { "warrior", "mage", "amazon", "hook" } do
+    sx, sy = fresh(1, hero)
+    Gen.set(G.map, p.x - 1, p.y, "merchant")
+    local shown
+    local oldMenu = Game.ui.menu
+    Game.ui.menu = function(mm) shown = mm end
+    p.gold = 0
+    Game.act(-1, 0)
+    Game.ui.menu = oldMenu
+    assert(shown and #shown.items == 6, "the Pedlar has six wares")
+    local last = G.shops[Gen.idx(G.map, p.x - 1, p.y)][6]
+    assert(last.it.id == D.heroById[hero].main and last.it.plus >= 1, hero .. ": the Pedlar stocks a +1 main weapon")
+    assert(Game.itemName(last.it):find("%+" .. last.it.plus), "named with its plus")
+    for k, row in ipairs(shown.items) do assert(row.rightCol == D.C.red, "no coins: every price is red") end
+    p.gold = 99999; Game.act(-1, 0)
+  end
+  do
+    local it = Game.newItem("wand"); it.plus = 2
+    local it1 = Game.newItem("wand"); it1.plus = 1
+    G.depth = 3
+    assert(Game.price(it) > 3 * Game.price(it1), "a +2 costs a small fortune")
+    sx, sy = fresh(1, "mage"); G.depth = 4
+    local n2, nw = 0, 0
+    for _ = 1, 4000 do
+      local l = Game.rollLoot()
+      if l.id == "wand" then nw = nw + 1; assert(l.plus >= 1, "found wands are +1 or better") end
+      if Game.plussable(l.id) and l.plus == 2 then n2 = n2 + 1 end
+    end
+    assert(nw > 0, "the Mage finds wands")
+    -- the wand's plus adds to the bolt
+    local mm = duel("mage"); p.wand.plus = 2
+    local hits = {}
+    for _ = 1, 40 do p.mana = 1; local h = mm.hp; Game.fire(); hits[#hits + 1] = h - mm.hp end
+    local lo = 99; for _, h in ipairs(hits) do lo = math.min(lo, h) end
+    assert(lo >= D.items.wand.dmg[1] + 2, "a +2 wand hits for at least 2 more")
+  end
+  -- the Warrior's daggers stack in one slot; throwing takes one off the stack
+  do
+    G = Game.newRun(save, 1, "warrior"); p = G.p
+    local dg = p.dagger
+    assert(Game.addItem(Game.newItem("dagger")) and Game.addItem(Game.newItem("dagger")))
+    local stacks = 0; for _, it in ipairs(p.bag) do if it.id == "dagger" then stacks = stacks + 1 end end
+    assert(stacks == 1 and dg.n == 3 and Game.daggerCount() == 3, "daggers stack for the Warrior")
+    local plus1 = Game.newItem("dagger"); plus1.plus = 1; assert(Game.addItem(plus1))
+    stacks = 0; for _, it in ipairs(p.bag) do if it.id == "dagger" then stacks = stacks + 1 end end
+    assert(stacks == 2, "a +1 dagger stacks apart")
+    local mm = duel("warrior")
+    assert(Game.addItem(Game.newItem("dagger", 2)) and p.dagger.n == 3)
+    Game.fire()
+    assert(p.dagger and p.dagger.n == 2 and p.dagger.eq and mm.stuck and #mm.stuck == 1 and mm.stuck[1] ~= p.dagger, "a throw takes one off the stack")
+    p.dagger.dur = 1; local n0 = p.dagger.n
+    p.weapon = p.dagger; Game.act(-1, 0)
+    assert(p.dagger and p.dagger.n == n0 - 1 and p.dagger.dur == D.items.dagger.dur, "a worn-out dagger leaves the stack one shorter")
+    G = Game.newRun(save, 1, "mage"); p = G.p
+    assert(Game.addItem(Game.newItem("dagger")))
+    stacks = 0; for _, it in ipairs(p.bag) do if it.id == "dagger" then stacks = stacks + 1 end end
+    assert(stacks == 2, "only the Warrior's daggers stack")
+  end
   -- a foe felled by an arrow stays standing until the arrow lands, then bursts
   do
     local n0 = #R.slain

@@ -102,9 +102,10 @@ D.items = {
   medicine = {name="Medicine", g="&", col=C.red,    kind="use", stack=true, desc="Restores health"},
   dew      = {name="Dew",      g="u", col=C.cyan,   kind="use", stack=true, desc="Makes health regenerate"},
   serum    = {name="Serum",    g="j", col=C.gold,   kind="use", stack=true, desc="Cures ailments, restores energy"},
-  oil      = {name="Oil",      g="o", col=C.ember,  kind="use", stack=true, desc="Hurl at the nearest foe. Burns"},
+  oil      = {name="Oil",      g="o", col=C.ember,  kind="use", stack=true, desc="Aim with left/right, then throw: sets four squares ablaze"},
   bolas    = {name="Bolas",    g=":", col=C.brown, kind="use", stack=true, desc="Hurl at the nearest foe. Roots it for {BOLAS_TURNS} turns"},
   smoke    = {name="Smoke Bomb", g="\"", col=C.grey, kind="use", stack=true, desc="A cloud that blocks sight. Foes who lose you forget you"},
+  poison   = {name="Poison Bomb", g="\"", col=C.lime, kind="use", stack=true, desc="A smoke bomb laced with venom. Foes inside it or wandering in are poisoned"},
   salt     = {name="Grave Salt", g=",", col=C.white, kind="use", stack=true, desc="A ring wraiths cannot cross. Inside it they are solid"},
   snare_spike = {name="Spike Snare", g="^", col=C.red,    kind="use", stack=true, desc="Set beside you. Spikes the next foe to step on it"},
   snare_dart  = {name="Dart Snare",  g="^", col=C.lime,   kind="use", stack=true, desc="Set beside you. Stuns the next foe to step on it"},
@@ -128,9 +129,9 @@ for id, it in pairs(D.items) do it.id = id end
 -- loot tables: {id, weight, minDepth}
 D.loot = {
   {"food",10,1},{"medicine",9,1},{"dew",4,1},{"serum",4,2},{"oil",5,2},{"map",3,1},{"blink",3,2},
-  {"whet",3,2},{"hook",2,2},{"pack",2,2},{"pick",2,2},{"snarekit",2,2},{"bolas",4,1},{"smoke",3,2},{"salt",3,4},
+  {"whet",3,2},{"hook",2,2},{"pack",2,2},{"pick",2,2},{"snarekit",2,2},{"bolas",4,1},{"smoke",3,2},{"poison",2,3},{"salt",3,4},
   {"maul",2,3},{"lantern",2,1},{"mirror",2,2},{"ankh",1,3},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
-  {"mace",2,4},{"bow",3,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
+  {"mace",2,4},{"bow",3,1},{"wand",2,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
   {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
   -- relics (each hero only rolls its own; Focus once per run). The Huntress Knife and the Bandolier
   -- are not rolled: arrow and dagger recovery are innate now, so neither would change anything.
@@ -140,15 +141,16 @@ D.loot = {
 
 -- HEROES -----------------------------------------------------------------
 -- Chosen on the title screen. Legacy upgrades apply to all of them on top of these.
--- kit: starting items, the first of each kind equipped. See docs/game-mechanics.md.
+-- kit: starting items, the first of each kind equipped. main: the weapon the Pedlar always
+-- stocks at +1 (rarely +2) for this hero. See docs/game-mechanics.md.
 D.heroes = {
-  { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "sword", "dagger" }, throws = true,
+  { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "sword", "dagger" }, main = "sword", throws = true,
     desc = "Steel and grit. Fights with a sword and throws daggers" },
-  { id = "mage", name = "Mage", hp = 12, en = 3, mana = 3, kit = { "wand", "dagger" },
+  { id = "mage", name = "Mage", hp = 12, en = 3, mana = 3, kit = { "wand", "dagger" }, main = "wand",
     desc = "Frail, but casts magic bolts from a wand. Mana charges refill over time" },
-  { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, arrows = 2,
+  { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, main = "bow", arrows = 2,
     desc = "Strong and quick to shoot. Starts with a bow and 2 arrows" },
-  { id = "hook", name = "The Hook", hp = 16, en = 3, kit = { "sword", "grapple" }, grapple = true,
+  { id = "hook", name = "The Hook", hp = 16, en = 3, kit = { "sword", "grapple" }, main = "sword", grapple = true,
     desc = "Lean, with forged silver arms. His grapple stuns and drags foes onto his sword for a critical" },
 }
 D.heroById = {}
