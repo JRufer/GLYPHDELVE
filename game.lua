@@ -675,6 +675,13 @@ local function monMove(m, nx, ny)
   if m.def.ai == "web" and rnd() < 0.2 and tile(m.x, m.y) == "floor" then setTile(m.x, m.y, "web") end
   m.x, m.y = nx, ny
   G.monAt[idx(nx, ny)] = m
+  -- a web holds a foe that walks into it for one turn, and tears. Not the spiders
+  -- that spin them, nor foes that drift through walls.
+  if tile(nx, ny) == "web" and m.def.ai ~= "web" and m.def.ai ~= "phase" then
+    setTile(nx, ny, "floor")
+    m.stun = math.max(m.stun, 1)
+    if G.vis[idx(nx, ny)] then Game.fx.float(nx, ny - 0.6, "TANGLED", C.bone) end
+  end
   if G.snares[idx(nx, ny)] then springSnare(m, idx(nx, ny)) end
 end
 
@@ -878,6 +885,7 @@ local function endTurn()
   else p.manaTick = 0 end
   if p.blast then p.blast = nil; if not G.dead then levelBlast() end end   -- a level up this turn: foes in sight are thrown back a square
   if not G.dead then monstersTurn() end
+  if p.webbed then p.webbed = nil; if not G.dead then monstersTurn() end end   -- caught in a web: held for one turn
   if p.slow > 0 and not G.dead then
     p.slow = p.slow - 1
     if G.turn % 2 == 0 then monstersTurn() end
@@ -1037,7 +1045,8 @@ function Game.act(dx, dy)
   p.lastStep = t0
   if Game.fx.step then Game.fx.step(p.x, p.y, p.sneak) else Game.fx.sfx("step") end
   if t == "web" then
-    setTile(nx, ny, "floor"); p.slow = p.slow + 3; msg("Caught in a web")
+    -- a web holds whoever walks into it for one turn, and tears: the foes get a free turn (endTurn)
+    setTile(nx, ny, "floor"); p.webbed = true; msg("Caught in a web"); Game.fx.float(p.x, p.y - 0.6, "WEBBED", C.bone)
   elseif t == "trap" then
     setTile(nx, ny, "floor")
     if has("feather") then msg("You drift over a trap")
