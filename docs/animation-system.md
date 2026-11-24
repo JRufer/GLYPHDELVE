@@ -53,7 +53,8 @@ Where they are triggered today:
 
 | Grapple drag | `Game.grapple` (a grappling hook that drags a foe in, not a heavy one) calls `Game.fx.grapple(ev)` = `Cine.onGrapple(ev)` **before** logic moves the foe; it plays `A.grapple` at once (every throw, not gated by the Kill cam setting). See 5.2. |
 | Level up | `gainXP` in `game.lua` calls `Game.fx.levelup(lv)`; `main.lua` pulses the gold screen edges and calls `Cine.onLevelUp()`, which plays `levelup` on the next `Cine.update` with nothing else on film (a kill cam for the blow that earned it goes first; dropped if the hero died). Always plays; a press skips to the landing. See 5.3. |
-| Gilded chest | `openChest` in `game.lua` (gilded only) calls `Game.fx.chest(ev)` = `Cine.onChest(ev)` after the loot has dropped; it plays `A.chest` at once and returns true (then the plain burst is skipped). Refused while another sequence runs. See 5.3. |
+| Chests | `openChest` in `game.lua` calls `Game.fx.chest(ev)` = `Cine.onChest(ev)` after the loot has dropped (`ev.gilded` picks the version); it plays `A.chest` at once and returns true (then the plain burst is skipped). Refused while another sequence runs. See 5.3. |
+| Idles | `main.lua`'s idle timer (`updateIdle`): 5 s in play with no input and no turn passing calls `Cine.playIdle()`, then again after every 3.5 s of rest. Any input (`handleKey`, `tapAt`), a turn passing, a menu or any other cinematic ends it. See 5.4. |
 | The ending | Picking up a level's prize (`pickup` in `game.lua`) sets `G.won` and calls `Game.fx.win()` = `Cine.onWin()`, which plays `ending` on the stage (section 8). The end screen waits while `Cine.blocking()`, then shows over the stage's held last shot. A fresh press or tap skips to the last 2.5 s. If the device has no GLSL 3 (`Stage.supported()`), nothing plays and the end screen comes up as before. |
 
 `Cine.enabled` (Settings > Kill cam) gates kill cams only. `Cine.force` (`GD_KILLCAM`) makes every kill play one.
@@ -163,10 +164,11 @@ Interpolation is linear per field with the key's ease. The final zoom blend with
 | `splats` | true | Red blots on the lens that drip and fade. |
 | `slam` | true | The grapple drag: a ring of heaved ground where the dragged foe lands (`Gibs.slam`). |
 | `strike` | true | The grapple drag: The Hook's blow lands; a foe it killed bursts and its loot appears. |
-| `ripple` | true or `{ speed, n, scale, life, col }` | A ring of light ripples out over the ground from the hero (`Gibs.ripple`). |
+| `ripple` | true or `{ speed, n, scale, life, col, alpha }` | A ring of light ripples out over the ground from the hero (`Gibs.ripple`). Faint by default (`alpha` 0.42). |
 | `light` | `{ name, seconds, fade }` | A light source (`R.LIGHT[name]`: `levelup`, `chest`...) glowing at the hero, or at the chest on film. Seconds are world time. |
-| `aura` | seconds | White flourishes wind up round the hero in a helix for this long (`Gibs.flourish`, about 34 a second, following the body track's `dz`). |
-| `sparkle` | `{ n, power }` | Gold sparks spill up out of the chest on film (`Gibs.sparkle`). |
+| `aura` | seconds, or `{ seconds, rate, col, alpha }` | Flourishes wind up round the hero in a helix for this long (`Gibs.flourish`; white, 34 a second by default; following the body track's `dz`). |
+| `glint` | `{ fwd, side, z, n, power, col }` | A few sparks off the hero's gear, at an offset from the body (the idles: a wand's sparks, a gleam on steel). |
+| `sparkle` | `{ n, power, col }` | Sparks spill up out of the chest on film (`Gibs.sparkle`; gold by default). |
 | `pulse` | seconds | The gold screen-edge tint, held this long (`Cine.onPulse` = `Edge.pulse`). |
 | `hole` | true | The climb down: `R.hole` = the hero's tile, so the hero's figure is cut at floor level as it sinks (`drawStack` `o.clip`). |
 
@@ -278,11 +280,27 @@ Test: `GD_TEST=5 GD_HERO=hook GD_KILLCAM=any GD_KCACT=fire GD_KCHP=99 GD_KCDIST=
 
 **Level up** (3.05 s, play resumes at 2.55 s). At 0.1 s a blast: a pale-gold flash, the hero white-hot, a shake, and three rings of light rippling out over the ground (`ripple` cues at 0.1, 0.24 and 0.42 s). A `levelup` light (radius 6.5) glows at the hero. The body track lifts them off the ground at 0.45 s and holds them about 0.9 tiles up for two seconds, bobbing and turning a little, while an `aura` of white flourishes winds up round them; they touch down at 2.45 s in a last small ring. The camera pushes in fast (zoom 2.7 by 0.32 s) and drifts round them. The world runs at 0.55 while they float. `seq.edge = 1` shows the screen-edge tint at full strength (other sequences dim it to 0.35), and the `pulse` cue holds the gold edges lit for the float. `seq.heroWhite = true` lets a `white` cue flash the hero outside a death cam.
 
-**Gilded chest** (1.75 s, play resumes at 1.2 s): the smaller moment. The camera pushes in over the hero's shoulder (zoom 3.1) as they bend to the chest. Logic has already cleared the tile and dropped the loot, so the director draws a stand-in (`R.cineChest`, driven by the sequence's `lid` and `fade` tracks) and hides the new loot (`R.hideItems`). At 0.34 s the lid lifts off a core of gold light (`chest` light, a small gold flash, `sparkle`); at 0.98 s the `reveal` cue shows the loot as the chest fades. Plain chests still just burst.
+**Gilded chest** (1.75 s, play resumes at 1.2 s): the smaller moment. The camera pushes in over the hero's shoulder (zoom 3.1) as they bend to the chest. Logic has already cleared the tile and dropped the loot, so the director draws a stand-in (`R.cineChest`, driven by the sequence's `lid` and `fade` tracks) and hides the new loot (`R.hideItems`). At 0.34 s the lid lifts off a core of gold light (`chest` light, a small gold flash, `sparkle`); at 0.98 s the `reveal` cue shows the loot as the chest fades. 
+**Plain chest** (`A.chest { plain = true }`, 0.8 s, 0.3 s of held input): small and quick. The camera only nudges in (`w` 0.5), the hero dips, the lid pops off a faint glimmer with a few motes of dust (`seq.chestCol`, `seq.chestGlow` colour the stand-in), and the loot is there at 0.3 s.
 
-`Cine.selfCheck` asserts both hand back cleanly, the hero ends on the ground, the level up has its ripple and float, and the chest's loot shows by `skipTo`.
+`Cine.selfCheck` asserts all three hand back cleanly, the hero ends on the ground, the level up has its ripple and float, and the chest's loot shows by `skipTo`.
 
-Test: `GD_TEST=5 GD_CINE=levelup GD_KCTIMES="0.14,0.3,0.5,0.9,1.4,2.0,2.5,2.8"`; `GD_TEST=5 GD_CHEST=1 GD_KCTIMES="0.2,0.4,0.55,0.8,1.05,1.4"` (puts a gilded chest beside the hero, gives them a key and opens it).
+Test: `GD_TEST=5 GD_CINE=levelup GD_KCTIMES="0.14,0.3,0.5,0.9,1.4,2.0,2.5,2.8"`; `GD_TEST=5 GD_CHEST=1 GD_KCTIMES="0.2,0.4,0.55,0.8,1.05,1.4"` (puts a gilded chest beside the hero, gives them a key and opens it; `GD_CHEST=plain` for a regular chest).
+
+### 5.4 Idles (`A.idles`)
+
+Three little animations per hero, played when the controls are left alone. An idle is a sequence flagged `idle = true` (built by the `idle(name, length, tracks)` helper): the director runs its tracks and cues like any other, but `Cine.late` leaves the camera and grade alone, `R.cinematic` stays false (the camera's own idle creep carries on), input is never held (`unlock = 0`), the HUD stays, and there is no sound. `Cine.stopIdle()` eases the pose back to rest in 0.16 s; `Cine.skip()` and every other entry point (`Cine.play`, kills, deaths, chests) end it.
+
+| Hero | 1 | 2 | 3 |
+| :--- | :--- | :--- | :--- |
+| Warrior | Looks about (a long look each way) | Sword flourish (twirls it once round the hand) | Takes a knee (sword planted, a glance aside) |
+| Mage | Wand sparks (lifts the wand; blue sparks and a flicker of light) | Hovers (drifts up off the ground among pale motes) | Twirls (a slow turn on the spot with a skip) |
+| Amazon | Tests the bow (draws, sights along it, lets it go) | Warms up (two hops, a twist each way) | Scans the horizon (leans and looks far off) |
+| The Hook | Whirls the hook (twice round his hand) | Flexes (silver arms spread, catching the light) | Rolls his neck (each way, then a shrug) |
+
+They are built from the body track, the look track and **part tracks**: `seq.parts = { weapon = { { t, rot, dx, dy, dz, ease }, ... }, wand = ..., shield = ..., bow = ... }` turns a tagged group of layers about its pivot (`A.pivot`; `shield` is the off hand: a shield, a lantern, The Hook's grapple). Any sequence may use part tracks. Every idle track must end at rest (a whole turn counts), because the pose is simply dropped at the end; `Cine.selfCheck` asserts that, three per hero, and that none touches the camera, clock, grade or sound.
+
+Test: `GD_TEST=5 GD_HERO=mage GD_IDLE=2 GD_KCTIMES="0.5,1.0,1.9,2.4"` plays that idle; `GD_IDLETIMER=1` turns the real timer on in a test run.
 
 ---
 

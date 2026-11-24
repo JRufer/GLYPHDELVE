@@ -30,7 +30,7 @@ A.ease = {
 -- around its pivot (px, py in layer units). face = 1 turns the whole figure so
 -- its layer "up" points at the target (the spear). cine.lua maps fwd/side onto
 -- the real strike direction and mirrors the swing when striking leftward.
-A.pivot = { weapon = { 0.46, 0.22 }, wand = { -0.46, 0.1 }, bow = { -0.5, 0 } }
+A.pivot = { weapon = { 0.46, 0.22 }, wand = { -0.46, 0.1 }, bow = { -0.5, 0 }, shield = { -0.46, 0.1 } }
 A.pose = {
   slash = { part = "weapon", sd = 0.12, ft = 0.3,
     windup = { fwd = -0.12, rot = -0.10, dz = 0.05, p = { rot = -1.7 } },
@@ -740,6 +740,34 @@ end
 -- Triggered by Game.fx.chest -> Cine.onChest (extra.chest = its tile).
 function A.chest(o)
   local pi, s = math.pi, (o and o.side) or 1
+  if o and o.plain then
+    -- a plain chest: small and quick. A nudge of the camera, the lid pops, a
+    -- few motes of dust and a glimmer, and the loot is there. 0.3 s of held input.
+    return {
+      name = "Chest", pre = 0, post = 0.8, unlock = 0.3, skipTo = 0.3, hud = "hold", side = s, edge = 1,
+      chestCol = { 0.62, 0.42, 0.24 }, chestGlow = 0.4,
+      lid = { { 0.05, 0 }, { 0.3, 1, "outBack" } },
+      fade = { { 0.42, 1 }, { 0.64, 0, "inQuad" } },
+      body = {
+        { t = 0 },
+        { t = 0.14, fwd = 0.12, kneel = 0.22, ease = "outQuad" },
+        { t = 0.4, fwd = 0.05, kneel = 0.1, ease = "outQuad" },
+        { t = 0.66, fwd = 0, kneel = 0, ease = "inOutQuad" },
+      },
+      cam = {
+        { t = 0, w = 0, focus = "at", zoom = 1.9, h = 8, la = pi, lr = 0, roll = 0, tilt = 1, sway = 1 },
+        { t = 0.26, w = 0.5, ease = "outCubic" },
+        { t = 0.46, w = 0.5 },
+        { t = 0.8, w = 0, ease = "inOutCubic" },
+      },
+      time = { { 0, 1 } },
+      grade = { { t = 0 } },
+      cues = {
+        { t = 0.12, sparkle = { n = 8, power = 0.5, col = { 0.86, 0.72, 0.5 } } },
+        { t = 0.3, reveal = true, sparkle = { n = 5, power = 0.4 } },
+      },
+    }
+  end
   return {
     name = "Gilded chest", pre = 0, post = 1.75, unlock = 1.2, skipTo = 1.2, hud = "hold", side = s,
     lid = { { 0.3, 0 }, { 0.62, 1, "outBack" } },          -- how far the lid has lifted (0..1)
@@ -771,6 +799,116 @@ function A.chest(o)
     },
   }
 end
+
+-- IDLES: three little animations per hero, played when the controls are left
+-- alone for a while (main.lua's idle timer -> Cine.playIdle). Plain play goes
+-- on around them: no camera, no grade, no held input, no sound. Built from the
+-- body track, part tracks (the hand-held gear turning about its pivot) and the
+-- look track; every track must end at rest (Cine.selfCheck), since the pose is
+-- simply dropped when the sequence ends. o.side = +-1 mirrors it for variety.
+local function idle(name, len, t)
+  t.name, t.idle, t.pre, t.post, t.unlock, t.hud, t.edge = name, true, 0, len, 0, "hold", 1
+  t.cam = { { t = 0, w = 0, tilt = 1, sway = 1 } }
+  t.time, t.grade, t.cues = { { 0, 1 } }, { { t = 0 } }, t.cues or {}
+  return t
+end
+local TAU = 2 * math.pi
+local SILVER, MANA = { 0.9, 0.95, 1 }, { 0.6, 0.85, 1 }
+A.idles = {
+  warrior = {
+    function(o) local s = o.side   -- looks about: a long look one way, then the other
+      return idle("Looks about", 2.7, {
+        look = { { 0, 0 }, { 0.5, 0.65 * s, "inOutSine" }, { 1.05, 0.65 * s }, { 1.65, -0.65 * s, "inOutSine" }, { 2.2, -0.65 * s }, { 2.7, 0, "inOutSine" } },
+        body = { { t = 0 }, { t = 0.5, rot = 0.07 * s, ease = "inOutSine" }, { t = 1.65, rot = -0.07 * s, ease = "inOutSine" }, { t = 2.7, rot = 0, ease = "inOutSine" } },
+      }) end,
+    function(o) local s = o.side   -- twirls the sword once round the hand and catches it
+      return idle("Sword flourish", 1.7, {
+        parts = { weapon = { { t = 0 }, { t = 0.3, rot = -0.7 * s, dz = 0.12, ease = "outQuad" },
+          { t = 1.15, rot = (TAU + 0.25) * s, dz = 0.3, ease = "inOutCubic" }, { t = 1.45, rot = TAU * s, dz = 0, ease = "outQuad" }, { t = 1.7 } } },
+        body = { { t = 0 }, { t = 0.3, sq = 1.03, ease = "outQuad" }, { t = 1.15, sq = 1.03 }, { t = 1.3, sq = 0.98, ease = "inQuad" }, { t = 1.55, sq = 1, ease = "outQuad" } },
+        cues = { { t = 0.75, glint = { side = -0.4, z = 1.1, n = 4, col = SILVER, power = 0.35 } } },
+      }) end,
+    function(o) local s = o.side   -- takes a knee, sword planted, and gets back up
+      return idle("Takes a knee", 2.9, {
+        body = { { t = 0 }, { t = 0.55, kneel = 0.6, fwd = 0.04, sq = 0.97, ease = "inOutCubic" }, { t = 2.1, kneel = 0.6, fwd = 0.04, sq = 0.97 },
+          { t = 2.65, kneel = 0, fwd = 0, sq = 1.02, ease = "inOutCubic" }, { t = 2.9, sq = 1, ease = "outQuad" } },
+        parts = { weapon = { { t = 0 }, { t = 0.55, rot = 0.35 * s, dz = -0.15, ease = "inOutCubic" }, { t = 2.1, rot = 0.35 * s, dz = -0.15 }, { t = 2.65, rot = 0, dz = 0, ease = "inOutCubic" } } },
+        look = { { 0, 0 }, { 0.9, 0 }, { 1.3, 0.4 * s, "inOutSine" }, { 1.8, 0.4 * s }, { 2.2, 0, "inOutSine" } },
+      }) end,
+  },
+  mage = {
+    function(o) local s = o.side   -- lifts the wand and lets it spit a few sparks
+      return idle("Wand sparks", 2.3, {
+        parts = { wand = { { t = 0 }, { t = 0.5, rot = -0.75, dz = 0.3, ease = "outCubic" }, { t = 0.7, rot = -0.6, ease = "inOutSine" }, { t = 0.9, rot = -0.8, ease = "inOutSine" },
+          { t = 1.1, rot = -0.6, ease = "inOutSine" }, { t = 1.3, rot = -0.8, ease = "inOutSine" }, { t = 1.6, rot = -0.75 }, { t = 2.2, rot = 0, dz = 0, ease = "inOutCubic" } } },
+        look = { { 0, 0 }, { 0.5, 0.3, "inOutSine" }, { 1.7, 0.3 }, { 2.2, 0, "inOutSine" } },
+        cues = {
+          { t = 0.7, glint = { side = 0.55, fwd = 0.1, z = 1.25, n = 5, col = MANA, power = 0.4 }, light = { "spark", 0.45, 0.3 } },
+          { t = 1.1, glint = { side = 0.55, fwd = 0.1, z = 1.25, n = 6, col = MANA, power = 0.5 }, light = { "spark", 0.45, 0.3 } },
+          { t = 1.3, glint = { side = 0.55, fwd = 0.1, z = 1.25, n = 4, col = MANA, power = 0.35 } },
+        },
+      }) end,
+    function(o) local s = o.side   -- drifts up off the ground for a moment, robes stirring
+      return idle("Hovers", 2.9, {
+        body = { { t = 0 }, { t = 0.7, dz = 0.32, sq = 1.02, rot = 0.06 * s, ease = "outCubic" }, { t = 1.3, dz = 0.25, rot = -0.05 * s, ease = "inOutSine" },
+          { t = 1.9, dz = 0.32, rot = 0.04 * s, ease = "inOutSine" }, { t = 2.6, dz = 0, rot = 0, sq = 1, ease = "inOutCubic" }, { t = 2.9 } },
+        cues = { { t = 0.3, aura = { 1.9, rate = 9, col = MANA, alpha = 0.8 } } },
+      }) end,
+    function(o) local s = o.side   -- a slow twirl on the spot, with a small skip
+      return idle("Twirls", 1.8, {
+        body = { { t = 0 }, { t = 0.25, sq = 0.97, ease = "outQuad" }, { t = 0.8, dz = 0.14, sq = 1.04, rot = pi * s, ease = "inOutSine" },
+          { t = 1.4, dz = 0, sq = 0.98, rot = TAU * s, ease = "inOutSine" }, { t = 1.65, sq = 1, ease = "outQuad" }, { t = 1.8 } },
+      }) end,
+  },
+  amazon = {
+    function(o) local s = o.side   -- tests the draw of her bow, sighting along it
+      return idle("Tests the bow", 2.3, {
+        parts = { bow = { { t = 0 }, { t = 0.5, rot = -0.45, dy = -0.08, dz = 0.15, ease = "outCubic" }, { t = 1.3, rot = -0.55, dy = -0.12, dz = 0.15, ease = "inOutSine" },
+          { t = 1.38, rot = -0.3, dy = 0, ease = "outQuad" }, { t = 1.5, rot = -0.42, ease = "inOutSine" }, { t = 2.1, rot = 0, dz = 0, ease = "inOutCubic" } } },
+        body = { { t = 0 }, { t = 0.5, rot = -0.14, ease = "outCubic" }, { t = 1.3, rot = -0.18, fwd = -0.03, ease = "inOutSine" }, { t = 1.4, fwd = 0.02, ease = "outQuad" }, { t = 2.1, rot = 0, fwd = 0, ease = "inOutCubic" } },
+        look = { { 0, 0 }, { 0.5, 0.45, "inOutSine" }, { 1.6, 0.45 }, { 2.1, 0, "inOutSine" } },
+      }) end,
+    function(o) local s = o.side   -- two quick hops and a twist each way: keeping loose
+      return idle("Warms up", 2.2, {
+        body = { { t = 0 }, { t = 0.1, sq = 0.95, kneel = 0.12, ease = "outQuad" }, { t = 0.3, dz = 0.2, sq = 1.04, kneel = 0, ease = "outQuad" }, { t = 0.5, dz = 0, sq = 0.95, kneel = 0.12, ease = "inQuad" },
+          { t = 0.7, dz = 0.2, sq = 1.04, kneel = 0, ease = "outQuad" }, { t = 0.9, dz = 0, sq = 0.96, kneel = 0.1, ease = "inQuad" }, { t = 1.05, sq = 1, kneel = 0, ease = "outQuad" },
+          { t = 1.4, rot = 0.28 * s, ease = "inOutSine" }, { t = 1.8, rot = -0.28 * s, ease = "inOutSine" }, { t = 2.2, rot = 0, ease = "inOutSine" } },
+      }) end,
+    function(o) local s = o.side   -- shades her eyes and scans the distance, leaning into it
+      return idle("Scans the horizon", 3.0, {
+        look = { { 0, 0 }, { 0.6, 0.9 * s, "inOutSine" }, { 1.3, 0.9 * s }, { 2.0, -0.5 * s, "inOutSine" }, { 2.5, -0.5 * s }, { 3.0, 0, "inOutSine" } },
+        body = { { t = 0 }, { t = 0.6, side = 0.06 * s, rot = 0.12 * s, sq = 1.03, ease = "inOutSine" }, { t = 1.3, side = 0.06 * s, rot = 0.12 * s, sq = 1.03 },
+          { t = 2.0, side = -0.03 * s, rot = -0.07 * s, sq = 1, ease = "inOutSine" }, { t = 3.0, side = 0, rot = 0, ease = "inOutSine" } },
+        parts = { weapon = { { t = 0 }, { t = 0.6, rot = 0.3, ease = "inOutSine" }, { t = 2.4, rot = 0.3 }, { t = 3.0, rot = 0, ease = "inOutSine" } } },
+      }) end,
+  },
+  hook = {
+    function(o) local s = o.side   -- whirls the grapple twice round his hand
+      return idle("Whirls the hook", 2.3, {
+        parts = { shield = { { t = 0 }, { t = 0.3, rot = -0.5 * s, dz = 0.25, ease = "outQuad" }, { t = 1.75, rot = (2 * TAU + 0.3) * s, dz = 0.3, ease = "inOutSine" },
+          { t = 2.05, rot = 2 * TAU * s, dz = 0, ease = "outQuad" }, { t = 2.3 } } },
+        body = { { t = 0 }, { t = 0.3, rot = -0.06 * s, ease = "outQuad" }, { t = 1.75, rot = 0.06 * s, ease = "inOutSine" }, { t = 2.1, rot = 0, ease = "outQuad" } },
+      }) end,
+    function(o) local s = o.side   -- spreads the silver arms and flexes: they catch the light
+      return idle("Flexes", 2.2, {
+        parts = {
+          weapon = { { t = 0 }, { t = 0.45, rot = 0.55, dz = 0.12, ease = "outCubic" }, { t = 1.5, rot = 0.55, dz = 0.12 }, { t = 2.0, rot = 0, dz = 0, ease = "inOutCubic" } },
+          shield = { { t = 0 }, { t = 0.45, rot = -0.55, dz = 0.12, ease = "outCubic" }, { t = 1.5, rot = -0.55, dz = 0.12 }, { t = 2.0, rot = 0, dz = 0, ease = "inOutCubic" } },
+        },
+        body = { { t = 0 }, { t = 0.45, sq = 1.05, ease = "outCubic" }, { t = 0.8, sq = 1.09, ease = "inOutSine" }, { t = 1.1, sq = 1.05, ease = "inOutSine" }, { t = 1.4, sq = 1.09, ease = "inOutSine" }, { t = 2.0, sq = 1, ease = "inOutCubic" } },
+        cues = { { t = 0.8, glint = { side = 0.45, z = 1.0, n = 4, col = SILVER, power = 0.3 } }, { t = 1.4, glint = { side = -0.45, z = 1.0, n = 4, col = SILVER, power = 0.3 } } },
+      }) end,
+    function(o) local s = o.side   -- rolls his neck one way then the other, shrugs, settles
+      return idle("Rolls his neck", 2.5, {
+        look = { { 0, 0 }, { 0.35, 0.55 * s, "outQuad" }, { 0.75, 0.55 * s }, { 1.1, -0.55 * s, "inOutQuad" }, { 1.5, -0.55 * s }, { 1.8, 0, "inOutSine" } },
+        body = { { t = 0 }, { t = 1.8, sq = 1 }, { t = 2.0, sq = 1.05, kneel = 0, ease = "outQuad" }, { t = 2.2, sq = 0.97, kneel = 0.12, ease = "inQuad" }, { t = 2.45, sq = 1, kneel = 0, ease = "outQuad" } },
+        parts = {
+          weapon = { { t = 0 }, { t = 1.8 }, { t = 2.0, dz = 0.14, ease = "outQuad" }, { t = 2.25, dz = 0, ease = "inQuad" } },
+          shield = { { t = 0 }, { t = 1.8 }, { t = 2.0, dz = 0.14, ease = "outQuad" }, { t = 2.25, dz = 0, ease = "inQuad" } },
+        },
+      }) end,
+  },
+}
 
 A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor, ending = A.ending, turnaround = A.turnaround,
   levelup = A.levelup }

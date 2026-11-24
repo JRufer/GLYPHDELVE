@@ -915,16 +915,13 @@ local function openChest(x, y, gilded)
     k.n = k.n - 1
     if k.n <= 0 then for i, it in ipairs(G.p.bag) do if it == k then table.remove(G.p.bag, i) break end end end
   end
-  local near   -- loot already lying around, so the chest cinematic only hides what the chest drops
-  if gilded then
-    near = {}
-    for yy = y - 3, y + 3 do for xx = x - 3, x + 3 do
-      if xx >= 1 and yy >= 1 and xx <= G.map.w and yy <= G.map.h then
-        local it = G.items[idx(xx, yy)]
-        if it then near[it] = true end
-      end
-    end end
-  end
+  local near = {}   -- loot already lying around, so the chest's animation only hides what the chest drops
+  for yy = y - 3, y + 3 do for xx = x - 3, x + 3 do
+    if xx >= 1 and yy >= 1 and xx <= G.map.w and yy <= G.map.h then
+      local it = G.items[idx(xx, yy)]
+      if it then near[it] = true end
+    end
+  end end
   setTile(x, y, "floor")
   G.items[idx(x, y)] = nil
   -- a gilded chest has a 10% chance to hold the Delver's Pack in place of its first roll
@@ -933,8 +930,8 @@ local function openChest(x, y, gilded)
   if gilded then dropNear(x, y, rollLoot(true)) end
   dropNear(x, y, { id = "gold", n = (gilded and 50 or 10) + rnd(5, 15) * G.depth })
   msg(gilded and "The gilded chest swings open" or "Opened chest")
-  -- a gilded chest is opened on film (cine.lua A.chest); otherwise it just bursts
-  if not (gilded and Game.fx.chest({ x = x, y = y, before = near })) then Game.fx.burst(x, y, D.G.CHEST, C.brown) end
+  -- opened on film (cine.lua A.chest: a quick lid-pop, or the gilded chest's close-up); else it just bursts
+  if not Game.fx.chest({ x = x, y = y, before = near, gilded = gilded and true or false }) then Game.fx.burst(x, y, D.G.CHEST, C.brown) end
   Game.fx.sfx("chest")
   return true
 end
