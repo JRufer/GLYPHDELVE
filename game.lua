@@ -9,7 +9,7 @@ local G -- current run state
 Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
   kill = function() return false end, die = function() return false end, levelup = function() end,
   ankh = function() return false end, win = function() end, grapple = function() return false end,
-  chest = function() return false end, shrine = function() end }
+  chest = function() return false end, shrine = function() end, door = function() end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -74,14 +74,38 @@ local function rollLoot(good)
       local it = Game.newItem(l[1])
       local d = D.items[l[1]]
       if l[1] == "arrows" then it.n = rnd(5, 10) end
-      if d.kind == "weapon" or d.kind == "bow" then
-        if rnd() < 0.2 + (good and 0.3 or 0) then it.plus = 1 end
-        if depth > 4 and rnd() < 0.15 then it.plus = 2 end
-      end
+      Game.rollPlus(it, good)
       return it
     end
   end
   return Game.newItem("food")
+end
+
+-- +1 / +2 WEAPONS ----------------------------------------------------------------
+-- Every hero's main weapon (D.heroes main=: sword, wand, bow) and the other blades
+-- come plain, +1 or +2. The plus adds straight to every hit's damage. +1 is common
+-- enough and always stocked by the Pedlar; +2 is very rare in the wild and costs a
+-- small fortune in a shop. A wand found lying about is never plain (the Mage starts
+-- with one), so it is at least +1.
+Game.PLUS1_WILD, Game.PLUS1_GOOD = 0.20, 0.50   -- chance of +1 (good = gilded chest, the Pedlar's best slot)
+Game.PLUS2_WILD, Game.PLUS2_GOOD = 0.03, 0.08   -- chance of +2: very rare
+Game.SHOP_PLUS2 = 0.10                          -- chance the Pedlar's hero weapon is a +2
+local PLUSSABLE = { weapon = true, bow = true, wand = true }
+function Game.plussable(id) return PLUSSABLE[D.items[id].kind] or false end
+function Game.rollPlus(it, good)
+  if not PLUSSABLE[D.items[it.id].kind] then return it end
+  if rnd() < (good and Game.PLUS2_GOOD or Game.PLUS2_WILD) then it.plus = 2
+  elseif rnd() < (good and Game.PLUS1_GOOD or Game.PLUS1_WILD) then it.plus = 1 end
+  if it.id == "wand" and it.plus < 1 then it.plus = 1 end
+  return it
+end
+-- what the Pedlar asks: consumables are cheap, gear dearer, and a +2 very dear
+Game.PLUS_PRICE = { 40, 400 }
+function Game.price(it)
+  local d = D.items[it.id]
+  local base = (d.kind == "use" or d.kind == "ammo" or d.kind == "key") and 20 or 60
+  local plus = it.plus or 0
+  return base + G.depth * 5 + (Game.PLUS_PRICE[plus] or 0) + (plus >= 2 and G.depth * 15 or 0)
 end
 
 -- 10 slots, +2 per Packrat rank, +4 with the Delver's Pack (max 20)
@@ -125,6 +149,18 @@ local function addItem(it)
     local e = has(it.id)
     if e then e.n = e.n + it.n; return true end
   end
+  -- the Warrior's daggers stack in one slot (one stack per plus); the stack shares
+  -- one durability, and a worn-out dagger just leaves the stack one shorter
+  if it.id == "dagger" and Game.hero().throws then
+    for _, e in ipairs(p.bag) do
+      if e.id == "dagger" and (e.plus or 0) == (it.plus or 0) then
+        e.n = e.n + (it.n or 1)
+        if not p.dagger then e.eq = true; p.dagger = e end
+        if not p.weapon then e.eq = true; p.weapon = e end
+        return true
+      end
+    end
+  end
   if #p.bag >= Game.bagCap() then return false end
   p.bag[#p.bag + 1] = it
   G.save.codex[it.id] = true
@@ -139,7 +175,7 @@ Game.addItem = addItem
 function Game.daggerCount()
   local n = 0
   if G and G.p then
-    for _, it in ipairs(G.p.bag) do if it.id == "dagger" then n = n + 1 end end
+    for _, it in ipairs(G.p.bag) do if it.id == "dagger" then n = n + (it.n or 1) end end
   end
   return n
 end
@@ -282,6 +318,7 @@ function Game.enter(depth)
   G.map = m
   G.mons, G.monAt, G.items, G.seen, G.vis, G.light, G.trapSeen, G.shops, G.used = {}, {}, {}, {}, {}, {}, {}, {}, {}
   G.smoke, G.snares, G.salt, G.lure = {}, {}, nil, nil   -- smoke clouds, set snares, a salt ring, a ringing bell
+  G.toxic, G.aim = {}, nil   -- the poisoned part of the smoke (Poison Bomb); an oil flask being aimed
   G.sources = {}
   for y = 1, m.h do for x = 1, m.w do
     local t = m.t[idx(x, y)]
@@ -469,7 +506,11 @@ end
 local function wearWeapon(w, slot)
   if not w.dur then return end
   w.dur = w.dur - 1
-  if w.dur <= 0 then
+  if w.dur <= 0 and (w.n or 1) > 1 then   -- one dagger of a stack wears out; the rest carry on
+    w.n = w.n - 1; w.dur = D.items[w.id].dur
+    msg(Game.itemName(w) .. " breaks. " .. w.n .. " left")
+    Game.fx.sfx("break")
+  elseif w.dur <= 0 then
     msg(Game.itemName(w) .. " breaks")
     Game.fx.sfx("break")
     for i, it in ipairs(G.p.bag) do if it == w then table.remove(G.p.bag, i) break end end
@@ -689,7 +730,36 @@ local function monMove(m, nx, ny)
     if G.vis[idx(nx, ny)] then Game.fx.float(nx, ny - 0.6, "TANGLED", C.bone) end
   end
   if G.snares[idx(nx, ny)] then springSnare(m, idx(nx, ny)) end
+  if G.toxic[idx(nx, ny)] then Game.poisonMon(m) end
 end
+
+-- DOORS ---------------------------------------------------------------------------
+-- Foes never open a door, but one chasing the hero will batter a closed door that
+-- stands on its way: DOOR_HITS blows in a row from the same foe and it splinters
+-- into rubble. Turning aside, or anything but another blow, starts the count over.
+Game.DOOR_HITS = 5
+local function bashDoor(m, x, y)
+  local i = idx(x, y)
+  local b = m.bash
+  local n = (b and b.i == i and b.act == m.acts - 1) and b.n + 1 or 1
+  m.bash = { i = i, n = n, act = m.acts }
+  m.lunge = { dx = x - m.x, dy = y - m.y, t = Game.LUNGE_T }
+  local seen = G.vis[i] or G.vis[idx(m.x, m.y)]
+  if n >= Game.DOOR_HITS then
+    m.bash = nil
+    setTile(x, y, "rubble")
+    Game.fx.door(x, y, "break")
+    Game.fx.sfx("break")
+    if seen then Game.fx.float(x, y - 0.6, "CRASH", C.orange); Game.fx.shake(3) end
+    msg(seen and (Game.monName(m) .. " smashes the door down") or "Somewhere a door splinters")
+  else
+    Game.fx.door(x, y, "hit")
+    Game.fx.sfx("hit")
+    if seen then Game.fx.float(x, y - 0.6, "BANG", C.brown) end
+    if n == 1 and seen then msg(Game.monName(m) .. " hammers at the door") end
+  end
+end
+Game.bashDoor = bashDoor   -- tests
 
 -- A level up's blast of light knocks every foe in sight one square back from
 -- the hero: straight away if that square is free, else the nearest square to
@@ -726,6 +796,7 @@ end
 local function monApproach(m)
   if (m.root or 0) > 0 then return end   -- bolas
   local best, bx, by = 1e9, nil, nil
+  local door, ddx, ddy = 1e9, nil, nil   -- the best closed door in the way (phasing foes just drift through)
   local p = G.p
   for dy = -1, 1 do for dx = -1, 1 do
     if dx ~= 0 or dy ~= 0 then
@@ -738,9 +809,17 @@ local function monApproach(m)
           d = d + ((dx ~= 0 and dy ~= 0) and 0.1 or 0)
           if d < best then best, bx, by = d, nx, ny end
         end
+      elseif m.def.ai ~= "phase" and tile(nx, ny) == "door" and not G.monAt[idx(nx, ny)] and not (nx == p.x and ny == p.y) then
+        local d = G.pdist[idx(nx, ny)]
+        if d then
+          d = d + ((dx ~= 0 and dy ~= 0) and 0.1 or 0)
+          if d < door then door, ddx, ddy = d, nx, ny end
+        end
       end
     end
   end end
+  -- a shut door is the shortest way on: batter it rather than mill about
+  if ddx and door < best and door < (G.pdist[idx(m.x, m.y)] or 1e9) then bashDoor(m, ddx, ddy) return end
   if bx then monMove(m, bx, by) end
 end
 
@@ -764,6 +843,7 @@ local function monAttack(m)
 end
 
 local function monAct(m)
+  m.acts = (m.acts or 0) + 1   -- door blows only count in a row (bashDoor)
   local p = G.p
   local d = cheb(m.x, m.y, p.x, p.y)
   local sees = G.vis[idx(m.x, m.y)]
@@ -829,6 +909,7 @@ local function monstersTurn()
       -- smoke: a foe in the cloud, or one that can't see a hero hidden in it, forgets them at once
       local mi = idx(m.x, m.y)
       if m.awake and (G.smoke[mi] or (G.smoke[idx(p.x, p.y)] and d0 > 1 and not G.vis[mi])) then Game.forget(m) end
+      if G.toxic[mi] then Game.poisonMon(m) end   -- a Poison Bomb's cloud
       if m.stun > 0 then m.stun = m.stun - 1
       elseif m.forgot and not m.awake then
         -- a foe that lost the hero in smoke picks the trail up again only by sight, never by noise
@@ -900,7 +981,11 @@ local function endTurn()
   end
   p.brace = false
   p.digging = nil
-  for i, v in pairs(G.smoke) do G.smoke[i] = v > 1 and v - 1 or nil end
+  if not G.dead then Game.poisonTick() end
+  for i, v in pairs(G.smoke) do
+    G.smoke[i] = v > 1 and v - 1 or nil
+    if not G.smoke[i] then G.toxic[i] = nil end
+  end
   if G.salt then G.salt.t = G.salt.t - 1; if G.salt.t <= 0 then G.salt = nil; msg("The salt ring scatters") end end
   if G.lure then
     G.lure.t = G.lure.t - 1
@@ -977,9 +1062,14 @@ local function merchant(x, y)
     local s = {}
     for k = 1, 5 do
       local it = k == 1 and Game.newItem("food") or (k == 2 and Game.newItem("medicine") or rollLoot(k == 5))
-      local d = D.items[it.id]
-      local price = (d.kind == "use" or d.kind == "ammo" or d.kind == "key") and 20 or 60
-      s[k] = { it = it, price = price + G.depth * 5 + (it.plus or 0) * 30 }
+      s[k] = { it = it, price = Game.price(it) }
+    end
+    -- the sixth slot: the hero's own main weapon (a Wand for the Mage), +1, or now and then +2
+    local main = Game.hero().main
+    if main then
+      local it = Game.newItem(main)
+      it.plus = rnd() < Game.SHOP_PLUS2 and 2 or 1
+      s[#s + 1] = { it = it, price = Game.price(it) }
     end
     G.shops[i] = s
   end
@@ -987,9 +1077,13 @@ local function merchant(x, y)
     local items = {}
     for _, e in ipairs(G.shops[i]) do
       local g, col = Game.itemGlyph(e.it)
+      local desc = D.items[e.it.id].desc
+      if (e.it.plus or 0) > 0 then desc = "+" .. e.it.plus .. " damage on every hit. " .. desc end
       items[#items + 1] = { label = Game.itemName(e.it) .. (e.it.n > 1 and (" x" .. e.it.n) or ""), glyph = g, col = col,
         portrait = "item:" .. e.it.id,
-        right = e.sold and "sold" or tostring(e.price), desc = D.items[e.it.id].desc, dim = e.sold,
+        right = e.sold and "sold" or tostring(e.price), desc = desc, dim = e.sold,
+        -- a price you can't pay shows in red
+        rightCol = (not e.sold and G.p.gold < e.price) and C.red or nil,
         act = function()
           if e.sold then return end
           if G.p.gold < e.price then msg("Not enough coins") return end
@@ -1005,7 +1099,7 @@ end
 
 function Game.act(dx, dy)
   if Game.locked() then return end
-  if G.dead or G.won then return end
+  if G.dead or G.won or G.aim then return end
   local p = G.p
   local nx, ny = p.x + dx, p.y + dy
   local m = G.monAt[idx(nx, ny)]
@@ -1017,7 +1111,7 @@ function Game.act(dx, dy)
     local m2 = G.monAt[idx(nx + dx, ny + dy)]
     if m2 and m2.awake then attack(m2, dx, dy); endTurn(); return end
   end
-  if t == "door" then setTile(nx, ny, "dooropen"); Game.fx.sfx("door"); endTurn(); return end
+  if t == "door" then setTile(nx, ny, "dooropen"); Game.fx.door(nx, ny, "open"); Game.fx.sfx("door"); endTurn(); return end
   if t == "chest" then openChest(nx, ny); endTurn(); return end
   if t == "gchest" then if openChest(nx, ny, true) then endTurn() end return end
   if t == "shrine" then shrine(nx, ny) return end
@@ -1072,10 +1166,32 @@ function Game.act(dx, dy)
   endTurn()
 end
 
-function Game.wait()
-  if Game.locked() then return end
-  if G.dead or G.won then return end
+-- Standing in a doorway, the action button pulls the door shut (or opens it again).
+-- The hero stays in the doorway and can step out either side; the door stays shut
+-- behind them. Not on a held button (isrepeat): holding it just keeps waiting.
+function Game.toggleDoor()
   local p = G.p
+  local t = tile(p.x, p.y)
+  if t == "dooropen" then
+    if G.items[idx(p.x, p.y)] then msg("Something on the threshold keeps the door from shutting") return false end
+    setTile(p.x, p.y, "door")
+    Game.fx.door(p.x, p.y, "close")
+    msg("You pull the door shut")
+  elseif t == "door" then
+    setTile(p.x, p.y, "dooropen")
+    Game.fx.door(p.x, p.y, "open")
+    msg("You open the door")
+  else return false end
+  Game.fx.sfx("door")
+  endTurn()
+  return true
+end
+
+function Game.wait(isrepeat)
+  if Game.locked() then return end
+  if G.dead or G.won or G.aim then return end
+  local p = G.p
+  if not isrepeat and (tile(p.x, p.y) == "dooropen" or tile(p.x, p.y) == "door") and Game.toggleDoor() then return end
   if tile(p.x, p.y) == "stairs" then
     -- the descent itself; the presentation may film the climb first (Game.fx.descend
     -- returns true and calls go once the film has played out)
@@ -1111,7 +1227,7 @@ end
 -- F: the Mage casts with a wand, anyone with a bow shoots, the Warrior throws a dagger
 function Game.fire()
   if Game.locked() then return end
-  if G.dead or G.won then return end
+  if G.dead or G.won or G.aim then return end
   local p = G.p
   if p.wand then return Game.cast() end
   if p.grapple then return Game.grapple(p.grapple) end
@@ -1206,16 +1322,21 @@ function Game.throw()
   local m = nearestFoe(Game.THROW_RANGE)
   if not m then msg("No target in sight") return end
   p.en = p.en - d.en
-  local wasMain = (p.weapon == w)
-  local wasDagger = (p.dagger == w)
-  for i, it in ipairs(p.bag) do if it == w then table.remove(p.bag, i) break end end
-  w.eq = nil
-  if wasDagger then
-    p.dagger = nil
-    for _, it in ipairs(p.bag) do if it.id == "dagger" then it.eq = true; p.dagger = it; break end end
-  end
-  if wasMain then
-    p.weapon = p.dagger
+  if (w.n or 1) > 1 then   -- off the top of a stack: the stack stays in hand
+    w.n = w.n - 1
+    w = { id = "dagger", n = 1, plus = w.plus or 0, dur = w.dur }
+  else
+    local wasMain = (p.weapon == w)
+    local wasDagger = (p.dagger == w)
+    for i, it in ipairs(p.bag) do if it == w then table.remove(p.bag, i) break end end
+    w.eq = nil
+    if wasDagger then
+      p.dagger = nil
+      for _, it in ipairs(p.bag) do if it.id == "dagger" then it.eq = true; p.dagger = it; break end end
+    end
+    if wasMain then
+      p.weapon = p.dagger
+    end
   end
   hitCtx = { kind = "throw", weapon = "dagger", dx = m.x - p.x, dy = m.y - p.y }
   Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
@@ -1414,11 +1535,6 @@ local function setSnare(it, kind)
   return true
 end
 
-local function consume(it)
-  it.n = it.n - 1
-  if it.n <= 0 then for i, o in ipairs(G.p.bag) do if o == it then table.remove(G.p.bag, i) break end end end
-end
-
 Game.BOLAS_RANGE, Game.BOLAS_TURNS = 7, 3
 Game.OIL_RANGE = 7
 Game.SMOKE_R, Game.SMOKE_TURNS = 2, 6
@@ -1430,6 +1546,121 @@ function Game.forget(m)
   m.awake, m.lured, m.forgot = false, nil, true
   Game.fx.float(m.x, m.y - 0.5, "?", C.grey)
 end
+-- Poison Bomb: the same cloud as a Smoke Bomb (it blocks sight and ends the chase),
+-- but every foe standing in it or wandering in is poisoned: POISON_DMG a turn for
+-- POISON_TURNS turns after it last breathed the cloud. The hero is never poisoned by it.
+Game.POISON_TURNS, Game.POISON_DMG = 5, 2
+function Game.poisonMon(m)
+  if m.hp <= 0 then return end
+  if (m.poison or 0) == 0 and G.vis[idx(m.x, m.y)] then Game.fx.float(m.x, m.y - 0.6, "POISONED", C.lime) end
+  m.poison = math.max(m.poison or 0, Game.POISON_TURNS)
+end
+function Game.poisonTick()
+  local list = {}
+  for _, m in ipairs(G.mons) do if (m.poison or 0) > 0 and m.hp > 0 then list[#list + 1] = m end end
+  for _, m in ipairs(list) do
+    m.poison = m.poison - 1
+    -- the sting doesn't tell a foe where the hero is: one that lost them in the cloud stays lost
+    local awake, forgot = m.awake, m.forgot
+    hitCtx = { kind = "poison", weapon = "poison" }
+    if not hurtMon(m, Game.POISON_DMG + (G.depth >= 5 and 1 or 0), true) then m.awake, m.forgot = awake, forgot end
+  end
+end
+
+-- OIL FLASK: aimed. Using one pauses the game on the foes in range: left/right
+-- cycles through them while the four squares the flask will set alight glow on
+-- the floor; action throws it, back puts it away. The four squares are the 2x2
+-- block round the chosen foe that catches the most foes without the hero.
+function Game.oilBlock(tx, ty)
+  local p = G.p
+  local best, bs
+  for oy = -1, 0 do for ox = -1, 0 do
+    local cells, score, ok = {}, 0, true
+    for yy = 0, 1 do for xx = 0, 1 do
+      local x, y = tx + ox + xx, ty + oy + yy
+      if x == p.x and y == p.y then ok = false end
+      cells[#cells + 1] = { x = x, y = y }
+      local o = G.monAt[idx(x, y)]
+      if o and G.vis[idx(x, y)] then score = score + 10 end
+      if Gen.walk[tile(x, y)] then score = score + 1 end
+      score = score - 0.01 * ((x - tx) ^ 2 + (y - ty) ^ 2) + 0.05 * cheb(x, y, p.x, p.y)
+    end end
+    if ok and (not bs or score > bs) then best, bs = cells, score end
+  end end
+  return best
+end
+function Game.oilTargets()
+  local p, list = G.p, {}
+  for _, m in ipairs(G.mons) do
+    if m.hp > 0 and G.vis[idx(m.x, m.y)] and (m.x - p.x) ^ 2 + (m.y - p.y) ^ 2 <= Game.OIL_RANGE * Game.OIL_RANGE then list[#list + 1] = m end
+  end
+  table.sort(list, function(a, b)
+    local da, db = (a.x - p.x) ^ 2 + (a.y - p.y) ^ 2, (b.x - p.x) ^ 2 + (b.y - p.y) ^ 2
+    if da ~= db then return da < db end
+    if a.y ~= b.y then return a.y < b.y end
+    return a.x < b.x
+  end)
+  return list
+end
+local function aimMsg()
+  local a = G.aim
+  local m = a.list[a.sel]
+  msg("Oil: " .. Game.monName(m) .. (#a.list > 1 and (" (" .. a.sel .. "/" .. #a.list .. ") left/right to choose") or "") .. ". Action throws")
+end
+function Game.aiming() return G and G.aim or nil end
+function Game.aimOil(it)
+  local list = Game.oilTargets()
+  if #list == 0 then msg("No target in sight") return false end
+  G.aim = { it = it, list = list, sel = 1 }
+  G.aim.tiles = Game.oilBlock(list[1].x, list[1].y)
+  aimMsg()
+  return true
+end
+function Game.aimStep(d)
+  local a = G.aim
+  if not a then return end
+  a.sel = (a.sel - 1 + d) % #a.list + 1
+  local m = a.list[a.sel]
+  a.tiles = Game.oilBlock(m.x, m.y)
+  aimMsg()
+end
+function Game.aimCancel()
+  if not G.aim then return end
+  G.aim = nil
+  msg("You put the flask away")
+end
+local function consume(it)
+  it.n = it.n - 1
+  if it.n <= 0 then for i, o in ipairs(G.p.bag) do if o == it then table.remove(G.p.bag, i) break end end end
+end
+function Game.aimFire()
+  if Game.locked() then return false end
+  local a = G.aim
+  if not a then return false end
+  G.aim = nil
+  if G.dead or G.won then return false end
+  local p = G.p
+  local m = a.list[a.sel]
+  hitCtx = { kind = "oil", weapon = "oil", dx = m.x - p.x, dy = m.y - p.y }
+  Game.fx.shot(p.x, p.y, m.x, m.y, "o", C.ember, "oil")
+  Game.fx.shake(4)
+  p.sneak = false
+  p.attacked = true
+  for _, c in ipairs(a.tiles) do
+    if not Gen.opaque[tile(c.x, c.y)] then
+      Game.fx.burst(c.x, c.y, D.G.FLAME, C.ember, 2)
+      if tile(c.x, c.y) == "web" then setTile(c.x, c.y, "floor") end
+      local o = G.monAt[idx(c.x, c.y)]
+      if o and o.hp > 0 then hurtMon(o, rnd(6, 10) + G.depth, true) end
+    end
+  end
+  Game.fx.sfx("fire")
+  msg("Flames burst")
+  consume(a.it)
+  endTurn()
+  return true
+end
+
 function Game.seesClearly(m)
   local mi = idx(m.x, m.y)
   return G.vis[mi] and not G.smoke[mi] and not G.smoke[idx(G.p.x, G.p.y)] and true or false
@@ -1525,15 +1756,20 @@ function Game.useItem(it)
     if m.def.ai == "boss" then msg(Game.monName(m) .. " snaps the cords")
     else m.root = math.max(m.root or 0, Game.BOLAS_TURNS); Game.fx.float(m.x, m.y - 0.6, "ROOTED", C.brown); msg(Game.monName(m) .. " is bound") end
     p.attacked = true
-  elseif id == "smoke" then
+  elseif id == "smoke" or id == "poison" then
+    local toxic = id == "poison"
     for dy = -Game.SMOKE_R, Game.SMOKE_R do for dx = -Game.SMOKE_R, Game.SMOKE_R do
       local x, y = p.x + dx, p.y + dy
-      if x >= 1 and y >= 1 and x <= G.map.w and y <= G.map.h and not Gen.opaque[tile(x, y)] then G.smoke[idx(x, y)] = Game.SMOKE_TURNS end
+      if x >= 1 and y >= 1 and x <= G.map.w and y <= G.map.h and not Gen.opaque[tile(x, y)] then
+        G.smoke[idx(x, y)] = Game.SMOKE_TURNS
+        if toxic then G.toxic[idx(x, y)] = true end
+      end
     end end
     for _, m in ipairs(G.mons) do if m.hp > 0 then Game.forget(m) end end   -- the chase is over
-    Game.fx.burst(p.x, p.y, "o", C.grey, 3)
+    if toxic then for _, m in ipairs(G.mons) do if G.toxic[idx(m.x, m.y)] then Game.poisonMon(m) end end end
+    Game.fx.burst(p.x, p.y, "o", toxic and C.lime or C.grey, 3)
     Game.fx.sfx("fire")
-    msg("Smoke billows around you")
+    msg(toxic and "A green, choking smoke billows around you" or "Smoke billows around you")
   elseif id == "salt" then
     G.salt = { x = p.x, y = p.y, t = Game.SALT_TURNS }
     Game.fx.burst(p.x, p.y, ".", C.white, 2)
@@ -1542,21 +1778,7 @@ function Game.useItem(it)
   elseif id == "snare_spike" or id == "snare_dart" or id == "snare_alarm" then
     if not setSnare(it, id:sub(7)) then return false end
   elseif id == "oil" then
-    local m = nearestFoe(Game.OIL_RANGE)
-    if not m then msg("No target in sight") return false end
-    hitCtx = { kind = "oil", weapon = "oil", dx = m.x - p.x, dy = m.y - p.y }
-    Game.fx.shot(p.x, p.y, m.x, m.y, "o", C.ember, "oil")
-    Game.fx.shake(4)
-    p.sneak = false
-    local cx, cy = m.x, m.y
-    for dy = -1, 1 do for dx = -1, 1 do
-      local o = G.monAt[idx(cx + dx, cy + dy)]
-      Game.fx.burst(cx + dx, cy + dy, D.G.FLAME, C.ember, 2)
-      if tile(cx + dx, cy + dy) == "web" then setTile(cx + dx, cy + dy, "floor") end
-      if o then hurtMon(o, rnd(6, 10) + G.depth, true) end
-    end end
-    Game.fx.sfx("fire")
-    msg("Flames burst")
+    return Game.aimOil(it)   -- thrown by Game.aimFire once a target is picked
   end
   if id == "food" or id == "medicine" or id == "dew" or id == "serum" then Game.fx.sfx("drink") end
   consume(it)
