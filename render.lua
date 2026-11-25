@@ -2065,7 +2065,11 @@ local LH = 12     -- HUD line pitch
 -- doors, the way down and the player. Rebuilt only when something changes.
 -- Two canvas px per map tile: it keeps the world's scale, not the text's.
 local MS = 2
-local mmData, mmImg, mmKey
+local mmData, mmImg
+-- HUD work kept between frames (one table: this file is at Lua's limit of 200 locals).
+-- marks: tile indices that carry a minimap marker, found in mmRebuild; map/depth/turn/px/py:
+-- what the minimap was last built for; near, nearMap, nearTurn, nearAt: the nearby list.
+local hud = { marks = {} }
 local MM_FLOOR = { 0.44, 0.40, 0.35 }
 local MM_WATER = { sea = { 0.10, 0.20, 0.36 }, surf = { 0.20, 0.38, 0.52 }, beach = { 0.58, 0.52, 0.38 } }
 local MM_MARK = {
@@ -2089,16 +2093,32 @@ local function mmRebuild(G)
       mmData:setPixel(x - 1, y - 1, 0, 0, 0, 0)
     end
   end end
+  local marks, n = hud.marks, 0
+  for i = 1, m.w * m.h do if G.seen[i] and MM_MARK[m.t[i]] then n = n + 1; marks[n] = i end end
+  for i = #marks, n + 1, -1 do marks[i] = nil end
   mmImg:replacePixels(mmData)
 end
 
 -- Draws the minimap with its top-left at UI (x, y); returns its width and height.
 -- The whole map, backing and markers included, is 30% transparent so the level shows through.
 local MM_ALPHA = 0.7
+-- The nearby list rescans and sorts the tiles around the hero: refresh it a few
+-- times a second (and at once on a new turn or map), not every frame.
+R.NEAR_EVERY = 0.15
+function R.nearby(G)
+  local now = love.timer.getTime()
+  if not hud.near or G.map ~= hud.nearMap or G.turn ~= hud.nearTurn or now - hud.nearAt > R.NEAR_EVERY or now < hud.nearAt then
+    hud.near, hud.nearMap, hud.nearTurn, hud.nearAt = Game.nearby(), G.map, G.turn, now
+  end
+  return hud.near
+end
+
 function R.drawMinimap(G, x, y)
   local m = G.map
-  local key = G.depth .. ":" .. G.turn .. ":" .. G.p.x .. ":" .. G.p.y .. ":" .. tostring(m)
-  if key ~= mmKey then mmKey = key; mmRebuild(G) end
+  if m ~= hud.map or G.depth ~= hud.depth or G.turn ~= hud.turn or G.p.x ~= hud.px or G.p.y ~= hud.py then
+    hud.map, hud.depth, hud.turn, hud.px, hud.py = m, G.depth, G.turn, G.p.x, G.p.y
+    mmRebuild(G)
+  end
   local ts = MS * R.view.s / R.ui.s     -- one tile, UI units
   local k = ts / MS                      -- marker sizes were drawn for 2 px tiles
   local w, h = m.w * ts, m.h * ts
@@ -2111,8 +2131,10 @@ function R.drawMinimap(G, x, y)
   lg.draw(mmImg, x, y, 0, ts, ts)
   -- markers: a 3x3 dot centred on the tile so they read at this size
   local pulse = 0.75 + 0.25 * math.sin(love.timer.getTime() * 4)
-  for i, seen in pairs(G.seen) do
-    local col = seen and MM_MARK[m.t[i]]
+  local marks = hud.marks
+  for j = 1, #marks do
+    local i = marks[j]
+    local col = MM_MARK[m.t[i]]
     if col then
       local tx, ty = (i - 1) % m.w, math.floor((i - 1) / m.w)
       local a = m.t[i] == "stairs" and pulse or 1
@@ -2247,7 +2269,7 @@ function R.drawHud(G)
   local leftTop = ly - (#rows - 1) * LH
   -- bottom-right: what is nearby, as many as fit under the top-right block,
   -- with names cut short rather than run into the stat stack
-  local near = Game.nearby()
+  local near = R.nearby(G)
   local shown = math.min(#near, math.max(0, math.floor((bottom - (TP + 3 * LH + 8)) / LH) + 1))
   local chars = math.floor((u.W - ER - leftEnd - 16 - 14) / 8)
   local wmax = 0

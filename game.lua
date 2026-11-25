@@ -20,6 +20,11 @@ Game.locked = function() return false end
 local function idx(x, y) return (y - 1) * G.map.w + x end
 local function tile(x, y) return Gen.get(G.map, x, y) end
 local function setTile(x, y, t) Gen.set(G.map, x, y, t) end
+-- the monster on a tile, nil off the map (idx alone would wrap onto the next row)
+local function monAt(x, y)
+  if x < 1 or y < 1 or x > G.map.w or y > G.map.h then return nil end
+  return G.monAt[idx(x, y)]
+end
 local function cheb(ax, ay, bx, by) return math.max(math.abs(ax - bx), math.abs(ay - by)) end
 
 function Game.state() return G end
@@ -180,15 +185,36 @@ function Game.daggerCount()
   return n
 end
 
+-- Sets an item down on the nearest free tile to (x, y), nearest ring first.
+-- Tiles that can be walked to from (x, y) without leaving the 7x7 block win, so
+-- loot does not land on the far side of a wall. If none is free it takes any
+-- free tile, searching further out, and returns nil only if there is none.
+local DROP_ON = { floor = true, grass = true, rubble = true, dooropen = true, beach = true }
+local DROP_R, DROP_FAR = 3, 6
 local function dropNear(x, y, it)
-  for r = 0, 3 do
-    for dy = -r, r do for dx = -r, r do
-      local nx, ny = x + dx, y + dy
-      local t = tile(nx, ny)
-      if (t == "floor" or t == "grass" or t == "rubble" or t == "dooropen" or t == "beach") and not G.items[idx(nx, ny)] then
-        G.items[idx(nx, ny)] = it; return true
+  local m = G.map
+  -- flood the walkable tiles around (x, y), which may itself be a chest or a wall
+  local reach, q, qi = { [idx(x, y)] = true }, { x, y }, 1
+  while qi < #q do
+    local cx, cy = q[qi], q[qi + 1]; qi = qi + 2
+    for k = 1, 4 do
+      local nx, ny = cx + (k == 1 and 1 or k == 2 and -1 or 0), cy + (k == 3 and 1 or k == 4 and -1 or 0)
+      if math.abs(nx - x) <= DROP_R and math.abs(ny - y) <= DROP_R and nx >= 1 and ny >= 1 and nx <= m.w and ny <= m.h then
+        local i = idx(nx, ny)
+        if not reach[i] and Gen.walk[m.t[i]] then reach[i] = true; q[#q + 1] = nx; q[#q + 1] = ny end
       end
-    end end
+    end
+  end
+  for pass = 1, 2 do
+    for r = 0, pass == 1 and DROP_R or DROP_FAR do
+      for dy = -r, r do for dx = -r, r do
+        local nx, ny = x + dx, y + dy
+        if nx >= 1 and ny >= 1 and nx <= m.w and ny <= m.h then
+          local i = idx(nx, ny)
+          if DROP_ON[m.t[i]] and not G.items[i] and (pass == 2 or reach[i]) then G.items[i] = it; return true end
+        end
+      end end
+    end
   end
 end
 
@@ -555,7 +581,7 @@ local function knockBack(m, dx, dy)
   for _ = 1, Game.KNOCK do
     local nx, ny = m.x + dx, m.y + dy
     local t = tile(nx, ny)
-    local o = G.monAt[idx(nx, ny)]
+    local o = monAt(nx, ny)
     if nx < 1 or ny < 1 or nx > G.map.w or ny > G.map.h or not Gen.walk[t] or t == "door" or o or (nx == p.x and ny == p.y) then
       Game.fx.float(m.x, m.y - 0.6, "SLAM", C.orange)
       Game.fx.shake(3)
@@ -608,7 +634,7 @@ local function attack(m, dx, dy, crit)
   Game.fx.sfx("swing")
   if wd and wd.cleave then
     for ddy = -1, 1 do for ddx = -1, 1 do
-      local o = G.monAt[idx(p.x + ddx, p.y + ddy)]
+      local o = monAt(p.x + ddx, p.y + ddy)
       if o then hurtMon(o, roll(o)) end
     end end
   else
@@ -618,7 +644,7 @@ local function attack(m, dx, dy, crit)
     if not dead and wd and wd.stun and rnd() < 0.35 then m.stun = 2; Game.fx.float(m.x, m.y - 0.6, "STUN", C.cyan) end
     if not dead and wd and wd.knock then knockBack(m, dx, dy) end
     if wd and wd.reach then
-      local o = G.monAt[idx(m.x + dx, m.y + dy)]
+      local o = monAt(m.x + dx, m.y + dy)
       if o and o ~= m then hurtMon(o, roll(o)) end
     end
   end
@@ -1108,7 +1134,7 @@ function Game.act(dx, dy)
   -- spear reach
   local w = p.weapon
   if w and D.items[w.id].reach and Gen.walk[t] and t ~= "door" then
-    local m2 = G.monAt[idx(nx + dx, ny + dy)]
+    local m2 = monAt(nx + dx, ny + dy)
     if m2 and m2.awake then attack(m2, dx, dy); endTurn(); return end
   end
   if t == "door" then setTile(nx, ny, "dooropen"); Game.fx.door(nx, ny, "open"); Game.fx.sfx("door"); endTurn(); return end
@@ -1735,13 +1761,16 @@ function Game.useItem(it)
     msg("The floor's shape becomes clear")
   elseif id == "blink" then
     local free = Gen.freeCells(G.map)
+    local went
     for _, c in ipairs(free) do
       if not G.monAt[idx(c.x, c.y)] and cheb(c.x, c.y, p.x, p.y) > 10 and G.map.dist0[idx(c.x, c.y)] then
         Game.fx.burst(p.x, p.y, "*", C.purple)
         p.x, p.y, p.rx, p.ry = c.x, c.y, c.x, c.y
+        went = true
         break
       end
     end
+    if not went then msg("The rune finds nowhere to send you") return false end   -- kept, not spent
     msg("The world folds")
   elseif id == "whet" then
     if not p.weapon then msg("No weapon to hone") return false end
@@ -1796,7 +1825,10 @@ function Game.dropItem(it)
     for _, o in ipairs(p.bag) do if o.id == "dagger" then o.eq = true; p.dagger = o; break end end
   end
   if not p.weapon and p.dagger then p.weapon = p.dagger end
-  dropNear(p.x, p.y, it)
+  if not dropNear(p.x, p.y, it) then   -- nowhere at all to set it down: it stays in the bag
+    p.bag[#p.bag + 1] = it
+    msg("No room to set that down") return false
+  end
   msg("Dropped " .. Game.itemName(it))
 end
 
