@@ -60,6 +60,10 @@ return function(save)
     for _, md in ipairs(D.monsters) do
       if (md.lv or 1) == level and not md.special then assert(seenMon[md.id], md.id .. " never spawned in level " .. level) end
     end
+    -- every foe needs a stacked-glyph design, or it shows as a bare letter (the night Wolf did)
+    for _, md in ipairs(D.monsters) do
+      if md.id ~= "revenant" then assert(R.STK.mon[md.id], md.id .. " has no stacked-glyph art in tools/glyph_designs.py") end
+    end
     Game.enter(#lv.depths)
     for _, m in ipairs(G.mons) do if m.def.ai == "boss" then p.x, p.y = m.x + 1, m.y end end
     Game.computeFOV()
