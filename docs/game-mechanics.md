@@ -27,7 +27,7 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 | Ranged damage (base) | 5–9 (`2.25x` dagger roll, always hits) | 3–6 (wand roll, always hits) | 3–6 (bow roll, 85% hit chance) | none itself: stuns 2 turns, then a critical (2x) main-weapon hit on a foe it drags in |
 | Ranged resource | Daggers in bag (or solo dagger in hand) | Mana charges (3, 1 every 7 turns) | Arrows (starts with 2) | 1 energy per throw; the grapple never wears out |
 | Innate projectile recovery | **100%** of thrown daggers drop on kill | N/A (mana recharges over time) | **90%** chance per arrow shot to drop on kill | N/A (the grapple comes back on its line) |
-| Signature relic(s) | *(Innate 100% dagger recovery)* | **Focus Crystal**: 1 charge every 5 turns; **Mana Vessel**: +1 max charge | *(Innate 90% arrow recovery)* | none yet |
+| Signature relic(s) | **Bandolier**: thrown daggers build Fury, and pin while Berserk | **Focus Crystal**: 1 charge every 5 turns; **Mana Vessel**: +1 max charge | **Huntress Knife**: arrows never miss | **Barbed Line**: grapple range 8; **Reel Strike**: triple-damage critical |
 | Main weapon upgrades (`main=`) | Sword +1 / +2 | **Wand +1 / +2** (adds to every bolt) | Bow +1 / +2 | Sword +1 / +2 |
 
 Every hero's main weapon comes in **+1** and **+2** versions; the plus adds to every hit. Each Pedlar always stocks a **+1** of the hero's own main weapon (a **Wand +1** for the Mage), and one time in ten a **+2** instead, at a very high price. In the wild +2s are very rare (3%, 8% from gilded chests). Only the Mage ever finds a wand, and a found one is always at least +1. Details in [gameplay-systems.md](gameplay-systems.md).
@@ -70,7 +70,13 @@ Fights with a main weapon in close combat while hurling daggers from his bag as 
 - **Stacking**: the Warrior's daggers stack in one bag slot per plus (`x3` in the bag, `Dagger (3)` on the HUD). A throw takes one off the stack, which stays readied; picked-up daggers merge back into it. The stack shares one durability: when it wears out, one dagger breaks and the stack is one shorter.
   - **Auto-Equip on Pickup**: Whenever you pick up a dagger and do not currently have a dagger equipped (`not p.dagger`), it automatically equips (`p.dagger = it; it.eq = true`, and if you have no main close-combat weapon equipped either, it also equips as `p.weapon`).
 
-> **To be detailed later.** The Warrior is due a fuller mechanic of his own, on a par with mana and arrows. Thrown daggers are the placeholder for it.
+### Signature: Fury
+His own resource, on a par with mana and arrows: he gets stronger the longer he stays in the fight.
+- **Fury pips** (max 5, `Game.FURY_MAX`), shown as red **fy** pips on the HUD under energy.
+- **+1** for every melee attack he makes, every blow that lands on him (blocked or not; not traps, poison or fire) and every kill by blade or thrown dagger. With the **Bandolier**, every dagger throw too.
+- **-1** for every 3 turns out of the fight (`Game.FURY_DECAY`).
+- At 5 he goes **Berserk** for 4 turns (`Game.BERSERK_TURNS`): melee, thrown daggers and boulder shoves cost **no energy** and hit **+2** (`Game.BERSERK_DMG`), but waiting doesn't brace a shield. The bar empties, a red haze hangs round him, the screen edge glows red, and the HUD shows **BERSERK n**. No Fury is gained while Berserk.
+- **Bandolier** (relic, from depth 2): throws build Fury, and a dagger thrown while Berserk **pins** the foe for 2 turns (`Game.PIN_TURNS`).
 
 ---
 
@@ -154,12 +160,16 @@ Relics are items of `kind = "relic"`:
 - **Only for their hero**: each has `hero = "<id>"`, and `rollLoot` skips relics that belong to another hero, so a Warrior never finds a Mana Vessel.
 - **Where they come from**: the normal loot table from **depth 2** on (monster drops, chests, the Pedlar), and they count as "good" loot for gilded chests and the Pedlar's best slot.
 - The one-per-run relic (Focus Crystal) stops appearing once held; the Mana Vessel keeps appearing.
-- The Bandolier and the Huntress Knife are defined in `D.items` but are **not in the loot table**: dagger recovery (100%) and the Amazon's arrow recovery (90%) are innate, so neither relic had any effect. They need a new effect before they return.
+- Every relic but the Mana Vessel is one per run.
 
 | Relic | Hero | Loot weight | From depth |
 | :--- | :--- | :---: | :---: |
 | Focus Crystal | Mage | 2 | 2 |
 | Mana Vessel | Mage | 3 | 2 |
+| Bandolier | Warrior | 3 | 2 |
+| Huntress Knife | Amazon (arrows never miss) | 3 | 2 |
+| Barbed Line | The Hook (grapple range 8) | 2 | 2 |
+| Reel Strike | The Hook (the pull's critical is triple damage) | 2 | 2 |
 
 (For comparison: Food has weight 10, a Sword 3, each charm 1.)
 

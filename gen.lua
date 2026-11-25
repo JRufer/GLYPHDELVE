@@ -6,10 +6,11 @@ local rnd = love.math.random
 Gen.W, Gen.H = 64, 44
 
 Gen.walk = { floor=true, grass=true, dooropen=true, door=true, stairs=true, bush=true, web=true,
-  trap=true, mushroom=true, rubble=true, water=true, lava=true, path=true, beach=true, surf=true }
+  trap=true, mushroom=true, rubble=true, water=true, lava=true, path=true, beach=true, surf=true,
+  ash=true, camp=true, plinth=true, vgate=true }
 -- dunes, palms, pyramids, obelisks and statues block sight; open sea does not
 Gen.opaque = { wall=true, torch=true, tree=true, door=true, bush=true, pillar=true, void=true,
-  dune=true, palm=true, pyramid=true, obelisk=true, statue=true }
+  dune=true, palm=true, pyramid=true, obelisk=true, statue=true, crack=true, vsealed=true }
 -- biomes built of sandstone (level 2): render.lua and game.lua dress them differently
 Gen.sandy = D.sandy   -- from D.biomes
 
@@ -422,6 +423,73 @@ function Gen.freeCells(m)
   return list
 end
 
+-- SECRET ROOMS: a 3x3 room sealed in solid rock behind one cracked wall ("crack"),
+-- off a floor tile. It holds a hoard (a gilded chest that needs no key), a shrine,
+-- or a trove (coins on the floor, game.lua, with a trap among them).
+Gen.SECRET_CHANCE, Gen.VAULT_CHANCE, Gen.ALTAR_CHANCE = 0.5, 0.5, 0.25
+local function secretRoom(m)
+  local dirs = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+  for _ = 1, 400 do
+    local fx, fy = rnd(3, m.w - 2), rnd(3, m.h - 2)
+    local d = dirs[rnd(4)]
+    local wx, wy = fx + d[1], fy + d[2]
+    if get(m, fx, fy) == "floor" and get(m, wx, wy) == "wall" then
+      local px, py = -d[2], d[1]   -- across the corridor
+      local cells, ok = {}, true
+      for k = 1, 3 do for s = -1, 1 do cells[#cells + 1] = { x = wx + d[1] * k + px * s, y = wy + d[2] * k + py * s } end end
+      for _, c in ipairs(cells) do
+        if c.x < 3 or c.y < 3 or c.x > m.w - 2 or c.y > m.h - 2 then ok = false break end
+        for dy = -1, 1 do for dx = -1, 1 do
+          local x, y = c.x + dx, c.y + dy
+          if not (x == wx and y == wy) and get(m, x, y) ~= "wall" then ok = false end
+        end end
+        if not ok then break end
+      end
+      if ok then
+        for _, c in ipairs(cells) do set(m, c.x, c.y, "floor") end
+        set(m, wx, wy, "crack")
+        local mid = cells[5]
+        local r = rnd()
+        local kind = r < 0.45 and "hoard" or (r < 0.75 and "shrine" or "trove")
+        if kind == "hoard" then set(m, mid.x, mid.y, "gchest"); m.unlocked = { [idx(m, mid.x, mid.y)] = true }
+        elseif kind == "shrine" then set(m, mid.x, mid.y, "shrine")
+        else local tc = cells[rnd(2) == 1 and 7 or 9]; set(m, tc.x, tc.y, "trap") end
+        m.secret = { x = wx, y = wy, kind = kind, cells = cells }
+        return true
+      end
+    end
+  end
+end
+
+-- SEALED VAULTS: a room far from the start whose openings become gold-banded gates
+-- ("vgate"), with a prize on a plinth in the middle (game.lua).
+local function vaultRoom(m)
+  local cands = {}
+  for _, r in ipairs(m.rooms) do
+    local function inside(c) return c and c.x >= r.x - 1 and c.x <= r.x + r.w and c.y >= r.y - 1 and c.y <= r.y + r.h end
+    if r.w >= 5 and r.h >= 5 and not inside(m.start) and not inside(m.exit) then cands[#cands + 1] = r end
+  end
+  for i = #cands, 2, -1 do local j = rnd(i); cands[i], cands[j] = cands[j], cands[i] end
+  for _, r in ipairs(cands) do
+    local cx, cy = r.x + math.floor(r.w / 2), r.y + math.floor(r.h / 2)
+    local d = m.dist0[idx(m, cx, cy)]
+    if d and d >= 10 then
+      local gates = {}
+      for y = r.y - 1, r.y + r.h do for x = r.x - 1, r.x + r.w do
+        if (x == r.x - 1 or x == r.x + r.w or y == r.y - 1 or y == r.y + r.h) and Gen.walk[get(m, x, y)] then gates[#gates + 1] = { x = x, y = y } end
+      end end
+      local bad = false
+      for y = r.y, r.y + r.h - 1 do for x = r.x, r.x + r.w - 1 do if get(m, x, y) == "stairs" then bad = true end end end
+      if #gates >= 1 and #gates <= 4 and not bad then
+        for _, g in ipairs(gates) do set(m, g.x, g.y, "vgate") end
+        set(m, cx, cy, "plinth")
+        m.vault = { x = r.x, y = r.y, w = r.w, h = r.h, gates = gates, px = cx, py = cy }
+        return true
+      end
+    end
+  end
+end
+
 local build
 -- level: 1 the Thornwood (default), 2 the Isle of Sands (D.levels)
 function Gen.make(depth, level)
@@ -475,6 +543,8 @@ build = function(depth, level)
     m.exit = far
     set(m, far.x, far.y, "stairs")
   end
+  if not m.boss and bd.fill == "wall" and rnd() < Gen.SECRET_CHANCE then secretRoom(m) end
+  if not m.boss and #m.rooms >= 4 and depth >= 2 and rnd() < Gen.VAULT_CHANCE then vaultRoom(m) end
   -- features
   local fi = 2
   local function place(tile, n, minDist)
@@ -499,6 +569,8 @@ build = function(depth, level)
     place("tablet", 1, 5)
     if rnd() < 0.7 then place("shrine", 1, 10) end
     if depth % 2 == 0 or rnd() < 0.3 then place("merchant", 1, 8) end
+    if depth >= 2 and rnd() < Gen.ALTAR_CHANCE then place("altar", 1, 8) end
+    if bd.outdoor then place("camp", 1, 8) end
   else
     place("chest", 2, 3)
   end

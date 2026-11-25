@@ -58,7 +58,7 @@ return function(save)
       end
     end
     for _, md in ipairs(D.monsters) do
-      if (md.lv or 1) == level then assert(seenMon[md.id], md.id .. " never spawned in level " .. level) end
+      if (md.lv or 1) == level and not md.special then assert(seenMon[md.id], md.id .. " never spawned in level " .. level) end
     end
     Game.enter(#lv.depths)
     for _, m in ipairs(G.mons) do if m.def.ai == "boss" then p.x, p.y = m.x + 1, m.y end end
@@ -85,6 +85,7 @@ return function(save)
     assert(m, "no foe to duel")
     G.mons = { m }; G.monAt = { [Gen.idx(G.map, m.x, m.y)] = m }
     m.hp, m.stun, m.awake = 9999, 9999, true
+    m.affix, m.plus, m.hunter, m.echo = nil, 0, nil, nil   -- a plain foe: elite traits are tested on their own
     p.x, p.y = m.x + 1, m.y
     G.items = {}
     Game.computeFOV()
@@ -437,7 +438,9 @@ return function(save)
   Game.aimStep(1); assert(G.aim.list[G.aim.sel] == a1, "cycles round")
   local hit = {}; for _, c in ipairs(G.aim.tiles) do hit[c.x .. "," .. c.y] = true end
   assert(hit[a1.x .. "," .. a1.y], "the target is in the blast")
+  local flam = Game.FLAMMABLE; Game.FLAMMABLE = {}   -- the flask's own blast only: no fire spreading through the grass
   assert(Game.aimFire() and not Game.aiming() and oil.n == 1 and G.turn == t0 + 1, "throwing takes the flask and the turn")
+  Game.FLAMMABLE = flam
   assert(a1.hp < 50 and (hit[a2.x .. "," .. a2.y] and a2.hp < 50 or a2.hp == 50), "everything in the four squares burns, nothing else")
   Game.useItem(oil); Game.aimCancel(); assert(not Game.aiming() and oil.n == 1, "back puts it away")
   G.mons, G.monAt = {}, {}
@@ -583,6 +586,285 @@ return function(save)
   p.hp = 3; Game.hurt(99, "test", true)
   assert(p.hp == 1 and not G.dead and not Game.has("ankh"), "the Ankh takes a killing blow")
   Game.hurt(99, "test", true); assert(G.dead, "but only one")
+  -- NEW MECHANICS (docs/gameplay-systems.md section 11) ---------------------
+  local function at(x, y) return Gen.get(G.map, x, y) end
+  local function put(x, y, t) Gen.set(G.map, x, y, t) end
+  local function under(m) return G.monAt[Gen.idx(G.map, m.x, m.y)] == m end
+  -- FURY: five landed blows send the Warrior Berserk: free strikes, +2 damage, no brace; it fades
+  sx, sy = fresh(1, "warrior")
+  equip("sword")
+  m = foe("rat", sx + 5, sy); m.stun = 99; Game.computeFOV()
+  for k = 1, Game.FURY_MAX - 1 do Game.act(-1, 0); assert(p.fury == k and not Game.berserk(), "a pip of Fury per blow") end
+  Game.act(-1, 0)
+  assert(Game.berserk() and p.berserk == Game.BERSERK_TURNS and p.fury == 0, "a full bar: Berserk")
+  p.en = 0; hp0 = m.hp; Game.act(-1, 0)
+  assert(p.en == 0 and hp0 - m.hp >= D.items.sword.dmg[1] + Game.BERSERK_DMG, "berserk blows cost nothing and hit harder")
+  equip("shield"); Game.wait(); assert(not p.brace, "no bracing while berserk")
+  for _ = 1, Game.BERSERK_TURNS do Game.wait() end
+  assert(not Game.berserk(), "berserk fades")
+  p.fury, p.furyIdle = 3, 0
+  for _ = 1, Game.FURY_DECAY do Game.wait() end
+  assert(p.fury == 2, "a pip fades for every few turns out of the fight")
+  -- Bandolier: a dagger thrown while Berserk pins the foe
+  assert(Game.addItem(Game.newItem("bandolier")) and Game.addItem(Game.newItem("dagger", 3)))
+  m.stun = 0; m.hp = 999
+  G.monAt[Gen.idx(G.map, m.x, m.y)] = nil; m.x = p.x - 4; G.monAt[Gen.idx(G.map, m.x, m.y)] = m; m.stun = 99
+  Game.computeFOV(); p.berserk, p.en = 2, 5
+  Game.throw(); assert((m.root or 0) >= 1, "the Bandolier pins")
+  sx, sy = fresh(1, "mage"); equip("dagger")
+  m = foe("rat", sx + 5, sy); m.stun = 99; Game.computeFOV()
+  for _ = 1, 6 do Game.act(-1, 0) end
+  assert(p.fury == 0 and not Game.berserk(), "only the Warrior has Fury")
+
+  -- FIRE: it spreads through grass, burns it to ash, burns foes and the hero; water puts it out
+  sx, sy = fresh()
+  local fl = Game.FLAMMABLE.grass; Game.FLAMMABLE.grass = 1
+  put(sx, sy, "grass"); put(sx + 1, sy, "grass")
+  assert(Game.ignite(sx, sy) and Game.burningAt(sx, sy), "grass catches")
+  assert(not Game.ignite(sx, sy - 99), "nothing off the map")
+  Game.wait()
+  assert(Game.burningAt(sx + 1, sy), "fire spreads to grass")
+  for _ = 1, Game.FIRE_TURNS do Game.wait() end
+  assert(at(sx, sy) == "ash", "burnt grass is ash")
+  Game.FLAMMABLE.grass = fl
+  G.fire = {}
+  m = foe("rat", sx + 2, sy); m.stun = 99; hp0 = m.hp
+  G.fire[Gen.idx(G.map, m.x, m.y)] = 3
+  Game.wait(); assert(m.hp < hp0 and (m.burn or 0) > 0, "a foe in the flames burns")
+  G.fire = {}
+  local ix = Gen.idx(G.map, p.x, p.y)
+  G.fire[ix] = 3; p.wet = 0; hp0 = p.hp
+  Game.wait(); assert(p.hp < hp0 and p.burn == Game.BURN_TURNS, "the hero catches fire")
+  G.fire = {}; put(p.x, p.y, "water")
+  Game.wait(); assert(p.burn == 0 and p.wet == Game.WET_TURNS, "water puts it out")
+  G.fire[ix] = 3; hp0 = p.burn
+  -- oil sets its squares alight
+  put(p.x, p.y, "grass")
+  m = foe("rat", sx + 2, sy); Game.computeFOV()
+  local oil2 = Game.newItem("oil", 1); assert(Game.addItem(oil2))
+  G.fire = {}
+  assert(Game.useItem(oil2) and Game.aimFire())
+  local lit = false; for _ in pairs(G.fire) do lit = true end
+  assert(lit, "oil leaves its squares burning")
+
+  -- ELITE AFFIXES
+  sx, sy = fresh()
+  m = foe("rat", sx + 5, sy); m.stun = 99; m.affix = {}
+  Game.rollAffixes(m, 2); local na = 0; for _ in pairs(m.affix) do na = na + 1 end
+  assert(na == 2 and Game.monName(m) ~= m.def.name, "two named traits at +2")
+  m.affix = { ironhide = true }; hp0 = m.hp
+  Game.act(-1, 0); assert(m.hp == hp0, "Ironhide shrugs off the first blow")
+  Game.act(-1, 0); assert(m.hp < hp0, "but not the next")
+  m.affix = { vampiric = true }; m.stun = 0; m.hp = 500
+  for _ = 1, 10 do p.hp = p.maxhp; Game.wait(); if p.hp < p.maxhp then break end end
+  assert(m.hp > 500, "Vampiric heals on a hit")
+  m.affix = { thieving = true }; p.gold = 100
+  for _ = 1, 10 do p.hp = p.maxhp; Game.wait(); if p.gold < 100 then break end end
+  assert(p.gold < 100 and m.loot == 100 - p.gold and m.flee, "Thieving steals and runs")
+  local loot = m.loot
+  G.monAt[Gen.idx(G.map, m.x, m.y)] = nil; m.x, m.y = p.x - 1, p.y; G.monAt[Gen.idx(G.map, m.x, m.y)] = m
+  m.hp, m.stun, m.flee = 1, 99, nil
+  local g0 = ground("gold"); Game.act(-1, 0)
+  assert(ground("gold") - g0 >= math.floor(loot * Game.THIEF_BACK), "kill the thief: coins back with interest")
+  m = foe("rat", p.x - 1, p.y); m.affix = { splitting = true }; m.hp, m.stun = 1, 99
+  Game.act(-1, 0)
+  local kids = 0; for _, o in ipairs(G.mons) do if o.def.id == "rat" then kids = kids + 1 end end
+  assert(kids == 2, "Splitting: two halves")
+  sx, sy = fresh(1, "amazon")
+  equip("bow"); assert(Game.addItem(Game.newItem("arrows", 30)))
+  m = foe("rat", sx, sy); m.affix = { warded = true }; m.stun = 99; Game.computeFOV()
+  for _ = 1, 10 do Game.fire(); if m.hp < 999 then break end end
+  assert(m.hp < 999 and 999 - m.hp <= math.ceil(D.items.bow.dmg[2] / 2) + 1, "Warded halves shots")
+  sx, sy = fresh()
+  m = foe("rat", sx, sy); m.affix = { swift = true }; Game.computeFOV()
+  Game.wait(); assert(m.x == sx + 2, "Swift moves twice")
+  m.affix = { burning = true }; local ox = m.x
+  Game.wait(); assert(Game.burningAt(ox, sy) or Game.burningAt(ox + 1, sy), "Burning leaves fire behind")
+
+  -- OMENS: none on the first floor; each one changes its floor
+  G = Game.newRun(save, 1); p = G.p
+  Game.forceOmen = "fever"; Game.enter(1); assert(not G.omen, "no omen on depth 1")
+  Game.enter(2); assert(G.omen and G.omen.id == "fever" and Game.goldMul() == 2, "Gold Fever")
+  Game.forceOmen = "pedlar"; Game.enter(3)
+  local shop = false; for _, t in ipairs(G.map.t) do if t == "merchant" then shop = true end end
+  local it = Game.newItem("sword"); local cheap = Game.price(it)
+  Game.forceOmen = "blackout"; Game.enter(3)
+  for _, t in ipairs(G.map.t) do assert(t ~= "torch" and t ~= "brazier", "Blackout: no torch burns") end
+  assert(shop and cheap < Game.price(it), "Quiet Pedlar: one is here, and cheaper")
+  Game.forceOmen = "hunted"; Game.enter(3)
+  local hunter; for _, o in ipairs(G.mons) do if o.hunter then hunter = o end end
+  assert(hunter and hunter.awake and hunter.plus == 2, "Hunted: an awake +2 hunter")
+  Game.forceOmen = "overgrown"; Game.enter(4)
+  local webs = 0; for _, t in ipairs(G.map.t) do if t == "web" then webs = webs + 1 end end
+  assert(G.omen.id == "overgrown" and webs > 10, "Overgrown: webs everywhere")
+  Game.forceOmen = "restless"
+  local rc
+  for _ = 1, 20 do
+    Game.enter(4)
+    for y = 2, G.map.h - 1 do for x = 2, G.map.w - 1 do
+      if not rc and at(x, y) == "coffin" and Gen.walk[at(x, y + 1)] and at(x, y + 1) ~= "coffin" then rc = { x = x, y = y } end
+    end end
+    if rc then break end
+  end
+  assert(rc, "a crypt with a coffin")
+  G.mons, G.monAt = {}, {}
+  p.x, p.y = rc.x, rc.y + 2; if not Gen.walk[at(p.x, p.y)] then p.y = rc.y + 1 end
+  Game.computeFOV(); Game.wait()
+  assert(G.used[Gen.idx(G.map, rc.x, rc.y)], "Restless Dead: coffins open by themselves")
+  Game.forceOmen = nil
+
+  -- DARK ALTARS: a boon and a curse
+  sx, sy = fresh()
+  equip("sword"); put(p.x - 1, p.y, "altar")
+  Game.act(-1, 0)
+  local took; for id in pairs(p.curses) do took = id end
+  assert(took, "an altar bargain is struck")
+  Game.act(-1, 0); local n2 = 0; for _ in pairs(p.curses) do n2 = n2 + 1 end
+  assert(n2 == 1, "an altar gives one bargain")
+  p.curses = {}
+  local hp1, pl = p.maxhp, p.weapon.plus
+  Game.bargain("blood"); assert(p.weapon.plus == pl + Game.BLOOD_PLUS and p.maxhp == hp1 - Game.BLOOD_HP, "Blood for Steel")
+  local en1 = p.maxen; Game.bargain("hollow"); assert(p.maxen == en1 + Game.HOLLOW_EN, "Hollow Belly")
+  local h0 = p.hunger; Game.wait(); assert(math.abs(p.hunger - h0 - Game.HOLLOW_HUNGER) < 1e-6, "and a hollow belly")
+  Game.bargain("glass"); hp0 = p.hp; Game.hurt(4, "test", true); assert(hp0 - p.hp == 6, "Glass Heart")
+  local pr = Game.price(it); Game.bargain("tongue"); assert(Game.price(it) < pr, "Gilded Tongue")
+  Game.bargain("eyes"); Game.enter(2)
+  for _, o in ipairs(G.mons) do assert(o.awake, "Eyes of the Deep: every foe awake") end
+
+  -- SECRET ROOMS: a cracked wall hides a room; three blows break it; the tablet hints at it
+  G = Game.newRun(save, 1); p = G.p
+  local sec
+  for _ = 1, 40 do Game.enter(2); if G.map.secret then sec = G.map.secret break end end
+  assert(sec, "a secret room turns up")
+  assert(at(sec.x, sec.y) == "crack" and Gen.opaque.crack and not Gen.walk.crack, "a cracked wall")
+  local dd = Gen.bfs(G.map, G.map.start.x, G.map.start.y)
+  assert(not dd[Gen.idx(G.map, sec.cells[1].x, sec.cells[1].y)], "the room can't be walked into")
+  assert(Game.secretHint(G.map.start.x, G.map.start.y) ~= "", "the tablet hints")
+  for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+    if at(sec.x + d[1], sec.y + d[2]) == "floor" then p.x, p.y = sec.x + d[1], sec.y + d[2] end
+  end
+  G.mons, G.monAt = {}, {}
+  for _ = 1, Game.CRACK_HITS do p.hp = p.maxhp; Game.act(sec.x - p.x, sec.y - p.y) end
+  assert(at(sec.x, sec.y) == "rubble" and sec.found and Game.secretHint(1, 1) == "", "the wall gives way")
+  dd = Gen.bfs(G.map, p.x, p.y)
+  assert(dd[Gen.idx(G.map, sec.cells[1].x, sec.cells[1].y)], "now the room is open")
+  if sec.kind == "hoard" then
+    local c = sec.cells[5]; p.bag = {}
+    p.x, p.y = c.x, c.y - 1
+    if not Gen.walk[at(p.x, p.y)] then p.x, p.y = c.x - 1, c.y end
+    Game.act(c.x - p.x, c.y - p.y)
+    assert(at(c.x, c.y) == "floor", "a hoard opens with no key")
+  end
+
+  -- SEALED VAULTS: the plinth seals the gates; three waves; then the prize
+  local function vaultFloor()
+    for _ = 1, 60 do G = Game.newRun(save, 1); p = G.p; Game.enter(3); if G.vault then return G.vault end end
+  end
+  local v = vaultFloor(); assert(v, "a sealed vault turns up")
+  G.mons, G.monAt = {}, {}
+  local prize = G.items[Gen.idx(G.map, v.px, v.py)]; assert(prize, "a prize on the plinth")
+  local function stepOn()
+    for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 } } do
+      local x, y = v.px + d[1], v.py + d[2]
+      if Gen.walk[at(x, y)] and not G.monAt[Gen.idx(G.map, x, y)] then p.x, p.y = x, y; Game.computeFOV(); Game.act(-d[1], -d[2]) return end
+    end
+  end
+  p.hp, p.maxhp = 999, 999
+  stepOn()
+  assert(v.state == "trial" and at(v.gates[1].x, v.gates[1].y) == "vsealed", "the gates slam shut")
+  assert(G.items[Gen.idx(G.map, v.px, v.py)] == prize, "the prize waits")
+  for wave = 1, Game.VAULT_WAVES do
+    local n = 0
+    for k = #G.mons, 1, -1 do local o = G.mons[k]; if o.vault then n = n + 1; G.monAt[Gen.idx(G.map, o.x, o.y)] = nil; table.remove(G.mons, k) end end
+    assert(n > 0 and v.wave == wave, "wave " .. wave)
+    p.hp = 999; Game.wait()
+  end
+  assert(v.state == "won" and at(v.gates[1].x, v.gates[1].y) == "vgate", "the vault yields")
+  p.bag = {}; Game.wait(); assert(not G.items[Gen.idx(G.map, v.px, v.py)], "the prize is yours")
+  v = vaultFloor(); G.mons, G.monAt = {}, {}; p.hp, p.maxhp = 999, 999
+  stepOn(); assert(v.state == "trial")
+  p.x, p.y = G.map.start.x, G.map.start.y; Game.wait()
+  assert(v.state == "lost" and not G.items[Gen.idx(G.map, v.px, v.py)] and at(v.gates[1].x, v.gates[1].y) == "vgate", "flee the vault: the prize crumbles")
+
+  -- ECHOES OF THE FALLEN: a death leaves a grave and a Revenant with your best gear
+  local esave = { legacy = {}, codex = {}, scores = {}, embers = 0 }
+  G = Game.newRun(esave, 1, "mage"); p = G.p; Game.enter(3)
+  local best = Game.newItem("sword"); best.plus = 2; assert(Game.addItem(best))
+  p.gold = 100; Game.hurt(999, "test", true)
+  local e = esave.echo and esave.echo[1]
+  assert(G.dead and e and e.depth == 3 and e.hero == "mage" and e.item.id == "sword" and e.item.plus == 2 and e.gold == 25, "a death is remembered")
+  G = Game.newRun(esave, 1, "warrior"); p = G.p; Game.enter(3)
+  local rev; for _, o in ipairs(G.mons) do if o.echo then rev = o end end
+  assert(rev and rev.def.id == "revenant" and rev.def.ai == "ranged" and G.grave and at(G.grave.x, G.grave.y) == "grave", "a grave and the Fallen Mage")
+  G.mons, G.monAt = { rev }, { [Gen.idx(G.map, rev.x, rev.y)] = rev }
+  for dy = -1, 1 do for dx = -1, 1 do
+    if (dx ~= 0 or dy ~= 0) and Gen.walk[at(rev.x + dx, rev.y + dy)] and at(rev.x + dx, rev.y + dy) ~= "grave" then p.x, p.y = rev.x + dx, rev.y + dy end
+  end end
+  rev.hp, rev.stun = 1, 99; G.items = {}; Game.computeFOV()
+  Game.act(rev.x - p.x, rev.y - p.y)
+  local back; for _, o in pairs(G.items) do if o.id == "sword" and o.plus == 2 then back = o end end
+  assert(back and not esave.echo[1] and ground("gold") >= 25, "the Revenant gives back your gear")
+
+  -- NIGHT & CAMPFIRES: a pack hunts at night and loses you in water; the undead are slow by day;
+  -- a campfire rests you to dusk or dawn for one Food
+  sx, sy = fresh()
+  G.turn = math.ceil((22 - Game.START_HOUR) * Game.TURNS_PER_HALF_DAY / 12)
+  assert(Game.night(), "22:00 is night")
+  Game.wait()
+  local pack = 0; for _, o in ipairs(G.mons) do if o.pack then pack = pack + 1 end end
+  assert(pack >= 1, "the night pack comes")
+  local packNow = pack
+  Game.wait(); pack = 0; for _, o in ipairs(G.mons) do if o.pack then pack = pack + 1 end end
+  assert(pack == packNow, "one pack a night")
+  for _, o in ipairs(G.mons) do if o.pack and cheb(o.x, o.y, p.x, p.y) <= 1 then G.monAt[Gen.idx(G.map, o.x, o.y)] = nil; o.x = o.x + 30 end end
+  put(p.x, p.y, "water"); Game.wait()
+  for _, o in ipairs(G.mons) do if o.pack and cheb(o.x, o.y, p.x, p.y) > 1 then assert(not o.awake and o.forgot, "water breaks the trail") end end
+  sx, sy = fresh(); G.turn = 0; assert(Game.sunlit())
+  m = foe("skel", sx + 2, sy); Game.computeFOV()
+  Game.wait(); Game.wait()
+  assert(m.x == sx + 3, "the undead are sluggish by day")
+  sx, sy = fresh(); G.turn = 0
+  put(p.x, p.y, "camp"); assert(Game.addItem(Game.newItem("food", 1)))
+  local amb = Game.CAMP_AMBUSH; Game.CAMP_AMBUSH = 0
+  p.hp = 1; local t1 = G.turn
+  Game.wait()
+  assert(p.hp == p.maxhp and not Game.has("food") and G.turn > t1 + 80 and Game.clock() >= 19, "camp until dusk: rested")
+  assert(not Game.camp(), "one rest per fire")
+  sx, sy = fresh(); G.turn = 0; put(p.x, p.y, "camp"); assert(Game.addItem(Game.newItem("food", 1)))
+  Game.CAMP_AMBUSH = 1; Game.camp(); Game.CAMP_AMBUSH = amb
+  pack = 0; for _, o in ipairs(G.mons) do if o.pack then pack = pack + 1 end end
+  assert(pack >= 1, "an ambush at the fire")
+
+  -- BOULDERS: shove one a tile; it crushes a foe, fills water, won't go through walls
+  sx, sy = fresh()
+  local bx = p.x - 1
+  put(bx, sy, "rock"); put(bx - 1, sy, "grass"); local e0 = p.en
+  Game.act(-1, 0)
+  assert(at(bx - 1, sy) == "rock" and Gen.walk[at(bx, sy)] and p.x == bx + 1 and p.en == e0 - Game.PUSH_EN, "a shove rolls it a tile")
+  p.x = bx
+  m = foe("rat", bx - 2, sy); m.stun = 99; hp0 = m.hp
+  Game.act(-1, 0)
+  assert(m.hp == hp0 - Game.CRUSH - G.depth and at(bx - 1, sy) == "rock", "it crushes a foe")
+  G.monAt[Gen.idx(G.map, m.x, m.y)] = nil; G.mons = {}
+  put(bx - 2, sy, "water")
+  Game.act(-1, 0)
+  assert(at(bx - 2, sy) == "floor" and Gen.walk[at(bx - 1, sy)], "it fills a pool")
+  put(bx - 1, sy, "rock"); put(bx - 2, sy, "wall"); local t2 = G.turn
+  Game.act(-1, 0); assert(G.turn == t2 and at(bx - 1, sy) == "rock", "a wall stops it, no turn spent")
+
+  -- RELICS for The Hook and the Amazon
+  sx, sy = fresh(1, "hook")
+  assert(Game.hookRange() == Game.HOOK_RANGE)
+  assert(Game.addItem(Game.newItem("barbline")) and Game.hookRange() == Game.BARB_RANGE, "the Barbed Line reaches further")
+  sx, sy = fresh(1, "amazon"); equip("bow"); assert(Game.addItem(Game.newItem("arrows", 40)) and Game.addItem(Game.newItem("huntknife")))
+  m = foe("rat", sx, sy); m.stun = 99; Game.computeFOV()
+  local hits = 0
+  for _ = 1, 20 do local h0 = m.hp; Game.fire(); if m.hp < h0 then hits = hits + 1 end end
+  assert(hits == 20, "the Huntress Knife never misses")
+  G.hero = "hook"; G.depth = 6; local seenR = {}
+  for _ = 1, 2000 do seenR[Game.rollLoot(true).id] = true end
+  assert(seenR.barbline and seenR.reel, "The Hook finds his relics")
+
   -- kill cams: every weapon's strike composes with all three styles, and the
   -- director's tracks are well formed (cine.lua never touches game state)
   local kc = require("cine").selfCheck()

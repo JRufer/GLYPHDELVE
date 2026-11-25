@@ -9,7 +9,8 @@ local G -- current run state
 Game.fx = { float = function() end, burst = function() end, shake = function() end, shot = function() end, sfx = function() end,
   kill = function() return false end, die = function() return false end, levelup = function() end,
   ankh = function() return false end, win = function() end, grapple = function() return false end,
-  chest = function() return false end, shrine = function() end, door = function() end }
+  chest = function() return false end, shrine = function() end, door = function() end,
+  berserk = function() end, vault = function() end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -39,7 +40,11 @@ function Game.itemGlyph(it)
   if it.id == "gold" then return D.G.COIN, C.gold end
   local d = D.items[it.id]; return d.g, d.col
 end
-function Game.monName(m) return m.def.name .. (m.plus > 0 and (" +" .. m.plus) or "") end
+function Game.monName(m)
+  local pre = ""
+  if m.affix then for _, a in ipairs(D.affixes) do if m.affix[a.id] then pre = pre .. a.name .. " " end end end
+  return pre .. m.def.name .. (m.plus > 0 and (" +" .. m.plus) or "")
+end
 
 function Game.msg(s) G.message = s; G.msgT = 4; table.insert(G.log, 1, s); G.log[9] = nil end
 local msg = Game.msg
@@ -112,8 +117,12 @@ function Game.price(it)
   local d = D.items[it.id]
   local base = (d.kind == "use" or d.kind == "ammo" or d.kind == "key") and Game.PRICE_CHEAP or Game.PRICE_GEAR
   local plus = it.plus or 0
-  return base + G.depth * Game.PRICE_PER_DEPTH + (Game.PLUS_PRICE[plus] or 0) + (plus >= 2 and G.depth * Game.PRICE_PLUS2_DEPTH or 0)
+  local v = base + G.depth * Game.PRICE_PER_DEPTH + (Game.PLUS_PRICE[plus] or 0) + (plus >= 2 and G.depth * Game.PRICE_PLUS2_DEPTH or 0)
+  if G.omen and G.omen.id == "pedlar" then v = v * Game.QUIET_PEDLAR end   -- the Quiet Pedlar omen
+  if G.p and G.p.curses and G.p.curses.tongue then v = v * Game.TONGUE_PRICE end   -- the Gilded Tongue bargain
+  return math.floor(v + 0.5)
 end
+Game.QUIET_PEDLAR, Game.TONGUE_PRICE = 0.8, 0.5
 
 -- 10 slots, +2 per Packrat rank, +4 with the Delver's Pack (max 20)
 Game.PACK_SLOTS = 4
@@ -191,7 +200,7 @@ end
 -- Tiles that can be walked to from (x, y) without leaving the 7x7 block win, so
 -- loot does not land on the far side of a wall. If none is free it takes any
 -- free tile, searching further out, and returns nil only if there is none.
-local DROP_ON = { floor = true, grass = true, rubble = true, dooropen = true, beach = true }
+local DROP_ON = { floor = true, grass = true, rubble = true, dooropen = true, beach = true, ash = true }
 local DROP_R, DROP_FAR = 3, 6
 local function dropNear(x, y, it)
   local m = G.map
@@ -306,6 +315,10 @@ function Game.computeFOV()
   for _, s in ipairs(G.sources) do
     if math.abs(s.x - p.x) < 20 and math.abs(s.y - p.y) < 14 then addSource(s.x, s.y, s.r, s.p) end
   end
+  for i in pairs(G.fire) do   -- flames light what's around them
+    local fx, fy = (i - 1) % G.map.w + 1, math.floor((i - 1) / G.map.w) + 1
+    if math.abs(fx - p.x) < 20 and math.abs(fy - p.y) < 14 then addSource(fx, fy, Game.FIRE_LIGHT_R, 0.85) end
+  end
   for i, it in pairs(G.items) do   -- a Hooded Lantern set down on the floor stays lit
     if it.id == "lantern" and not it.closed then
       addSource((i - 1) % G.map.w + 1, math.floor((i - 1) / G.map.w) + 1, Game.LANTERN_FLOOR_R, 0.9)
@@ -347,6 +360,12 @@ function Game.enter(depth)
   G.mons, G.monAt, G.items, G.seen, G.vis, G.light, G.trapSeen, G.shops, G.used = {}, {}, {}, {}, {}, {}, {}, {}, {}
   G.smoke, G.snares, G.salt, G.lure = {}, {}, nil, nil   -- smoke clouds, set snares, a salt ring, a ringing bell
   G.toxic, G.aim = {}, nil   -- the poisoned part of the smoke (Poison Bomb); an oil flask being aimed
+  G.fire, G.cracks, G.altars = {}, {}, {}   -- burning tiles (turns left), blows a cracked wall has taken, each altar's offer
+  G.vault, G.grave = nil, nil
+  G.omen = Game.rollOmen(m)   -- before the spawns: some omens change them
+  if G.omen and G.omen.id == "blackout" then   -- every torch out, every brazier cold
+    for i, t in ipairs(m.t) do if t == "torch" then m.t[i] = "wall" elseif t == "brazier" then m.t[i] = "statue" end end
+  end
   G.sources = {}
   for y = 1, m.h do for x = 1, m.w do
     local t = m.t[idx(x, y)]
@@ -354,7 +373,9 @@ function Game.enter(depth)
     elseif t == "mushroom" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.6 }
     elseif t == "lava" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.8 }
     elseif t == "brazier" then G.sources[#G.sources + 1] = { x = x, y = y, r = 5, p = 0.9 }
-    elseif t == "shrine" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.7 } end
+    elseif t == "shrine" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.7 }
+    elseif t == "altar" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.65 }
+    elseif t == "camp" then G.sources[#G.sources + 1] = { x = x, y = y, r = 5, p = 0.9 } end
   end end
   local p = G.p
   p.x, p.y, p.rx, p.ry = m.start.x, m.start.y, m.start.x, m.start.y
@@ -383,16 +404,21 @@ function Game.enter(depth)
       local c = nextFree(9)
       if c then
         local r = rnd()
-        spawnMon(pool[rnd(#pool)], c.x, c.y, r < 0.03 and 2 or (r < 0.14 and 1 or 0))
+        local mo = spawnMon(pool[rnd(#pool)], c.x, c.y, r < 0.03 and 2 or (r < 0.14 and 1 or 0))
+        if mo.plus > 0 then Game.rollAffixes(mo) end   -- elites carry a named trait (two at +2)
       end
     end
+    Game.omenSpawns(pool, nextFree)
   end
   for _ = 1, 5 + rnd(3) do local c = nextFree(4); if c then G.items[idx(c.x, c.y)] = rollLoot() end end
-  for _ = 1, 6 do local c = nextFree(4); if c then G.items[idx(c.x, c.y)] = { id = "gold", n = rnd(4, 9) + depth * 2 } end end
+  for _ = 1, 6 do local c = nextFree(4); if c then G.items[idx(c.x, c.y)] = { id = "gold", n = (rnd(4, 9) + depth * 2) * Game.goldMul() } end end
+  Game.setupFloor(nextFree)   -- omen features, the secret room, the sealed vault, a fallen hero's grave
   G.areaT = 5
   G.snap = true
+  if G.p.curses.eyes then Game.chart(); for _, mo in ipairs(G.mons) do mo.awake = true end end   -- Eyes of the Deep
   Game.computeFOV()
   msg(m.name)
+  if G.omen then msg("Omen: " .. G.omen.name .. ". " .. G.omen.desc) end
   Game.fx.sfx("stairs")
 end
 
@@ -405,7 +431,8 @@ function Game.newRun(save, level, hero)
   G = { save = save, legacy = lg, turn = 0, log = {}, message = "", msgT = 0, kills = 0, level = level or 1, hero = h.id }
   local p = { hp = h.hp + 4 * (lg.vigor or 0), en = h.en + (lg.stamina or 0), lv = 1, xp = 0, gold = 0, hunger = 0,
     bag = {}, poison = 0, slow = 0, regen = 0, burn = 0, enTick = 0, brace = false, flash = 0, hop = 0,
-    relics = {}, mana = h.mana or 0, maxMana = h.mana or 0, manaTick = 0, hero = h.id }
+    relics = {}, mana = h.mana or 0, maxMana = h.mana or 0, manaTick = 0, hero = h.id,
+    fury = 0, furyIdle = 0, berserk = 0, wet = 0, curses = {} }
   p.maxhp, p.maxen = p.hp, p.en
   G.p = p
   for i, id in ipairs(h.kit) do
@@ -496,6 +523,7 @@ local function killMon(m)
     m.arrows = nil
   end
   G.kills = G.kills + 1
+  Game.onKill(m)   -- affixes, revenants, hunters, vault waves, Fury (NEW MECHANICS below)
   -- unfilmed: it bursts where it stood, once any shot still flying at it lands
   if not filmed then Game.fx.burst(m.x, m.y, m.def.g, m.def.col, nil, { id = m.def.id, rx = m.rx, ry = m.ry, boss = m.def.ai == "boss" }) end
   msg(Game.monName(m) .. " died")
@@ -507,7 +535,7 @@ local function killMon(m)
     Game.fx.shake(8)
   else
     local r = rnd()
-    if r < 0.30 then dropNear(m.x, m.y, { id = "gold", n = rnd(3, 8) + G.depth * 2 + m.plus * 10 })
+    if r < 0.30 then dropNear(m.x, m.y, { id = "gold", n = (rnd(3, 8) + G.depth * 2 + m.plus * 10) * Game.goldMul() })
     elseif r < 0.42 + m.plus * 0.3 then dropNear(m.x, m.y, m.plus > 0 and rnd() < 0.4 and Game.newItem("key") or rollLoot()) end
   end
 end
@@ -522,8 +550,25 @@ function Game.sneaking() return G and G.p and G.p.sneak or false end
 
 -- true while The Hook's free critical lands (set by attack): hurtMon marks the hit for the kill cam
 local critHit = false
+local RANGED_KIND = { bow = true, wand = true, throw = true, oil = true, reflect = true }
+local NO_CRIT_KIND = { fire = true, boulder = true }   -- the world's blows never roll a kill cam
 local function hurtMon(m, dmg, quiet)
-  m.lastDmg, m.lastSneak = dmg, not m.awake or critHit
+  local kind = hitCtx and hitCtx.kind
+  if m.affix then
+    if m.affix.burning and kind == "fire" then return false end
+    if m.affix.ironhide then   -- shrugs off the first blow, then takes 1 less
+      if not m.shrugged then
+        m.shrugged, m.flash, m.awake, m.forgot = true, 0.18, true, nil
+        Game.fx.float(m.x, m.y, "SHRUG", C.steel)
+        if not quiet then Game.fx.sfx("block") end
+        return false
+      end
+      dmg = math.max(1, dmg - 1)
+    end
+    if m.affix.warded and RANGED_KIND[kind] then dmg = math.max(1, math.floor(dmg / 2)) end
+  end
+  if G.p.curses.glass and kind ~= "poison" and kind ~= "fire" then dmg = math.ceil(dmg * Game.GLASS) end
+  m.lastDmg, m.lastSneak = dmg, (not m.awake or critHit) and not NO_CRIT_KIND[kind]
   m.hp = m.hp - dmg
   m.flash = 0.18
   m.awake, m.forgot = true, nil
@@ -594,6 +639,7 @@ local function knockBack(m, dx, dy)
     local t = tile(nx, ny)
     local o = monAt(nx, ny)
     if nx < 1 or ny < 1 or nx > G.map.w or ny > G.map.h or not Gen.walk[t] or t == "door" or o or (nx == p.x and ny == p.y) then
+      if t == "crack" then Game.breakCrack(nx, ny) end   -- a hollow wall gives way under the slam
       Game.fx.float(m.x, m.y - 0.6, "SLAM", C.orange)
       Game.fx.shake(3)
       local dead = hurtMon(m, Game.KNOCK_SLAM, true)
@@ -617,13 +663,40 @@ local function knockBack(m, dx, dy)
   elseif G.snares[i] then springSnare(m, i) end
 end
 
+-- FURY: the Warrior's own resource. A pip for every blow he lands, every blow
+-- that lands on him (blocked or not) and every kill; one fades for every
+-- FURY_DECAY turns out of the fight. A full bar sends him BERSERK for
+-- BERSERK_TURNS turns: striking, throwing and shoving cost no energy and hit
+-- BERSERK_DMG harder, but he can't brace a shield.
+Game.FURY_MAX, Game.FURY_DECAY = 5, 3
+Game.BERSERK_TURNS, Game.BERSERK_DMG = 4, 2
+Game.PIN_TURNS = 2   -- Bandolier: a dagger thrown while Berserk pins the foe
+local function furyGain(n)
+  local p = G.p
+  if not Game.hero().fury or p.berserk > 0 or G.dead then return end
+  p.fury = p.fury + n
+  p.furyHit = true
+  if p.fury >= Game.FURY_MAX then
+    p.fury, p.berserk, p.berserkFresh = 0, Game.BERSERK_TURNS, true
+    msg("Fury takes you. BERSERK")
+    Game.fx.float(p.x, p.y - 0.6, "BERSERK", C.red)
+    Game.fx.burst(p.x, p.y, "*", C.red, 3)
+    Game.fx.shake(5)
+    Game.fx.sfx("level")
+    Game.fx.berserk()
+  end
+end
+Game.furyGain = furyGain
+function Game.berserk() return G and G.p and (G.p.berserk or 0) > 0 or false end
+
 -- crit: The Hook's follow-through on a foe his grapple dragged in. Free (no
--- energy), double damage, and it counts as a critical for the kill cam.
+-- energy), double damage (triple with Reel Strike), and it counts as a critical for the kill cam.
 local function attack(m, dx, dy, crit)
   local p = G.p
   local w = p.weapon
   local wd = w and D.items[w.id]
-  local cost = crit and 0 or (wd and wd.en or 1)
+  local cost = (crit or Game.berserk()) and 0 or (wd and wd.en or 1)
+  local fierce = Game.berserk() and Game.BERSERK_DMG or 0
   p.lunge = { dx = dx, dy = dy, t = Game.LUNGE_T }
   hitCtx = { kind = "melee", weapon = w and w.id, dx = dx, dy = dy }
   local tired = p.en < cost
@@ -632,10 +705,10 @@ local function attack(m, dx, dy, crit)
   p.sneak = false -- steel on bone is not quiet
   local function roll(target)
     local dmg = wd and rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) or rnd(1, 2)
-    dmg = dmg + math.floor((p.lv - 1) / 2) + (Game.hero().melee or 0)
+    dmg = dmg + math.floor((p.lv - 1) / 2) + (Game.hero().melee or 0) + fierce
     if tired then dmg = math.max(1, math.floor(dmg / 2)) end
     if crit and target == m then
-      dmg = dmg * 2; Game.fx.float(target.x, target.y - 0.9, "CRITICAL", C.gold)
+      dmg = dmg * (Game.relic("reel") and 3 or 2); Game.fx.float(target.x, target.y - 0.9, "CRITICAL", C.gold)
     elseif not target.awake then
       if wd and w.id == "dagger" then dmg = dmg * 3; Game.fx.float(target.x, target.y - 0.6, "SNEAK", C.yellow)
       else dmg = dmg * 2; Game.fx.float(target.x, target.y - 0.6, "FIRST STRIKE", C.yellow) end
@@ -660,6 +733,7 @@ local function attack(m, dx, dy, crit)
     end
   end
   if w then wearWeapon(w, "weapon") end
+  furyGain(1)
 end
 
 function Game.armor()
@@ -672,6 +746,7 @@ end
 local function hurtPlayer(dmg, source, pierce, from)
   if G.dead then return end   -- already fallen this turn (starvation, then poison): one death, one cause
   local p = G.p
+  if p.curses.glass then dmg = math.ceil(dmg * Game.GLASS) end   -- Glass Heart
   if not pierce then
     local sd = p.shield and D.items[p.shield.id]
     -- Bronze Mirror, braced: a projectile goes back the way it came
@@ -690,9 +765,11 @@ local function hurtPlayer(dmg, source, pierce, from)
       Game.fx.float(p.x, p.y, "BLOCK", C.cyan)
       Game.fx.sfx("block")
       wearWeapon(p.shield, "shield")
+      furyGain(1)
       return
     end
     dmg = math.max(1, dmg - Game.armor())
+    furyGain(1)
   end
   p.hp = p.hp - dmg
   p.flash = 0.2
@@ -718,6 +795,7 @@ local function hurtPlayer(dmg, source, pierce, from)
     p.hp = 0
     G.dead = true
     G.cause = source
+    Game.recordEcho()   -- the next run of this level finds their grave
     -- the death cinematic (cine.lua) films the fall; from = the attacker, when there is one
     local dx, dy = 0, 0
     if from then dx, dy = p.x - from.x, p.y - from.y end
@@ -748,6 +826,7 @@ local function monFree(x, y, m)
     if t == "door" then return false end   -- foes never open doors, whatever draws them (a chase, an alarm, a lure)
     if t == "lava" and not m.def.lavaproof and m.def.ai ~= "boss" then return false end
     if t == "surf" and m.def.noSurf then return false end
+    if G.fire[idx(x, y)] and not Game.fireproof(m) then return false end   -- foes won't walk into flames
   end
   if G.monAt[idx(x, y)] then return false end
   if x == G.p.x and y == G.p.y then return false end
@@ -755,6 +834,7 @@ local function monFree(x, y, m)
 end
 
 local function monMove(m, nx, ny)
+  local ox, oy = m.x, m.y
   G.monAt[idx(m.x, m.y)] = nil
   if m.def.ai == "web" and rnd() < 0.2 and tile(m.x, m.y) == "floor" then setTile(m.x, m.y, "web") end
   m.x, m.y = nx, ny
@@ -768,6 +848,9 @@ local function monMove(m, nx, ny)
   end
   if G.snares[idx(nx, ny)] then springSnare(m, idx(nx, ny)) end
   if G.toxic[idx(nx, ny)] then Game.poisonMon(m) end
+  if m.affix and m.affix.burning then Game.ignite(ox, oy, Game.TRAIL_TURNS, true) end   -- a Burning elite leaves flames behind
+  local t = tile(nx, ny)
+  if (t == "water" or t == "surf") and (m.burn or 0) > 0 then m.burn = nil end
 end
 
 -- DOORS ---------------------------------------------------------------------------
@@ -868,15 +951,32 @@ end
 
 local function monAttack(m)
   local p = G.p
-  local dmg = rnd(m.def.dmg[1], m.def.dmg[2]) + m.plus + math.floor(G.depth / 3)
+  local dmg = rnd(m.def.dmg[1], m.def.dmg[2]) + m.plus + math.floor(G.depth / 3) + (Game.omen("fever") and 1 or 0)
   m.lunge = { dx = p.x - m.x, dy = p.y - m.y, t = Game.LUNGE_T }
   local hp0 = p.hp
   hurtPlayer(dmg, Game.monName(m), nil, m)
+  Game.affixHit(m, hp0 - p.hp)
   if p.hp < hp0 and not G.dead then
     if m.def.poison and rnd() < Game.BITE_CHANCE then p.poison = p.poison + Game.BITE_POISON; msg("Poisoned") end
     if m.def.slow and rnd() < Game.BITE_CHANCE then p.slow = p.slow + Game.SPORE_SLOW; msg("Spores slow you") end
     if m.def.drain and p.en > 0 and not (Game.salted(m.x, m.y) and rnd() < 0.5) then p.en = p.en - 1; msg("The Wraith drinks your vigor") end
   end
+end
+
+-- a Thieving elite that got its coins runs: the step that takes it furthest from the hero
+local function monFlee(m)
+  if (m.root or 0) > 0 then return end
+  local best, bx, by = G.pdist[idx(m.x, m.y)] or 0, nil, nil
+  for dy = -1, 1 do for dx = -1, 1 do
+    if dx ~= 0 or dy ~= 0 then
+      local nx, ny = m.x + dx, m.y + dy
+      if monFree(nx, ny, m) then
+        local d = G.pdist[idx(nx, ny)] or 0
+        if d > best then best, bx, by = d, nx, ny end
+      end
+    end
+  end end
+  if bx then monMove(m, bx, by) end
 end
 
 local function monAct(m)
@@ -885,6 +985,7 @@ local function monAct(m)
   local d = cheb(m.x, m.y, p.x, p.y)
   local sees = G.vis[idx(m.x, m.y)]
   local ai = m.def.ai
+  if (m.flee or 0) > 0 then m.flee = m.flee - 1; monFlee(m) return end
   if d <= 1 then monAttack(m) return end
   if m.lured and G.lure then   -- an alarm snare's bell: go see, unless the hero is right there
     if sees and d <= 3 then m.lured = nil
@@ -905,6 +1006,7 @@ local function monAct(m)
   if (ai == "ranged" or ai == "boss") and sees and d <= 6 and rnd() < (ai == "boss" and 0.35 or 0.65) then
     Game.fx.shot(m.x, m.y, p.x, p.y, m.def.shot or "*", m.def.col,
       m.def.fire and "fire" or nil)   -- the Cinder Imp and the Warden spit fire
+    if m.def.fire and rnd() < Game.FIRE_SHOT_IGNITE then Game.ignite(p.x, p.y) end   -- and it can catch the grass at your feet
     if m.def.venom and rnd() < m.def.venom then -- venom in the eyes
       local hp0 = p.hp
       if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]), Game.monName(m), nil, m) end
@@ -947,6 +1049,7 @@ local function monstersTurn()
       local mi = idx(m.x, m.y)
       if m.awake and (G.smoke[mi] or (G.smoke[idx(p.x, p.y)] and d0 > 1 and not G.vis[mi])) then Game.forget(m) end
       if G.toxic[mi] then Game.poisonMon(m) end   -- a Poison Bomb's cloud
+      if m.hunter and not m.awake and not m.forgot then m.awake = true end   -- the Hunted omen's elite never sleeps
       if m.stun > 0 then m.stun = m.stun - 1
       elseif m.forgot and not m.awake then
         -- a foe that lost the hero in smoke picks the trail up again only by sight, never by noise
@@ -960,16 +1063,22 @@ local function monstersTurn()
         local l = p.lantern
         if l and l.closed then sneak = sneak * 0.5
         elseif l and d <= Game.lightRadius() then sneak = sneak * 1.5 end
+        if Game.night() then sneak = sneak * Game.NIGHT_WAKE end   -- the surface at night: light sleepers
+        if Game.omen("silent") then sneak = sneak * 0.5 end
         local heard = not p.sneak and (d <= 1 or (G.vis[idx(m.x, m.y)] and d <= 7 and rnd() < sneak))
         if heard or G.alarm then
           m.awake = true
           if G.vis[idx(m.x, m.y)] then Game.fx.float(m.x, m.y - 0.5, "!", C.yellow) end
         elseif rnd() < 0.15 then monWander(m) end
       else
-        local slow = m.def.ai == "slow"
-        if not (slow and m.tick % 2 == 0) then
-          monAct(m)
-          if m.def.fast and not G.dead and m.hp > 0 then monAct(m) end
+        -- slow foes act every other turn; the undead under an open sky by day, half as often again
+        local every = (m.def.ai == "slow" and 2 or 1) * ((m.def.undead and Game.sunlit()) and 2 or 1)
+        if every == 1 or m.tick % every == 1 then
+          if (m.burn or 0) > 0 and m.def.ai ~= "boss" and rnd() < 0.5 then monWander(m)   -- on fire: it thrashes about
+          else
+            monAct(m)
+            if (m.def.fast or (m.affix and m.affix.swift)) and not G.dead and m.hp > 0 then monAct(m) end
+          end
         end
       end
       if (m.root or 0) > 0 then m.root = m.root - 1 end
@@ -988,10 +1097,11 @@ local function hungerName(h)
 end
 Game.hungerName = function() return hungerName(G.p.hunger) end
 
+local worldTick, burnPlayer   -- NEW MECHANICS, below
 local function endTurn()
   local p = G.p
   G.turn = G.turn + 1
-  p.hunger = p.hunger + (has("leaf") and 0.6 or 1)
+  p.hunger = p.hunger + (has("leaf") and 0.6 or 1) * (p.curses.hollow and Game.HOLLOW_HUNGER or 1)
   local hn = hungerName(p.hunger)
   if hn ~= p.lastHunger then p.lastHunger = hn; if hn then msg("You are " .. hn:lower()) end end
   if p.hunger > Game.STARVING and G.turn % 3 == 0 then hurtPlayer(1, "starvation", true) end
@@ -1000,6 +1110,7 @@ local function endTurn()
   if has("moss") and G.turn % 6 == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
   if p.hunger <= Game.HUNGRY and G.turn % 14 == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
   if tile(p.x, p.y) == "lava" then hurtPlayer(4, "lava", true); msg("The lava sears you") end
+  burnPlayer()
   if not p.attacked then
     p.enTick = p.enTick + 1
     if p.enTick >= 2 then p.enTick = 0; p.en = math.min(p.maxen, p.en + 1) end
@@ -1019,6 +1130,7 @@ local function endTurn()
   p.brace = false
   p.digging = nil
   if not G.dead then Game.poisonTick() end
+  if not G.dead then worldTick() end
   for i, v in pairs(G.smoke) do
     G.smoke[i] = v > 1 and v - 1 or nil
     if not G.smoke[i] then G.toxic[i] = nil end
@@ -1037,6 +1149,7 @@ local function pickup()
   local i = idx(p.x, p.y)
   local it = G.items[i]
   if not it then return end
+  if tile(p.x, p.y) == "plinth" and G.vault and G.vault.state ~= "won" then return end   -- the vault's prize: earned, not taken
   if D.items[it.id] and D.items[it.id].kind == "quest" then
     G.items[i] = nil; G.won = true
     Game.fx.sfx("level"); Game.fx.win(); return
@@ -1050,7 +1163,7 @@ end
 
 Game.PACK_GILDED = 0.10
 local function openChest(x, y, gilded)
-  if gilded then
+  if gilded and not (G.map.unlocked and G.map.unlocked[idx(x, y)]) then   -- a secret room's hoard needs no key
     local k = has("key")
     if not k then msg("The gilded chest is locked") return false end
     k.n = k.n - 1
@@ -1069,7 +1182,7 @@ local function openChest(x, y, gilded)
   if gilded and not G.p.pack and rnd() < Game.PACK_GILDED then dropNear(x, y, Game.newItem("pack"))
   else dropNear(x, y, rollLoot(gilded)) end
   if gilded then dropNear(x, y, rollLoot(true)) end
-  dropNear(x, y, { id = "gold", n = (gilded and 50 or 10) + rnd(5, 15) * G.depth })
+  if not G.p.curses.tongue then dropNear(x, y, { id = "gold", n = ((gilded and 50 or 10) + rnd(5, 15) * G.depth) * Game.goldMul() }) end
   msg(gilded and "The gilded chest swings open" or "Opened chest")
   -- opened on film (cine.lua A.chest: a quick lid-pop, or the gilded chest's close-up); else it just bursts
   if not Game.fx.chest({ x = x, y = y, before = near, gilded = gilded and true or false }) then Game.fx.burst(x, y, D.G.CHEST, C.brown) end
@@ -1153,23 +1266,20 @@ function Game.act(dx, dy)
   if t == "gchest" then if openChest(nx, ny, true) then endTurn() end return end
   if t == "shrine" then shrine(nx, ny) return end
   if t == "merchant" then merchant(nx, ny) return end
-  if t == "tablet" then local lore = Game.level().lore; msg(lore[(nx * 7 + ny * 13 + G.depth) % #lore + 1]) return end
+  if t == "tablet" then local lore = Game.level().lore; msg(lore[(nx * 7 + ny * 13 + G.depth) % #lore + 1] .. Game.secretHint(nx, ny)) return end
   if t == "coffin" then
     if not G.used[idx(nx, ny)] then
-      G.used[idx(nx, ny)] = true
-      if rnd() < 0.4 then
-        local sandy = Gen.sandy[G.map.biome]
-        setTile(nx, ny, "rubble"); msg(sandy and "The lid grinds aside. Linen stirs" or "Something stirs in the coffin")
-        spawnMon(D.monById[sandy and (rnd() < 0.7 and "mummy" or "scarab") or (G.depth >= 4 and "ghoul" or "skel")], nx, ny).awake = true
-      else
-        msg(Gen.sandy[G.map.biome] and "Dry linen and a gilded mask" or "Dust and old bones")
-        if rnd() < 0.5 then dropNear(p.x, p.y, { id = "gold", n = rnd(8, 20) }) end
-      end
+      Game.openCoffin(nx, ny)
       endTurn()
     else msg(Gen.sandy[G.map.biome] and "An empty sarcophagus" or "An empty coffin") end
     return
   end
   if p.digging and not Gen.walk[t] then return Game.dig(nx, ny) end
+  if t == "altar" then Game.altar(nx, ny) return end
+  if t == "crack" then Game.hitCrack(nx, ny) return end
+  if t == "grave" then msg("A fresh grave. The name scratched on it is yours") return end
+  if t == "vsealed" then msg("The vault's gate is sealed fast") return end
+  if t == "rock" then Game.push(nx, ny, dx, dy) return end
   if t == "trap" and G.trapSeen[idx(nx, ny)] and has("snarekit") and not has("feather") then
     if Game.disarm(nx, ny) then return end
   end
@@ -1199,6 +1309,7 @@ function Game.act(dx, dy)
   elseif t == "stairs" then msg(D.biomes[G.map.biome].tombDoor and "The pyramid's door. Press E to enter" or "Stairs down. Press E to descend")
   elseif t == "water" and rnd() < 0.3 then msg(D.biomes[G.map.biome].oasis and "Cool oasis water" or "You wade through cold water")
   elseif t == "surf" and rnd() < 0.25 then msg("Waves wash around your ankles") end
+  if t == "plinth" then Game.vaultStep() end
   pickup()
   endTurn()
 end
@@ -1242,12 +1353,14 @@ function Game.wait(isrepeat)
     go()
     return
   end
+  if not isrepeat and tile(p.x, p.y) == "camp" and not G.used[idx(p.x, p.y)] then Game.campMenu() return end
   if G.items[idx(p.x, p.y)] then pickup() end
-  if p.shield then p.brace = true; msg("Holding " .. Game.itemName(p.shield)) end
+  local brace = p.shield and not Game.berserk()   -- fury doesn't stand behind a shield
+  if brace then p.brace = true; msg("Holding " .. Game.itemName(p.shield)) end
   p.sneak = true -- standing still is silent
   p.en = math.min(p.maxen, p.en + 1)
   endTurn()
-  if p.shield then p.brace = true end
+  if brace then p.brace = true end
 end
 
 local function nearestFoe(range)
@@ -1287,7 +1400,7 @@ function Game.fire()
   Game.fx.sfx("bow")
   p.sneak = false   -- a bowstring is not quiet either
   if G.hero == "amazon" then m.arrows = (m.arrows or 0) + 1 end
-  if rnd() < Game.BOW_HIT then
+  if rnd() < (Game.relic("huntknife") and 1 or Game.BOW_HIT) then   -- the Huntress Knife: never a miss
     local dmg = rnd(bd.dmg[1], bd.dmg[2]) + p.bow.plus + math.floor((p.lv - 1) / 2)
     if not m.awake then dmg = dmg * 2 end
     if G.hero ~= "amazon" then m.arrows = (m.arrows or 0) + 1 end
@@ -1356,10 +1469,12 @@ function Game.throw()
   if not w and p.weapon and p.weapon.id == "dagger" then w = p.weapon end
   if not w then msg("Out of daggers") return end
   local d = D.items.dagger
-  if p.en < d.en then msg("Too tired to throw. Wait to catch your breath") return end
+  local wild = Game.berserk()
+  local cost = wild and 0 or d.en
+  if p.en < cost then msg("Too tired to throw. Wait to catch your breath") return end
   local m = nearestFoe(Game.THROW_RANGE)
   if not m then msg("No target in sight") return end
-  p.en = p.en - d.en
+  p.en = p.en - cost
   if (w.n or 1) > 1 then   -- off the top of a stack: the stack stays in hand
     w.n = w.n - 1
     w = { id = "dagger", n = 1, plus = w.plus or 0, dur = w.dur }
@@ -1380,7 +1495,7 @@ function Game.throw()
   Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
   Game.fx.sfx("swing")
   local dmg = rnd(d.dmg[1], d.dmg[2]) + (w.plus or 0) + math.floor((p.lv - 1) / 2)
-  dmg = math.max(1, math.floor(dmg * Game.THROW_MULT + 0.5))
+  dmg = math.max(1, math.floor(dmg * Game.THROW_MULT + 0.5)) + (wild and Game.BERSERK_DMG or 0)
   if not m.awake then dmg = dmg * 2; Game.fx.float(m.x, m.y - 0.6, "FIRST STRIKE", C.yellow) end
   if w.dur then w.dur = w.dur - 1 end
   if w.dur and w.dur <= 0 then
@@ -1391,7 +1506,11 @@ function Game.throw()
   end
   p.attacked = true
   p.sneak = false
-  hurtMon(m, dmg)
+  local dead = hurtMon(m, dmg)
+  if Game.relic("bandolier") then   -- daggers stoke the Fury; thrown in a rage they pin the foe
+    if wild and not dead and m.def.ai ~= "boss" then m.root = math.max(m.root or 0, Game.PIN_TURNS); Game.fx.float(m.x, m.y - 0.6, "PINNED", C.red) end
+    furyGain(1)
+  end
   if Game.daggerCount() == 0 then msg("Out of daggers") end
   endTurn()
 end
@@ -1406,6 +1525,8 @@ end
 -- they shrug it off), and a foe it drags into reach takes a free critical from
 -- his main weapon (double damage, a critical for the kill cam).
 Game.HOOK_RANGE = 6
+Game.BARB_RANGE = 8   -- with the Barbed Line (The Hook's relic)
+function Game.hookRange() return (G and G.p and Game.relic("barbline")) and Game.BARB_RANGE or Game.HOOK_RANGE end
 Game.GRAPPLE_STUN = 2
 local HOOK_LAND_BAD = { lava = true, trap = true, web = true, door = true, surf = true }
 function Game.hookHeavy(m) return m.def.heavy or m.def.ai == "boss" end   -- heavy: a flag on the D.monsters row
@@ -1418,7 +1539,7 @@ function Game.grapple(it)
   local silver = it.id == "grapple"
   local d = D.items[it.id]
   if p.en < d.en then msg("Too tired to throw. Wait to catch your breath") return false end
-  local m = nearestFoe(Game.HOOK_RANGE)
+  local m = nearestFoe(Game.hookRange())
   if not m then msg("No target in sight") return false end
   if cheb(m.x, m.y, p.x, p.y) <= 1 then msg(Game.monName(m) .. " is already within reach") return false end
   local best, bx, by = 1e9, nil, nil
@@ -1486,7 +1607,7 @@ end
 -- Use it, then move into a wall: digs it to rubble (2 energy, 1 wear). Rock,
 -- trees, pillars and (on the island) dunes and palms give way too. Never the
 -- map's edge, nor anything on a boss floor.
-Game.DIG = { wall = true, rock = true, tree = true, pillar = true, dune = true, palm = true }
+Game.DIG = { wall = true, rock = true, tree = true, pillar = true, dune = true, palm = true, crack = true, stump = true }
 Game.DIG_EN = 2
 function Game.diggable(x, y)
   if x <= 1 or y <= 1 or x >= G.map.w or y >= G.map.h then return false end
@@ -1501,7 +1622,9 @@ function Game.dig(x, y)
   if not Game.diggable(x, y) then msg("Nothing the pick can bite there") return false end
   if p.en < Game.DIG_EN then msg("Too tired to dig. Wait to catch your breath") return false end
   p.en = p.en - Game.DIG_EN
+  local crack = tile(x, y) == "crack"
   setTile(x, y, "rubble")
+  if crack then Game.breakCrack(x, y) end
   Game.fx.burst(x, y, D.G.RUBBLE or "%", C.stone)
   Game.fx.shake(3)
   Game.fx.sfx("hit")
@@ -1687,7 +1810,7 @@ function Game.aimFire()
   for _, c in ipairs(a.tiles) do
     if not Gen.opaque[tile(c.x, c.y)] then
       Game.fx.burst(c.x, c.y, D.G.FLAME, C.ember, 2)
-      if tile(c.x, c.y) == "web" then setTile(c.x, c.y, "floor") end
+      Game.ignite(c.x, c.y, Game.OIL_BURN, true)   -- the oil keeps burning, and catches what will burn
       local o = G.monAt[idx(c.x, c.y)]
       if o and o.hp > 0 then hurtMon(o, rnd(6, 10) + G.depth, true) end
     end
@@ -1766,10 +1889,7 @@ function Game.useItem(it)
   elseif id == "dew" then p.regen = p.regen + Game.DEW_TURNS; msg("A cool calm settles in")
   elseif id == "serum" then p.poison, p.slow, p.en = 0, 0, p.maxen; msg("Clarity returns")
   elseif id == "map" then
-    for i = 1, G.map.w * G.map.h do local t = G.map.t[i]; if t ~= "wall" and t ~= "tree" and t ~= "sea" then G.seen[i] = true end end
-    for y = 2, G.map.h - 1 do for x = 2, G.map.w - 1 do
-      if Gen.walk[tile(x, y)] then for dy = -1, 1 do for dx = -1, 1 do G.seen[idx(x + dx, y + dy)] = true end end end
-    end end
+    Game.chart()
     msg("The floor's shape becomes clear")
   elseif id == "blink" then
     local free = Gen.freeCells(G.map)
@@ -1853,7 +1973,10 @@ local featName = { tree = { "Tree", D.G.CHECK, C.green }, bush = { "Bush", D.G.C
   coffin = { "Coffin", "=", C.bone }, torch = { "Torch", "i", C.ember }, trap = { "Trap", "^", C.red },
   dune = { "Dune", "~", C.sand }, palm = { "Palm", "Y", C.green }, pyramid = { "Pyramid", "A", C.sand },
   obelisk = { "Obelisk", "|", C.sand }, statue = { "Statue", "&", C.sand }, brazier = { "Brazier", "u", C.ember },
-  surf = { "Surf", "~", C.cyan }, sea = { "Sea", "~", C.blue } }
+  surf = { "Surf", "~", C.cyan }, sea = { "Sea", "~", C.blue },
+  altar = { "Dark Altar", "T", C.red }, camp = { "Campfire", D.G.FLAME, C.ember }, grave = { "Grave", "t", C.bone },
+  plinth = { "Vault Prize", "=", C.gold }, vgate = { "Vault Gate", "n", C.gold }, vsealed = { "Sealed Gate", "#", C.gold },
+  stump = { "Burnt Stump", "i", C.dgrey } }
 -- the sandstone level renames a few familiar things
 local sandName = { coffin = { "Sarcophagus", "=", C.gold }, torch = { "Sconce", "i", C.ember }, pillar = { "Column", "0", C.sand },
   tablet = { "Stele", "n", C.sand }, stairs = { "Stairs", ">", C.yellow }, door = { "Stone Door", "+", C.sand } }
@@ -1915,6 +2038,678 @@ end
 function Game.skyLight()
   if not (G and G.map and D.outdoor[G.map.biome]) then return 0 end
   return Game.daylight()
+end
+
+-- =====================================================================
+-- NEW MECHANICS: fire, elite affixes, omens, dark altars, secret rooms,
+-- sealed vaults, echoes of the fallen, night packs and campfires, boulders.
+-- See docs/gameplay-systems.md section 11.
+-- =====================================================================
+
+-- the Chart's reveal (also the Eyes of the Deep bargain): every open tile and the walls round it
+function Game.chart()
+  for i = 1, G.map.w * G.map.h do local t = G.map.t[i]; if t ~= "wall" and t ~= "tree" and t ~= "sea" then G.seen[i] = true end end
+  for y = 2, G.map.h - 1 do for x = 2, G.map.w - 1 do
+    if Gen.walk[tile(x, y)] then for dy = -1, 1 do for dx = -1, 1 do G.seen[idx(x + dx, y + dy)] = true end end end
+  end end
+end
+
+local function shuffle(t) for i = #t, 2, -1 do local j = rnd(i); t[i], t[j] = t[j], t[i] end return t end
+-- an open floor cell (all eight neighbours walkable) at least minD steps from the start, free of foes and loot
+local function openCell(minD)
+  local m = G.map
+  for _, c in ipairs(Gen.freeCells(m)) do
+    local d = m.dist0[idx(c.x, c.y)]
+    local i = idx(c.x, c.y)
+    if d and d >= minD and not G.monAt[i] and not G.items[i] then
+      local ok = true
+      for dy = -1, 1 do for dx = -1, 1 do if not Gen.walk[tile(c.x + dx, c.y + dy)] then ok = false end end end
+      if ok then return c end
+    end
+  end
+end
+
+-- FIRE ------------------------------------------------------------------------
+-- Oil, fire spat by Cinder Imps and the Warden, and Burning elites set tiles alight.
+-- Each turn a fire may catch a neighbouring tile that burns (FLAMMABLE: the chance),
+-- then burns down: grass and bushes to ash, webs away, trees and palms to stumps
+-- (which no longer block sight). Anything standing in flames burns: foes take
+-- FIRE_DMG + depth a turn and thrash about; the hero takes FIRE_DMG and catches
+-- fire (1 a turn for BURN_TURNS) unless wet. Water puts it out and leaves you wet
+-- for WET_TURNS. Foes won't step into fire unless it can't hurt them. At most
+-- FIRE_CAP tiles burn at once.
+Game.FLAMMABLE = { grass = 0.06, bush = 0.35, web = 0.6, tree = 0.03, palm = 0.03 }   -- tuned so a flask burns a patch (about 30 tiles), now and then a blaze, never the forest
+Game.BURNT = { grass = "ash", bush = "ash", web = "floor", tree = "stump", palm = "stump" }
+Game.FIRE_TURNS, Game.FIRE_TREE_TURNS, Game.OIL_BURN, Game.TRAIL_TURNS = 3, 5, 3, 2
+Game.FIRE_CAP, Game.FIRE_LIGHT_R = 40, 3
+Game.FIRE_DMG, Game.BURN_TURNS, Game.WET_TURNS = 3, 2, 2
+Game.FIRE_SHOT_IGNITE = 0.4
+local NOFIRE = { water = true, surf = true, sea = true, lava = true, void = true, stairs = true }
+function Game.fireproof(m) return m.def.lavaproof or m.def.fire or m.def.ai == "boss" or (m.affix and m.affix.burning) or false end
+-- any: set fire to any open tile (oil, a burning trail), not only those that burn
+function Game.ignite(x, y, turns, any)
+  if x < 1 or y < 1 or x > G.map.w or y > G.map.h then return false end
+  local t = tile(x, y)
+  if NOFIRE[t] then return false end
+  if not Game.FLAMMABLE[t] and not (any and Gen.walk[t]) then return false end
+  local i = idx(x, y)
+  turns = turns or ((t == "tree" or t == "palm") and Game.FIRE_TREE_TURNS or Game.FIRE_TURNS)
+  if (G.fire[i] or 0) < turns then G.fire[i] = turns end
+  return true
+end
+function Game.burningAt(x, y) return G and G.fire and G.fire[idx(x, y)] or nil end
+local function fireTick()
+  if not next(G.fire) then return end
+  local w = G.map.w
+  local list = {}
+  for i in pairs(G.fire) do list[#list + 1] = i end
+  table.sort(list)
+  local n, new = #list, {}
+  for _, i in ipairs(list) do
+    local x, y = (i - 1) % w + 1, math.floor((i - 1) / w) + 1
+    for dy = -1, 1 do for dx = -1, 1 do
+      local nx, ny = x + dx, y + dy
+      if (dx ~= 0 or dy ~= 0) and n < Game.FIRE_CAP and nx >= 1 and ny >= 1 and nx <= w and ny <= G.map.h then
+        local j = idx(nx, ny)
+        local c = Game.FLAMMABLE[G.map.t[j]]
+        if c and not G.fire[j] and not new[j] and rnd() < c then new[j] = { nx, ny }; n = n + 1 end
+      end
+    end end
+  end
+  for _, i in ipairs(list) do   -- burn down
+    local left = G.fire[i] - 1
+    if left <= 0 then
+      G.fire[i] = nil
+      local b = Game.BURNT[G.map.t[i]]
+      if b then G.map.t[i] = b end
+    else G.fire[i] = left end
+  end
+  for _, c in pairs(new) do Game.ignite(c[1], c[2]) end
+end
+-- foes in the flames, or still burning, take their damage
+local function burnTick()
+  local list = {}
+  for _, m in ipairs(G.mons) do
+    if m.hp > 0 and not Game.fireproof(m) then
+      local t = tile(m.x, m.y)
+      if t == "water" or t == "surf" then m.burn = nil
+      else
+        if G.fire[idx(m.x, m.y)] then
+          if (m.burn or 0) == 0 and G.vis[idx(m.x, m.y)] then Game.fx.float(m.x, m.y - 0.6, "ABLAZE", C.ember) end
+          m.burn = math.max(m.burn or 0, Game.BURN_TURNS + 1)
+        end
+        if (m.burn or 0) > 0 then list[#list + 1] = m end
+      end
+    end
+  end
+  for _, m in ipairs(list) do
+    if m.hp > 0 then
+      m.burn = m.burn - 1
+      hitCtx = { kind = "fire", weapon = "oil" }
+      hurtMon(m, G.fire[idx(m.x, m.y)] and Game.FIRE_DMG + G.depth or 2, true)
+    end
+  end
+end
+burnPlayer = function()
+  local p = G.p
+  local t = tile(p.x, p.y)
+  if t == "water" or t == "surf" then
+    if p.burn > 0 then msg("The water puts out the flames") end
+    p.burn, p.wet = 0, Game.WET_TURNS
+    return
+  end
+  if p.wet > 0 then p.wet = p.wet - 1 end
+  if G.fire[idx(p.x, p.y)] then
+    hurtPlayer(Game.FIRE_DMG, "fire", true)
+    if p.wet == 0 then
+      if p.burn == 0 then msg("You catch fire! Get clear, or find water"); Game.fx.float(p.x, p.y - 0.6, "ABLAZE", C.ember) end
+      p.burn = Game.BURN_TURNS
+    end
+  elseif p.burn > 0 then
+    p.burn = p.burn - 1
+    hurtPlayer(1, "fire", true)
+  end
+end
+
+-- ELITE AFFIXES ---------------------------------------------------------------
+Game.VAMP_HEAL = 0.5
+Game.THIEF_GOLD, Game.THIEF_FLEE, Game.THIEF_BACK = { 10, 30 }, 10, 1.5
+function Game.rollAffixes(m, n)
+  n = n or m.plus
+  m.affix = m.affix or {}
+  local pool = {}
+  for _, a in ipairs(D.affixes) do
+    if not m.affix[a.id] and not (a.heavyOk == false and Game.hookHeavy(m)) then pool[#pool + 1] = a end
+  end
+  for _ = 1, n do
+    if #pool == 0 then break end
+    local k = rnd(#pool)
+    m.affix[pool[k].id] = true
+    table.remove(pool, k)
+  end
+end
+-- after a foe's blow lands for `dealt` damage
+function Game.affixHit(m, dealt)
+  if not m.affix or dealt <= 0 or G.dead then return end
+  local p = G.p
+  if m.affix.vampiric and m.hp > 0 then
+    local h = math.max(1, math.floor(dealt * Game.VAMP_HEAL + 0.5))
+    m.hp = math.min(m.maxhp, m.hp + h)
+    Game.fx.float(m.x, m.y - 0.3, "+" .. h, C.red)
+  end
+  if m.affix.thieving and not m.loot and p.gold > 0 then
+    local take = math.min(p.gold, rnd(Game.THIEF_GOLD[1], Game.THIEF_GOLD[2]))
+    p.gold = p.gold - take
+    m.loot, m.flee = take, Game.THIEF_FLEE
+    msg(Game.monName(m) .. " snatches " .. take .. " coins and runs")
+    Game.fx.float(p.x, p.y - 0.6, "-" .. take .. " COINS", C.gold)
+  end
+end
+
+-- what dying does, beyond the usual (called by killMon)
+function Game.onKill(m)
+  local p = G.p
+  if hitCtx and (hitCtx.kind == "melee" or hitCtx.kind == "throw") then furyGain(1) end
+  if m.affix and m.affix.splitting then
+    local n = 0
+    for dy = -1, 1 do for dx = -1, 1 do
+      local x, y = m.x + dx, m.y + dy
+      if n < 2 and monFree(x, y, m) then
+        local c = spawnMon(m.def, x, y, 0)
+        c.hp = math.max(1, math.floor(m.maxhp / 2)); c.maxhp = c.hp
+        c.awake, c.vault = true, m.vault
+        n = n + 1
+      end
+    end end
+    if n > 0 then msg(Game.monName(m) .. " splits in two") end
+  end
+  if m.loot then dropNear(m.x, m.y, { id = "gold", n = math.floor(m.loot * Game.THIEF_BACK) }); msg("Your coins spill out, and then some") end
+  if m.hunter then
+    dropNear(m.x, m.y, Game.newItem("key"))
+    dropNear(m.x, m.y, { id = "gold", n = 30 + 10 * G.depth })
+    msg("The hunter is down. It carried a key")
+  end
+  if m.echo then   -- a Revenant: your fallen hero's best gear, and a share of their coins
+    local e = m.echo
+    if e.item and D.items[e.item.id] then
+      local it = Game.newItem(e.item.id, e.item.n or 1); it.plus = e.item.plus or 0
+      dropNear(m.x, m.y, it)
+    end
+    if (e.gold or 0) > 0 then dropNear(m.x, m.y, { id = "gold", n = e.gold }) end
+    if G.save.echo then G.save.echo[G.level or 1] = nil end
+    msg("The revenant falls. What it guarded is yours again")
+  end
+end
+
+-- OMENS -----------------------------------------------------------------------
+Game.OMEN_CHANCE = 0.4
+Game.NIGHT_WAKE = 1.5
+Game.forceOmen = nil   -- tests: an omen id to roll every time it fits
+function Game.omenFits(o, m)
+  if o.need == "coffin" then for _, t in ipairs(m.t) do if t == "coffin" then return true end end return false end
+  if o.need == "torches" then return not D.outdoor[m.biome] end
+  if o.need == "spiders" then return (G.level or 1) == 1 and not D.outdoor[m.biome] and m.depth >= 2 and m.depth <= 6 end
+  return true
+end
+function Game.rollOmen(m)
+  if m.depth < 2 or m.boss then return nil end
+  if Game.forceOmen then local o = D.omenById[Game.forceOmen]; return Game.omenFits(o, m) and o or nil end
+  if rnd() >= Game.OMEN_CHANCE then return nil end
+  local pool = {}
+  for _, o in ipairs(D.omens) do if Game.omenFits(o, m) then pool[#pool + 1] = o end end
+  return pool[rnd(#pool)]
+end
+function Game.omen(id) return G and G.omen and G.omen.id == id or false end
+function Game.goldMul() return Game.omen("fever") and 2 or 1 end
+-- spawns some omens add to a floor's monsters
+function Game.omenSpawns(pool, nextFree)
+  if Game.omen("overgrown") then
+    for _ = 1, 4 do local c = nextFree(9); if c then spawnMon(D.monById.arach, c.x, c.y) end end
+    for _, c in ipairs(Gen.freeCells(G.map)) do
+      if tile(c.x, c.y) == "floor" and rnd() < 0.06 and G.map.dist0[idx(c.x, c.y)] and G.map.dist0[idx(c.x, c.y)] > 3 then setTile(c.x, c.y, "web") end
+    end
+  elseif Game.omen("hunted") and #pool > 0 then
+    local c = nextFree(14) or nextFree(9)
+    if c then
+      local m = spawnMon(pool[rnd(#pool)], c.x, c.y, 2)
+      m.awake, m.hunter = true, true
+      Game.rollAffixes(m)
+    end
+  end
+end
+local function restlessTick()
+  local p = G.p
+  for dy = -4, 4 do for dx = -4, 4 do
+    local x, y = p.x + dx, p.y + dy
+    if tile(x, y) == "coffin" and not G.used[idx(x, y)] and G.vis[idx(x, y)] then
+      msg("A lid slides open on its own")
+      Game.openCoffin(x, y)
+    end
+  end end
+end
+
+-- a coffin (sarcophagus) opened, by the hero's hand or the Restless Dead
+function Game.openCoffin(x, y)
+  G.used[idx(x, y)] = true
+  if rnd() < 0.4 then
+    local sandy = Gen.sandy[G.map.biome]
+    setTile(x, y, "rubble"); msg(sandy and "The lid grinds aside. Linen stirs" or "Something stirs in the coffin")
+    spawnMon(D.monById[sandy and (rnd() < 0.7 and "mummy" or "scarab") or (G.depth >= 4 and "ghoul" or "skel")], x, y).awake = true
+  else
+    msg(Gen.sandy[G.map.biome] and "Dry linen and a gilded mask" or "Dust and old bones")
+    if rnd() < 0.5 then dropNear(x, y, { id = "gold", n = rnd(8, 20) * Game.goldMul() }) end
+  end
+end
+
+-- DARK ALTARS -----------------------------------------------------------------
+Game.GLASS, Game.HOLLOW_HUNGER = 1.5, 1.5
+Game.BLOOD_PLUS, Game.BLOOD_HP, Game.HOLLOW_EN = 2, 6, 2
+function Game.altarOffer(x, y)
+  local i = idx(x, y)
+  if not G.altars[i] then
+    local pool = {}
+    for _, b in ipairs(D.bargains) do
+      if not G.p.curses[b.id] and not (b.id == "blood" and not G.p.weapon) then pool[#pool + 1] = b end
+    end
+    shuffle(pool)
+    G.altars[i] = { pool[1], pool[2] }
+  end
+  return G.altars[i]
+end
+function Game.altar(x, y)
+  local i = idx(x, y)
+  if G.used[i] then msg("The altar is cold") return end
+  local items = {}
+  for _, b in ipairs(Game.altarOffer(x, y)) do
+    items[#items + 1] = { label = b.name, desc = b.desc, col = C.red, act = function()
+      Game.bargain(b.id)
+      G.used[i] = true
+      Game.fx.shrine(x, y)
+      Game.fx.sfx("level")
+      Game.ui.close()
+    end }
+  end
+  if #items == 0 then msg("The altar has nothing left to offer you") return end
+  items[#items + 1] = { label = "Leave", desc = "Walk away", act = function() Game.ui.close() end }
+  Game.ui.menu { title = "Dark Altar", hint = "A boon, and a curse that lasts the run", items = items }
+end
+function Game.bargain(id)
+  local p = G.p
+  p.curses[id] = true
+  if id == "blood" then
+    if p.weapon then p.weapon.plus = (p.weapon.plus or 0) + Game.BLOOD_PLUS end
+    p.maxhp = math.max(4, p.maxhp - Game.BLOOD_HP); p.hp = math.min(p.hp, p.maxhp)
+    msg("Your blade drinks deep. So does the altar")
+  elseif id == "hollow" then
+    p.maxen = p.maxen + Game.HOLLOW_EN; p.en = p.maxen
+    msg("Breath like a bellows. A hollow in your belly")
+  elseif id == "eyes" then
+    Game.chart()
+    for _, m in ipairs(G.mons) do m.awake, m.forgot = true, nil end
+    msg("You see every hall. Every eye opens")
+  elseif id == "glass" then msg("Your heart rings like glass")
+  elseif id == "tongue" then msg("Your words turn to gold. Your purse to dust") end
+end
+
+-- SECRET ROOMS ----------------------------------------------------------------
+-- gen.lua walls off a small room behind a cracked wall. Bump it CRACK_HITS times, dig
+-- it with a pickaxe, slam a foe or roll a boulder into it. The floor's tablet hints
+-- which way it lies.
+Game.CRACK_HITS = 3
+function Game.hitCrack(x, y)
+  local p, i = G.p, idx(x, y)
+  local n = (G.cracks[i] or 0) + 1
+  G.cracks[i] = n
+  p.lunge = { dx = x - p.x, dy = y - p.y, t = Game.LUNGE_T }
+  p.sneak = false
+  Game.fx.sfx("hit")
+  Game.fx.shake(2)
+  if n >= Game.CRACK_HITS then Game.breakCrack(x, y)
+  else
+    msg(n == 1 and "The wall sounds hollow here" or "Dust trickles from the crack")
+    Game.fx.float(x, y - 0.6, "CRACK", C.stone)
+  end
+  endTurn()
+end
+function Game.breakCrack(x, y)
+  setTile(x, y, "rubble")
+  G.cracks[idx(x, y)] = nil
+  Game.fx.burst(x, y, D.G.RUBBLE, C.stone, 2)
+  Game.fx.shake(4)
+  Game.fx.sfx("break")
+  msg("The wall gives way. A hidden room")
+  Game.fx.float(x, y - 0.6, "SECRET", C.gold)
+  if G.map.secret then G.map.secret.found = true end
+end
+function Game.secretHint(tx, ty)
+  local s = G.map.secret
+  if not s or s.found then return "" end
+  local dx, dy = s.x - tx, s.y - ty
+  local dir = math.abs(dx) > math.abs(dy) and (dx > 0 and "EAST" or "WEST") or (dy > 0 and "SOUTH" or "NORTH")
+  return ". Scratched beneath: THE " .. dir .. " WALL IS HOLLOW"
+end
+
+-- SEALED VAULTS ---------------------------------------------------------------
+-- A room with gold-banded gates and a prize on a plinth. Step on the plinth: the
+-- gates slam shut and VAULT_WAVES waves rise. Clear them all and the gates open
+-- and the prize is yours. Leave the room (a Blink Rune) and the prize crumbles.
+Game.VAULT_WAVES = 3
+Game.VAULT_MAIN = 0.4   -- chance the prize is the hero's own main weapon, +1 (+2 a quarter of the time)
+local function inVault(x, y)
+  local v = G.vault
+  return v and x >= v.x and x < v.x + v.w and y >= v.y and y < v.y + v.h or false
+end
+Game.inVault = inVault
+function Game.vaultStep()
+  local v = G.vault
+  if not v or v.state ~= "idle" then return end
+  v.state, v.wave = "trial", 0
+  for _, g in ipairs(v.gates) do setTile(g.x, g.y, "vsealed") end
+  msg("The gates slam shut. Survive the vault")
+  Game.fx.float(G.p.x, G.p.y - 0.8, "SEALED", C.gold)
+  Game.fx.shake(7)
+  Game.fx.sfx("break")
+  Game.fx.vault(v)
+  Game.vaultWave()
+end
+function Game.vaultWave()
+  local v = G.vault
+  v.wave = v.wave + 1
+  local pool = {}
+  for _, d in ipairs(D.monsters) do
+    if (d.lv or 1) == (G.level or 1) and not d.special and d.ai ~= "boss" and d.d[1] <= G.depth and G.depth <= d.d[2] then pool[#pool + 1] = d end
+  end
+  local cells = {}
+  for y = v.y, v.y + v.h - 1 do for x = v.x, v.x + v.w - 1 do
+    local t = tile(x, y)
+    if (t == "floor" or t == "rubble" or t == "web") and not G.monAt[idx(x, y)] and cheb(x, y, G.p.x, G.p.y) >= 2 then cells[#cells + 1] = { x = x, y = y } end
+  end end
+  shuffle(cells)
+  local n = math.min(#cells, 1 + v.wave + math.floor(G.depth / 3))
+  local last
+  for k = 1, n do
+    local c = cells[k]
+    last = spawnMon(pool[rnd(#pool)], c.x, c.y, (k == n and v.wave == Game.VAULT_WAVES) and 1 or 0)   -- the last wave brings an elite
+    last.awake, last.vault = true, true
+    if last.plus > 0 then Game.rollAffixes(last) end
+  end
+  msg("Wave " .. v.wave .. " of " .. Game.VAULT_WAVES)
+  Game.fx.float(v.px, v.py - 1, "WAVE " .. v.wave, C.gold)
+end
+local function vaultTick()
+  local v = G.vault
+  if not v or v.state ~= "trial" then return end
+  if not inVault(G.p.x, G.p.y) then
+    v.state = "lost"
+    for _, g in ipairs(v.gates) do setTile(g.x, g.y, "vgate") end
+    G.items[idx(v.px, v.py)] = nil
+    msg("You fled the vault. Its prize crumbles to dust")
+    return
+  end
+  for _, m in ipairs(G.mons) do if m.vault and m.hp > 0 then return end end
+  if v.wave < Game.VAULT_WAVES then Game.vaultWave() return end
+  v.state = "won"
+  for _, g in ipairs(v.gates) do setTile(g.x, g.y, "vgate") end
+  msg("The vault yields. Claim your prize")
+  Game.fx.float(v.px, v.py - 1, "VICTORY", C.gold)
+  Game.fx.sfx("level")
+  Game.fx.shake(3)
+  gainXP(10 * G.depth)
+end
+
+-- ECHOES OF THE FALLEN --------------------------------------------------------
+-- A death leaves a grave on that depth in the next run of the level, guarded by a
+-- Revenant of the fallen hero. It fights their way, and carries their best item
+-- and ECHO_GOLD of their coins.
+Game.ECHO_GOLD = 0.25
+function Game.recordEcho()
+  local p, save = G.p, G.save
+  if G.backdrop or not save then return end
+  local best, bv
+  for _, it in ipairs(p.bag) do
+    local d = D.items[it.id]
+    if d and not d.hero and d.kind ~= "quest" and d.kind ~= "key" then
+      local v = Game.price(it) + ((d.kind == "use" or d.kind == "ammo") and 0 or 100)   -- gear before supplies
+      if not bv or v > bv then best, bv = it, v end
+    end
+  end
+  save.echo = save.echo or {}
+  save.echo[G.level or 1] = { depth = G.depth, hero = G.hero, gold = math.floor(p.gold * Game.ECHO_GOLD),
+    item = best and { id = best.id, plus = best.plus or 0, n = (D.items[best.id].stack and best.n) or 1 } or nil }
+end
+local ECHO_WAY = { mage = { ai = "ranged", shot = "*" }, amazon = { ai = "ranged", shot = "-" },
+  warrior = { ai = "ranged", shot = "!" }, hook = { ai = "melee", fast = true } }
+function Game.setupEcho(nextFree)
+  local e = G.save.echo and G.save.echo[G.level or 1]
+  if not e or e.depth ~= G.depth then return end
+  local c = nextFree(8)
+  if not c then return end
+  local spot
+  for dy = -1, 1 do for dx = -1, 1 do
+    local t = tile(c.x + dx, c.y + dy)
+    if not spot and (dx ~= 0 or dy ~= 0) and (t == "floor" or t == "grass") and not G.monAt[idx(c.x + dx, c.y + dy)] then spot = { x = c.x + dx, y = c.y + dy } end
+  end end
+  if not spot then return end
+  setTile(c.x, c.y, "grave")
+  G.items[idx(c.x, c.y)] = nil
+  local h = D.heroById[e.hero] or D.heroes[1]
+  local d = G.depth
+  local def = setmetatable({ name = "Fallen " .. h.name, hp = 12 + d * 4, dmg = { 2 + math.floor(d / 2), 4 + math.floor(d / 2) }, xp = 20 + d * 5 },
+    { __index = D.monById.revenant })
+  for k, v in pairs(ECHO_WAY[e.hero] or ECHO_WAY.warrior) do def[k] = v end
+  local m = spawnMon(def, spot.x, spot.y)
+  m.echo = e
+  G.grave = { x = c.x, y = c.y }
+end
+local function graveTick()
+  local g = G.grave
+  if g and not g.seen and G.vis[idx(g.x, g.y)] then
+    g.seen = true
+    msg("A grave. The name on it is yours. Something stands over it")
+  end
+end
+
+-- NIGHT & CAMPFIRES -----------------------------------------------------------
+-- On the surface (open-sky biomes) the clock matters. At night sleepers wake
+-- NIGHT_WAKE times as easily and a pack comes hunting by scent (it loses you in
+-- water, or smoke). By day the undead are sluggish under the sun. A campfire lets
+-- you rest to the next dawn or dusk for one Food: full health and energy, unless
+-- something finds the fire (CAMP_AMBUSH).
+Game.PACK_SIZE, Game.CAMP_AMBUSH = 2, 0.25
+function Game.outdoors() return G and G.map and D.outdoor[G.map.biome] or false end
+function Game.night() return Game.outdoors() and Game.daylight() < 0.25 end
+function Game.sunlit() return Game.outdoors() and Game.daylight() > 0.6 end
+-- which night it is (1 = the first): each runs 19:00 to 05:00
+function Game.nightIndex()
+  local hours = Game.START_HOUR + (G and G.turn or 0) * 12 / Game.TURNS_PER_HALF_DAY
+  return math.floor((hours + 5) / 24)
+end
+local function spawnPack(n, near)
+  local id = (G.level or 1) == 2 and "jackal" or "wolf"
+  local d = Gen.bfs(G.map, G.p.x, G.p.y, true)
+  local cells = {}
+  for _, c in ipairs(Gen.freeCells(G.map)) do
+    local dd = d[idx(c.x, c.y)]
+    if dd and not G.monAt[idx(c.x, c.y)] and ((near and dd >= 5 and dd <= 8) or (not near and dd >= 14)) then cells[#cells + 1] = c end
+  end
+  local c0, k = cells[1], 0
+  if not c0 then return 0 end
+  for _, c in ipairs(cells) do
+    if k < n and cheb(c.x, c.y, c0.x, c0.y) <= 3 then
+      local m = spawnMon(D.monById[id], c.x, c.y)
+      m.awake, m.pack = true, true
+      k = k + 1
+    end
+  end
+  return k
+end
+Game.spawnPack = spawnPack   -- tests
+local function packTick()
+  if not Game.outdoors() then return end
+  local p = G.p
+  local ni = Game.nightIndex()
+  if Game.night() and G.packNight ~= ni then
+    G.packNight = ni
+    if spawnPack(Game.PACK_SIZE + (ni >= 2 and 1 or 0)) > 0 then
+      msg((G.level or 1) == 2 and "Jackals yip in the dark. They have your scent" or "Wolves howl. The pack is hunting you")
+    end
+  end
+  local t = tile(p.x, p.y)
+  if t == "water" or t == "surf" then   -- water breaks the trail
+    local lost = false
+    for _, m in ipairs(G.mons) do
+      if m.pack and m.awake and cheb(m.x, m.y, p.x, p.y) > 1 then Game.forget(m); lost = true end
+    end
+    if lost then msg("The pack loses your scent in the water") end
+  end
+end
+function Game.campMenu()
+  local dawn = Game.daylight() < 0.5
+  Game.ui.menu { title = "Campfire", hint = dawn and "Rest until dawn" or "Rest until dusk", items = {
+    { label = dawn and "Camp until dawn" or "Camp until dusk", desc = "Eat 1 Food. Wake rested, if nothing finds the fire first",
+      act = function() Game.ui.close(); Game.camp() end },
+    { label = "Just rest", desc = "Wait a turn", act = function() Game.ui.close(); Game.wait(true) end },
+  } }
+end
+function Game.camp()
+  local p = G.p
+  local i = idx(p.x, p.y)
+  if tile(p.x, p.y) ~= "camp" then return false end
+  if G.used[i] then msg("The fire has burned to ash") return false end
+  local food = has("food")
+  if not food then msg("You need Food to camp") return false end
+  consume(food)
+  G.used[i] = true
+  p.hunger = math.max(0, p.hunger - Game.FOOD_FILLS)
+  local h = Game.clock()
+  local target = (h >= 7 and h < 19) and 19 or 7
+  local n = math.ceil(((target - h) % 24) * Game.TURNS_PER_HALF_DAY / 12)
+  local ambush = rnd() < Game.CAMP_AMBUSH
+  if ambush then n = math.floor(n / 2) end
+  G.turn = G.turn + n
+  G.smoke, G.toxic, G.salt, G.lure = {}, {}, nil, nil
+  p.poison, p.slow, p.burn = 0, 0, 0
+  p.en, p.mana, p.manaTick = p.maxen, p.maxMana, 0
+  p.fury, p.berserk = 0, 0
+  if Game.night() then G.packNight = Game.nightIndex() end   -- slept through this night's hunt
+  if ambush then
+    p.hp = math.min(p.maxhp, p.hp + math.floor((p.maxhp - p.hp) / 2))
+    spawnPack(Game.PACK_SIZE, true)
+    msg("You wake to growls. Something found the fire")
+    Game.fx.shake(4)
+  else
+    p.hp = p.maxhp
+    msg(target == 7 and "You wake at dawn, rested" or "You wake at dusk, rested")
+    Game.fx.float(p.x, p.y - 0.6, "RESTED", C.green)
+  end
+  Game.fx.sfx("level")
+  endTurn()
+  return true
+end
+
+-- BOULDERS --------------------------------------------------------------------
+-- Shove a boulder one tile (two with a knock-back weapon) for PUSH_EN energy. It
+-- crushes a foe in its way (CRUSH + depth), fills lava or a pool, breaks a hollow
+-- wall, flattens a trap, and blocks a corridor (and sight) where it stops.
+Game.PUSH_EN, Game.CRUSH = 2, 6
+local ROLL_ON = { floor = true, grass = true, rubble = true, ash = true, beach = true, web = true }
+function Game.push(x, y, dx, dy)
+  local p = G.p
+  local wild = Game.berserk()
+  if p.en < Game.PUSH_EN and not wild then msg("Too tired to shift the boulder") return false end
+  local far = (p.weapon and D.items[p.weapon.id].knock) and 2 or 1
+  local under = D.biomes[G.map.biome].grass and "grass" or "floor"
+  local bx, by, did = x, y, false
+  for _ = 1, far do
+    local nx, ny = bx + dx, by + dy
+    local t, o = tile(nx, ny), monAt(nx, ny)
+    local j = idx(nx, ny)
+    if o then
+      hitCtx = { kind = "boulder", weapon = "rock", dx = dx, dy = dy }
+      Game.fx.float(o.x, o.y - 0.6, "CRUSHED", C.stone)
+      Game.fx.shake(5)
+      if not hurtMon(o, Game.CRUSH + G.depth) then o.stun = math.max(o.stun, 1) end
+      did = true
+      break
+    elseif t == "lava" or t == "water" then
+      setTile(bx, by, under)
+      setTile(nx, ny, t == "lava" and "rubble" or "floor")
+      msg(t == "lava" and "The boulder sinks into the lava and fills it" or "The boulder splashes down and fills the pool")
+      Game.fx.burst(nx, ny, "~", t == "lava" and C.ember or C.blue, 2)
+      did = true
+      break
+    elseif t == "crack" then Game.breakCrack(nx, ny); did = true; break
+    elseif (ROLL_ON[t] or t == "trap") and not G.items[j] and not G.fire[j] and not (nx == p.x and ny == p.y) then
+      setTile(bx, by, under)
+      setTile(nx, ny, "rock")
+      G.snares[j] = nil
+      if t == "trap" then G.trapSeen[j] = nil; msg("The boulder flattens a trap") end
+      bx, by, did = nx, ny, true
+      if t == "trap" then break end
+    else break end
+  end
+  if not did then msg("The boulder won't budge") return false end
+  if not wild then p.en = p.en - Game.PUSH_EN end
+  p.lunge = { dx = dx, dy = dy, t = Game.LUNGE_T }
+  p.attacked, p.sneak = true, false
+  Game.fx.sfx("hit")
+  Game.fx.shake(2)
+  endTurn()
+  return true
+end
+
+-- FLOOR SETUP & THE WORLD'S TURN ----------------------------------------------
+function Game.setupFloor(nextFree)
+  local m = G.map
+  if Game.omen("silent") then local c = openCell(6); if c then setTile(c.x, c.y, "chest") end end
+  if Game.omen("pedlar") then
+    local any = false
+    for _, t in ipairs(m.t) do if t == "merchant" then any = true break end end
+    if not any then local c = openCell(8); if c then setTile(c.x, c.y, "merchant") end end
+  end
+  local s = m.secret
+  if s and s.kind == "trove" then   -- coins on the floor, and a trap or two among them
+    for _, c in ipairs(s.cells) do
+      if tile(c.x, c.y) == "floor" then G.items[idx(c.x, c.y)] = { id = "gold", n = (rnd(8, 16) + G.depth * 3) * Game.goldMul() } end
+    end
+  end
+  local v = m.vault
+  if v then
+    G.vault = { x = v.x, y = v.y, w = v.w, h = v.h, gates = v.gates, px = v.px, py = v.py, state = "idle", wave = 0 }
+    local it
+    local main = Game.hero().main
+    if main and rnd() < Game.VAULT_MAIN then it = Game.newItem(main); it.plus = rnd() < 0.25 and 2 or 1
+    else it = rollLoot(true) end
+    G.items[idx(v.px, v.py)] = it
+  end
+  Game.setupEcho(nextFree)
+end
+
+local function furyTick()
+  local p = G.p
+  if p.berserk > 0 then
+    if p.berserkFresh then p.berserkFresh = nil
+    else
+      p.berserk = p.berserk - 1
+      if p.berserk == 0 then msg("The fury drains away") end
+    end
+  elseif p.furyHit then p.furyIdle = 0
+  elseif p.fury > 0 then
+    p.furyIdle = p.furyIdle + 1
+    if p.furyIdle >= Game.FURY_DECAY then p.furyIdle = 0; p.fury = p.fury - 1 end
+  end
+  p.furyHit = nil
+end
+
+worldTick = function()
+  fireTick()
+  burnTick()
+  if G.dead then return end
+  furyTick()
+  if Game.omen("restless") then restlessTick() end
+  packTick()
+  vaultTick()
+  graveTick()
 end
 
 -- Item descriptions quote rule numbers as {NAME}: fill them in from the constants above.

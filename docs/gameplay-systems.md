@@ -389,3 +389,82 @@ Sarcophagi use the coffin rules, but what climbs out is a **Mummy** (70%) or a *
 | `sandwraith` | Sand Wraith | 5–8 | 14 | 3–5 | 28 | `phase` | Passes through walls; `drain`. |
 | `colossus` | Colossus | 6–8 | 36 | 5–9 | 40 | `slow` | Massive statue. |
 | `pharaoh` | Hollow Pharaoh | 8 (Boss) | 100 | 5–9 | 200 | `boss` | Ranged attack; summons Mummies and Scarabs every 7 turns; guarded by Mummies and Ushabti; drops the **Sun Disk**. Stepping on the Sun Disk wins the run (*NOON RETURNS*). |
+
+---
+
+## 11. Floor Events, Fire & Elites (new mechanics)
+
+Ten systems added together; the rules live in the **NEW MECHANICS** section at the end of [`game.lua`](../game.lua), the layouts in [`gen.lua`](../gen.lua), the data in [`data.lua`](../data.lua) (`D.omens`, `D.bargains`, `D.affixes`). Every one is covered in `selftest.lua`.
+
+### 11.1 Fury (the Warrior)
+See [game-mechanics.md](game-mechanics.md#signature-fury). Red **fy** pips on the HUD; five send him **Berserk** for 4 turns (free strikes, throws and shoves at +2 damage; no bracing). The screen edge glows red while it lasts.
+
+### 11.2 Fire
+- Oil now leaves its four squares **burning** for 3 turns (`Game.OIL_BURN`). Cinder Imp and Warden fireballs catch the grass at your feet 40% of the time (`Game.FIRE_SHOT_IGNITE`). A **Burning** elite leaves flames on every tile it leaves.
+- Each turn a fire may catch each neighbouring tile that burns (`Game.FLAMMABLE`: grass 6%, bush 35%, web 60%, tree and palm 3%), then burns down: grass and bushes to **ash** (walkable), webs away, trees and palms to **burnt stumps** (impassable, but they no longer block sight). Tuned so a flask in the forest burns about 30 tiles on average and rarely more than 100. At most 40 tiles burn at once (`Game.FIRE_CAP`).
+- **Foes** won't step into fire unless it can't hurt them (lava-proof, fire-spitters, bosses, Burning elites). One caught in it takes `3 + depth` a turn, burns on for 2 turns after leaving, and thrashes about at random half the time.
+- **The hero** standing in flames takes 3 a turn and catches fire (1 a turn for 2 turns). **Water** or **surf** puts it out and leaves you **Wet** for 2 turns: wet, you can't catch fire.
+- Flames light their surroundings and throw a warm pool of light on the floor.
+
+### 11.3 Elite affixes
+Every `+1` elite gets one named trait, every `+2` two (`D.affixes`, `Game.rollAffixes`). The name gets a prefix (*Vampiric Ghoul +1*) and a coloured spark per trait floats over it.
+
+| Affix | Effect |
+| :--- | :--- |
+| Vampiric | Heals by half the damage its blows deal. |
+| Ironhide | Shrugs off the first blow it takes (SHRUG), then takes 1 less from each. |
+| Swift | Acts twice a turn. |
+| Burning | Leaves fire on every tile it walks off; fire can't hurt it. |
+| Thieving | A hit steals 10-30 coins, then it runs for 10 turns. Kill it: 1.5x the coins back. |
+| Splitting | Dies into two plain halves with half its health each. Not on heavy foes. |
+| Warded | Arrows, bolts, thrown daggers, oil and reflected shots do half. |
+
+### 11.4 Omens
+From depth 2 (never on a boss floor), 40% of floors carry an omen (`Game.OMEN_CHANCE`), shown in its colour above the floor name as it opens, in the log, and on the HUD.
+
+| Omen | Effect | Where |
+| :--- | :--- | :--- |
+| Silent Halls | Wake rolls halved; one extra chest. | Anywhere |
+| Restless Dead | A coffin you can see within 4 tiles opens by itself. | Floors with coffins |
+| Blackout | Every torch is a plain wall, every brazier cold. | Underground |
+| Gold Fever | All gold doubled (floor, chests, kills, coffins); foes hit 1 harder. | Anywhere |
+| Overgrown | Webs on 6% of the floor, 4 extra Arachnids. | Level I, depths 2-6 |
+| Hunted | An awake `+2` elite with two traits hunts you from the start. It never sleeps; only smoke throws it off. It drops a Key and coins. | Anywhere |
+| Quiet Pedlar | A Pedlar is guaranteed, and his prices are 20% lower. | Anywhere |
+
+### 11.5 Dark Altars
+A red altar (`altar`) on 25% of floors from depth 2 (`Gen.ALTAR_CHANCE`). Bump it: it offers two bargains you don't already carry; take one, or walk away. Each is a boon with a curse for the rest of the run, listed in red on the HUD.
+
+| Bargain | Boon | Curse |
+| :--- | :--- | :--- |
+| Blood for Steel | Weapon +2 (offered only with a weapon in hand) | Max health -6 (never below 4) |
+| Hollow Belly | Max energy +2 | Hunger grows 1.5x as fast |
+| Eyes of the Deep | Every floor (this one too) starts charted | Every foe starts awake |
+| Glass Heart | You deal 1.5x damage | You take 1.5x damage |
+| Gilded Tongue | Pedlar prices halved | Chests hold no coins |
+
+### 11.6 Secret rooms
+On 50% of floors whose rock is wall (ruins, crypts, caves, tombs, necropolis, sandstone caves; `Gen.SECRET_CHANCE`), a 3x3 room is sealed in solid rock behind one **cracked wall** (`crack`: a wall with a pale fissure down its face; it never shows in the Nearby list or on the minimap). Bump it 3 times (`Game.CRACK_HITS`, a turn each), dig it with a Pickaxe, slam a Maul's victim or roll a boulder into it. Inside: a **hoard** (45%, a gilded chest that needs no key), a **shrine** (30%) or a **trove** (25%, coins on every tile, and one trap). The floor's tablet adds which wall is hollow (*THE EAST WALL IS HOLLOW*) until it's found. A Chart shows the room and its cracked wall.
+
+### 11.7 Sealed vaults
+On 50% of room-and-corridor floors from depth 2 (`Gen.VAULT_CHANCE`), a room at least 10 steps from the start becomes a vault: its openings are gold-banded **vault gates** (`vgate`) and a **plinth** in the middle holds a prize (40%: the hero's own main weapon at +1, or +2 a quarter of the time; else a good roll). Stepping on the plinth slams the gates shut (`vsealed`) and starts **3 waves** of awake foes for the depth (`1 + wave + depth/3` each; the last brings an elite). Clear all three and the gates open, you gain `10 x depth` XP, and the prize is yours. Leave the room (a Blink Rune) and the prize crumbles to dust.
+
+### 11.8 Echoes of the Fallen
+A death records `save.echo[level]`: the depth, the hero, their best item (gear before supplies, not hero-only items) and 25% of their coins (`Game.ECHO_GOLD`). The next run of that level finds a **grave** on that depth with a **Revenant** of the fallen hero standing over it (health `12 + 4 x depth`): a Fallen Mage shoots bolts, a Fallen Amazon arrows, a Fallen Warrior daggers, and a Fallen Hook is swift. Killing it drops the item and the coins and clears the echo; dying again replaces it.
+
+### 11.9 Night & campfires
+On the surface (open-sky biomes):
+- **Night** (daylight under 25%): sleepers wake 1.5x as easily (`Game.NIGHT_WAKE`), and once a night a **pack** comes hunting: 2 Wolves on the Thornwood (3 from the second night on), Jackals on the isle. They start awake and track you anywhere; standing in **water or surf** makes them lose the scent, as smoke does.
+- **By day** (over 60%) the undead (Skeleton, Undead, Ghoul, Wraith, Mummy, Sand Wraith) act half as often under the open sky.
+- **Campfire** (`camp`, one per surface floor): wait on it to camp until the next dawn (07:00) or dusk (19:00) for one Food. You wake fully healed, with full energy and mana. 25% of the time (`Game.CAMP_AMBUSH`) something finds the fire halfway: half the healing, and a pack close by. Camping by day wakes you at dusk, when the hunt starts. One rest per fire.
+
+### 11.10 Boulders
+Bump a boulder (`rock`) to shove it 1 tile (2 with a Maul) for 2 energy (`Game.PUSH_EN`, free while Berserk). It **crushes** a foe in its way for `6 + depth` (and stuns it a turn), **fills** lava or a pool (to rubble or floor), breaks a cracked wall, flattens a trap, and otherwise stops where it lands, blocking that tile and the sight through it. Against a wall it won't budge, and no turn is spent.
+
+### 11.11 New relics
+| Relic | Hero | Effect |
+| :--- | :--- | :--- |
+| Bandolier | Warrior | Thrown daggers build Fury; one thrown while Berserk pins the foe 2 turns. |
+| Huntress Knife | Amazon | Arrows never miss. |
+| Barbed Line | The Hook | The grapple reaches 8 tiles instead of 6. |
+| Reel Strike | The Hook | The critical after a pull deals triple damage. |
