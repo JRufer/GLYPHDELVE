@@ -865,6 +865,66 @@ return function(save)
   for _ = 1, 2000 do seenR[Game.rollLoot(true).id] = true end
   assert(seenR.barbline and seenR.reel, "The Hook finds his relics")
 
+  -- REACHABILITY: every floor is checked before it opens (Gen.audit, Gen.repair in Game.enter)
+  do
+    -- the hero's corner rule: no squeezing diagonally between two blocked tiles
+    local mm = { w = 5, h = 5, t = {} }
+    for i = 1, 25 do mm.t[i] = "wall" end
+    local function ms(x, y, t) mm.t[(y - 1) * 5 + x] = t end
+    ms(2, 2, "floor"); ms(3, 3, "floor"); ms(4, 4, "stairs")
+    ms(4, 3, "floor")
+    assert(not Gen.bfs(mm, 2, 2)[(3 - 1) * 5 + 3], "no squeezing between two walls")
+    ms(3, 2, "floor")
+    assert(Gen.bfs(mm, 2, 2)[(3 - 1) * 5 + 3], "one open side is enough")
+    -- the screenshot: a corridor comes down into a tomb room's top row, where a statue stands.
+    -- The room's floor is diagonal to the corridor, past the wall corner and the statue: no way in.
+    --   # # C # #      C corridor, S statue, . room floor, E exit
+    --   # . S . #
+    --   # . . E #
+    mm = { w = 5, h = 5, t = {} }
+    for i = 1, 25 do mm.t[i] = "wall" end
+    ms(3, 1, "floor"); ms(3, 2, "statue"); ms(2, 2, "floor"); ms(4, 2, "floor")
+    ms(2, 3, "floor"); ms(3, 3, "floor"); ms(4, 3, "stairs"); mm.exit = { x = 4, y = 3 }
+    local cut = Gen.audit(mm, 3, 1)
+    assert(#cut >= 1, "a statue in the doorway cuts off the exit")
+    for _, g in ipairs(cut) do assert(g.x == 4 and g.y == 3, "only the exit") end
+    local cl = {}
+    assert(Gen.repair(mm, 3, 1, nil, cl) and #cl == 1 and mm.t[(2 - 1) * 5 + 3] == "rubble", "the statue is toppled")
+    assert(#Gen.audit(mm, 3, 1) == 0, "and the exit is reachable")
+    ms(3, 2, "wall")
+    assert(not Gen.repair(mm, 3, 1), "a wall can't be toppled: the floor is built again")
+    -- bump targets need a reachable side; items need their own tile
+    ms(3, 2, "floor"); ms(4, 4, "chest")
+    assert(#Gen.audit(mm, 3, 1) == 0, "a chest is used from beside it")
+    assert(#Gen.audit(mm, 3, 1, { [(3 - 1) * 5 + 2] = { id = "gold" } }) == 0, "an item on an open tile")
+    assert(#Gen.audit(mm, 3, 1, { [(5 - 1) * 5 + 5] = { id = "gold" } }) == 1, "an item in the wall is cut off")
+    -- every floor of both levels, omens and all: nothing the hero needs is cut off
+    local n = 0
+    for level = 1, 2 do
+      G = Game.newRun(save, level); p = G.p
+      for depth = 1, #D.levels[level].depths do
+        for k = 1, 5 do
+          Game.forceOmen = k == 1 and D.omens[depth % #D.omens + 1].id or nil
+          Game.enter(depth)
+          local c = Gen.audit(G.map, p.x, p.y, G.items)
+          assert(#c == 0, "level " .. level .. " depth " .. depth .. ": " .. (c[1] and (c[1].what .. " at " .. c[1].x .. "," .. c[1].y) or "") .. " cut off")
+          n = n + 1
+        end
+      end
+    end
+    Game.forceOmen = nil
+    -- if a floor's way stays walled off, Game.enter builds it again, and gives up after ENTER_TRIES
+    local real, tries = Gen.repair, 0
+    Gen.repair = function(...) tries = tries + 1; return tries > 3 and real(...) end
+    Game.enter(2)
+    Gen.repair = real
+    assert(tries > 3 and #Gen.audit(G.map, p.x, p.y, G.items) == 0, "a walled-off floor is built again")
+    Gen.repair = function() return false end
+    Game.enter(2)
+    Gen.repair = real
+    assert(G.map and G.enterTries == nil, "and never loops forever")
+  end
+
   -- kill cams: every weapon's strike composes with all three styles, and the
   -- director's tracks are well formed (cine.lua never touches game state)
   local kc = require("cine").selfCheck()

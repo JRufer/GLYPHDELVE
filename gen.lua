@@ -41,7 +41,8 @@ function Gen.bfs(m, sx, sy, avoidLava)
     for dy = -1, 1 do for dx = -1, 1 do
       if dx ~= 0 or dy ~= 0 then
         local nx, ny = x + dx, y + dy
-        if nx >= 1 and ny >= 1 and nx <= m.w and ny <= m.h then
+        -- a diagonal step needs one open side: no squeezing between two blocked tiles (game.lua Game.act)
+        if nx >= 1 and ny >= 1 and nx <= m.w and ny <= m.h and (dx == 0 or dy == 0 or Gen.walk[get(m, nx, y)] or Gen.walk[get(m, x, ny)]) then
           local ni = idx(m, nx, ny)
           local t = m.t[ni]
           if dist[ni] == nil and Gen.walk[t] and not (avoidLava and t == "lava") then
@@ -353,11 +354,14 @@ local function genTomb(m, crypt)
   genRooms(m, crypt)
   for _, r in ipairs(m.rooms) do
     local roll = rnd()
+    -- props stand against the room's wall, never where a corridor comes in
+    local function quiet(x, y, ox, oy) return get(m, x, y) == "floor" and not Gen.walk[get(m, x + ox, y)] and not Gen.walk[get(m, x, y + oy)] end
     if roll < 0.35 and r.w >= 5 then
-      set(m, r.x, r.y, "brazier"); set(m, r.x + r.w - 1, r.y, "brazier")
+      if quiet(r.x, r.y, -1, -1) then set(m, r.x, r.y, "brazier") end
+      if quiet(r.x + r.w - 1, r.y, 1, -1) then set(m, r.x + r.w - 1, r.y, "brazier") end
     elseif roll < 0.55 and r.w >= 5 then
       local sx = r.x + math.floor(r.w / 2)
-      if get(m, sx, r.y) == "floor" then set(m, sx, r.y, "statue") end
+      if get(m, sx, r.y) == "floor" and not Gen.walk[get(m, sx, r.y - 1)] then set(m, sx, r.y, "statue") end
     end
   end
 end
@@ -490,17 +494,114 @@ local function vaultRoom(m)
   end
 end
 
+-- REACHABILITY ----------------------------------------------------------------
+-- Every floor must be playable from where the hero starts: the exit (the stairs or the
+-- tomb door; the boss on a boss floor), and everything there is to use or pick up.
+-- Gen.audit lists what is cut off, walking the way the hero walks (Gen.bfs). Gen.repair
+-- topples props in the way (to rubble) along the route that needs the fewest; if only a
+-- wall stands in the way it fails, and the floor is built again (Gen.make, Game.enter).
+-- A secret room is meant to be shut: its cracked wall must be reachable, not its insides.
+Gen.PROP = { statue = true, brazier = true, pillar = true, rock = true, coffin = true, obelisk = true,
+  palm = true, tree = true, dune = true, grave = true, stump = true }
+Gen.BUMP = { chest = true, gchest = true, merchant = true, shrine = true, altar = true, tablet = true, crack = true }
+Gen.STAND = { stairs = true, camp = true, plinth = true }
+function Gen.targets(m, items)
+  local hidden = {}
+  if m.secret then for _, c in ipairs(m.secret.cells) do hidden[idx(m, c.x, c.y)] = true end end
+  local out = {}
+  local function add(i, what, adj)
+    if not hidden[i] then out[#out + 1] = { x = (i - 1) % m.w + 1, y = math.floor((i - 1) / m.w) + 1, what = what, adj = adj } end
+  end
+  for i = 1, m.w * m.h do
+    local t = m.t[i]
+    if Gen.BUMP[t] then add(i, t, true) elseif Gen.STAND[t] then add(i, t) end
+  end
+  if m.exit then add(idx(m, m.exit.x, m.exit.y), "exit") end
+  if m.boss then add(idx(m, m.boss.x, m.boss.y), "boss") end
+  for i, it in pairs(items or {}) do add(i, "item " .. tostring(it.id)) end
+  return out
+end
+local function reached(m, d, g)
+  if not g.adj then return d[idx(m, g.x, g.y)] ~= nil end
+  for dy = -1, 1 do for dx = -1, 1 do   -- bumped from any side, diagonals too
+    if (dx ~= 0 or dy ~= 0) and d[idx(m, g.x + dx, g.y + dy)] and get(m, g.x + dx, g.y + dy) ~= "void" then return true end
+  end end
+  return false
+end
+-- what can't be reached from (sx, sy); an empty list means the floor is playable
+function Gen.audit(m, sx, sy, items)
+  local d = Gen.bfs(m, sx, sy)
+  local cut = {}
+  for _, g in ipairs(Gen.targets(m, items)) do if not reached(m, d, g) then cut[#cut + 1] = g end end
+  return cut
+end
+-- clear the way to everything cut off; true when nothing is left cut off. cleared: a list
+-- the toppled props are added to (tests, logging)
+function Gen.repair(m, sx, sy, items, cleared)
+  for _ = 1, 60 do
+    local cut = Gen.audit(m, sx, sy, items)
+    if #cut == 0 then return true end
+    -- 0-1 BFS: open tiles cost nothing, a prop to topple costs 1, walls can't be crossed
+    local start = idx(m, sx, sy)
+    local cost, from = { [start] = 0 }, {}
+    local dq, lo, hi = { [0] = start }, 0, 0
+    while lo <= hi do
+      local i = dq[lo]; dq[lo] = nil; lo = lo + 1
+      local x, y = (i - 1) % m.w + 1, math.floor((i - 1) / m.w) + 1
+      for dy = -1, 1 do for dx = -1, 1 do
+        local nx, ny = x + dx, y + dy
+        local t = get(m, nx, ny)
+        if (dx ~= 0 or dy ~= 0) and (Gen.walk[t] or Gen.PROP[t])
+          and (dx == 0 or dy == 0 or Gen.walk[get(m, nx, y)] or Gen.walk[get(m, x, ny)]) then
+          local ni = idx(m, nx, ny)
+          local c = cost[i] + (Gen.walk[t] and 0 or 1)
+          if cost[ni] == nil or c < cost[ni] then
+            cost[ni], from[ni] = c, i
+            if Gen.walk[t] then lo = lo - 1; dq[lo] = ni else hi = hi + 1; dq[hi] = ni end
+          end
+        end
+      end end
+    end
+    -- the cheapest way to the first thing cut off
+    local g, goal, best = cut[1], nil, nil
+    local function try(x, y)
+      if get(m, x, y) == "void" then return end
+      local i = idx(m, x, y)
+      if cost[i] and (not best or cost[i] < best) then goal, best = i, cost[i] end
+    end
+    if g.adj then for dy = -1, 1 do for dx = -1, 1 do if dx ~= 0 or dy ~= 0 then try(g.x + dx, g.y + dy) end end end
+    else try(g.x, g.y) end
+    if not goal or best == 0 then return false end   -- only walls in the way (or nothing to topple)
+    local i = goal
+    while i and i ~= start do
+      if Gen.PROP[m.t[i]] then
+        m.t[i] = "rubble"
+        if cleared then cleared[#cleared + 1] = { x = (i - 1) % m.w + 1, y = math.floor((i - 1) / m.w) + 1 } end
+      end
+      i = from[i]
+    end
+  end
+  return #Gen.audit(m, sx, sy, items) == 0
+end
+
 local build
 -- level: 1 the Thornwood (default), 2 the Isle of Sands (D.levels)
+-- A floor big enough, and playable from the start (Gen.repair may topple a prop or two).
+-- Game.enter audits it again once its own pieces (loot, graves, omens) are in place.
+Gen.MAKE_TRIES = 60
 function Gen.make(depth, level)
-  for _ = 1, 20 do
-    local m = build(depth, level)
+  local m
+  for _ = 1, Gen.MAKE_TRIES do
+    m = build(depth, level)
     local d = Gen.bfs(m, m.start.x, m.start.y)
     local n = 0
     for _ in pairs(d) do n = n + 1 end
-    if n > 350 and (not m.exit or d[idx(m, m.exit.x, m.exit.y)]) then return m end
+    if n > 350 and (not m.exit or d[idx(m, m.exit.x, m.exit.y)]) and Gen.repair(m, m.start.x, m.start.y) then
+      m.dist0 = Gen.bfs(m, m.start.x, m.start.y)
+      return m
+    end
   end
-  return build(depth, level)
+  return m
 end
 
 build = function(depth, level)

@@ -263,6 +263,8 @@ On depths 1–7, regular monster spawns roll for elite status:
 
 Every floor is a `64 x 44` tile grid (`Gen.W, Gen.H = 64, 44` in [`gen.lua`](../gen.lua)). Generator output is validated via Breadth-First Search (`Gen.bfs`) to guarantee at least 350 connected walkable tiles and a valid path from the player start to the stairs (`m.exit`). Disconnected pockets are filled in by `keepLargest()`.
 
+**Reachability check.** `Gen.bfs` walks the way the hero walks: a diagonal step needs at least one open side, so no squeezing between two blocked tiles (`Game.act`). Every floor is checked twice: by `Gen.make` once it's built, and by `Game.enter` once its loot, graves, omens and vault are in place, before the floor opens. `Gen.audit` lists anything the hero can't reach from the start: the exit (the stairs or the tomb door; the boss on a boss floor), every chest, gilded chest, Pedlar, shrine, altar, tablet and cracked wall (from any side), every campfire, plinth and stairs tile, and every item on the floor. A secret room's insides are meant to be shut and are left out. `Gen.repair` topples props in the way (statues, braziers, pillars, boulders, coffins, obelisks, palms, trees, dunes, graves, stumps) to rubble along the route needing the fewest. If only walls are in the way, the floor is built again (`Gen.MAKE_TRIES` = 60 in `Gen.make`, `Game.ENTER_TRIES` = 10 in `Game.enter`). Tomb statues and braziers are never placed where a corridor enters a room.
+
 ### The 8 Depths
 
 | Depth | Biome | Algorithm | Outdoor / Sky? | Possible Floor Names |
