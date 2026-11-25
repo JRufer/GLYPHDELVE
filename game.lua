@@ -353,6 +353,7 @@ Game.spawnMon = spawnMon   -- test hooks (GD_KILLCAM) only
 
 function Game.level() return D.levels[G.level or 1] end
 
+Game.ENTER_TRIES = 10   -- floors built before one whose way is walled off is let through (never seen in testing)
 function Game.enter(depth)
   G.depth = depth
   local m = Gen.make(depth, G.level)
@@ -366,17 +367,6 @@ function Game.enter(depth)
   if G.omen and G.omen.id == "blackout" then   -- every torch out, every brazier cold
     for i, t in ipairs(m.t) do if t == "torch" then m.t[i] = "wall" elseif t == "brazier" then m.t[i] = "statue" end end
   end
-  G.sources = {}
-  for y = 1, m.h do for x = 1, m.w do
-    local t = m.t[idx(x, y)]
-    if t == "torch" then G.sources[#G.sources + 1] = { x = x, y = y, r = 6, p = 0.95 }
-    elseif t == "mushroom" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.6 }
-    elseif t == "lava" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.8 }
-    elseif t == "brazier" then G.sources[#G.sources + 1] = { x = x, y = y, r = 5, p = 0.9 }
-    elseif t == "shrine" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.7 }
-    elseif t == "altar" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.65 }
-    elseif t == "camp" then G.sources[#G.sources + 1] = { x = x, y = y, r = 5, p = 0.9 } end
-  end end
   local p = G.p
   p.x, p.y, p.rx, p.ry = m.start.x, m.start.y, m.start.x, m.start.y
   local free = Gen.freeCells(m)
@@ -413,6 +403,25 @@ function Game.enter(depth)
   for _ = 1, 5 + rnd(3) do local c = nextFree(4); if c then G.items[idx(c.x, c.y)] = rollLoot() end end
   for _ = 1, 6 do local c = nextFree(4); if c then G.items[idx(c.x, c.y)] = { id = "gold", n = (rnd(4, 9) + depth * 2) * Game.goldMul() } end end
   Game.setupFloor(nextFree)   -- omen features, the secret room, the sealed vault, a fallen hero's grave
+  -- the last check before the floor opens: from the start, the hero can reach the exit (or the boss)
+  -- and everything to use or pick up. Props in the way are toppled; if walls are, build it again.
+  if not Gen.repair(m, p.x, p.y, G.items) then
+    G.enterTries = (G.enterTries or 0) + 1
+    if G.enterTries < Game.ENTER_TRIES then return Game.enter(depth) end
+  end
+  G.enterTries = nil
+  m.dist0 = Gen.bfs(m, m.start.x, m.start.y)
+  G.sources = {}
+  for y = 1, m.h do for x = 1, m.w do
+    local t = m.t[idx(x, y)]
+    if t == "torch" then G.sources[#G.sources + 1] = { x = x, y = y, r = 6, p = 0.95 }
+    elseif t == "mushroom" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.6 }
+    elseif t == "lava" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.8 }
+    elseif t == "brazier" then G.sources[#G.sources + 1] = { x = x, y = y, r = 5, p = 0.9 }
+    elseif t == "shrine" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.7 }
+    elseif t == "altar" then G.sources[#G.sources + 1] = { x = x, y = y, r = 4, p = 0.65 }
+    elseif t == "camp" then G.sources[#G.sources + 1] = { x = x, y = y, r = 5, p = 0.9 } end
+  end end
   G.areaT = 5
   G.snap = true
   if G.p.curses.eyes then Game.chart(); for _, mo in ipairs(G.mons) do mo.awake = true end end   -- Eyes of the Deep
@@ -2482,7 +2491,7 @@ local ECHO_WAY = { mage = { ai = "ranged", shot = "*" }, amazon = { ai = "ranged
 function Game.setupEcho(nextFree)
   local e = G.save.echo and G.save.echo[G.level or 1]
   if not e or e.depth ~= G.depth then return end
-  local c = nextFree(8)
+  local c = openCell(8) or nextFree(8)   -- in the open, never plugging a corridor
   if not c then return end
   local spot
   for dy = -1, 1 do for dx = -1, 1 do
