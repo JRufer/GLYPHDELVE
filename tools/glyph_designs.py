@@ -342,6 +342,19 @@ MONSTERS = {
     L('∧', 0.44, '#c89a5a', s=0.44, dx=0.2, dy=-0.3, f='sym'),
     L('・', 0.46, '#ffcc30', s=0.4, dx=0.36, dy=-0.06, glow=1.0),
   ],
+  'wolf': [  # the Thornwood's night hunter: big grey timber wolf, bushy tail, pale mane, amber eyes
+    L('◗', 0.10, '#55585f', s=0.66, dx=-0.5, dy=0.02, r=180, f='sym'),  # bushy tail
+    L('・', 0.12, '#d2d6dc', s=0.3, dx=-0.74, dy=0.02),                  # pale tail tip
+    L('八', 0.05, '#2a2c31', s=0.98, dy=0.16),                            # legs
+    L('●', 0.22, '#767a83', s=0.94),                                      # body
+    L('ミ', 0.30, '#3e4147', s=0.62, dx=-0.14),                           # dark fur along the back
+    L('彡', 0.36, '#d8dce2', s=0.62, dx=0.16, dy=0.02),                   # shaggy pale mane
+    L('◀', 0.36, '#a4a8b0', s=0.56, dx=0.48),                             # long muzzle
+    L('・', 0.40, '#141416', s=0.3, dx=0.7),                             # nose
+    L('∧', 0.50, '#bcc0c8', s=0.34, dx=0.26, dy=-0.22, f='sym'),          # ears
+    L('∧', 0.50, '#bcc0c8', s=0.34, dx=0.26, dy=0.22, f='sym'),
+    L('‥', 0.52, '#ffc832', s=0.34, dx=0.44, r=90, glow=1.2),             # eyes
+  ],
   'scorpion': [  # pincers forward, segmented tail arched over the back
     L('巛', 0.06, '#5a2a0a', s=0.8, dx=-0.3),
     L('巛', 0.06, '#5a2a0a', s=0.8, dx=0.3, flip=True),
@@ -419,7 +432,7 @@ MONSTERS = {
     L('‥', 1.08, '#40ffe0', s=0.4, glow=1.4),
   ],
 }
-MON_ZOOM = {'ogre': 1.25, 'warden': 1.6, 'hatch': 0.9, 'wriggler': 0.95, 'skel': 1.15, 'archer': 1.05,
+MON_ZOOM = {'ogre': 1.25, 'wolf': 1.05, 'warden': 1.6, 'hatch': 0.9, 'wriggler': 0.95, 'skel': 1.15, 'archer': 1.05,
             'scarab': 0.85, 'colossus': 1.25, 'pharaoh': 1.6, 'locusts': 1.05}
 
 # ------------------------------------------------------------------ ITEMS
@@ -602,6 +615,13 @@ ITEMS = {
     L('一', 0.07, '#6e737a', s=0.4),
     L('丿', 0.09, '#8a5a2a', s=0.2, dx=0.12, dy=-0.24),
     L('火', 0.12, '#ff9030', s=0.16, dx=0.18, dy=-0.34, glow=1.2),
+  ],
+  'poison': [   # Poison Bomb: the smoke bomb's venomous cousin, a green-glassed ball, fuse lit green
+    L('●', 0.04, '#24381f', s=0.46),
+    L('●', 0.07, '#6b9e3d', s=0.26, dx=-0.06, dy=0.04, glow=0.3),
+    L('一', 0.08, '#9ec759', s=0.4),
+    L('丿', 0.09, '#8a5a2a', s=0.2, dx=0.12, dy=-0.24),
+    L('火', 0.12, '#b3ff59', s=0.16, dx=0.18, dy=-0.34, glow=1.2),
   ],
   'lantern': [   # Hooded Lantern: iron frame, amber glass, hood up
     L('■', 0.04, '#3a2a1a', s=0.42),
