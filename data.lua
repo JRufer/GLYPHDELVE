@@ -95,8 +95,10 @@ D.items = {
   -- and only ever found by the hero they belong to (hero=)
   focus     = {name="Focus Crystal", g="*", col=C.cyan,   kind="relic", hero="mage",    desc="Regain a mana charge every {MANA_FOCUS} turns instead of {MANA_RECHARGE}"},
   vessel    = {name="Mana Vessel",   g="o", col=C.blue,   kind="relic", hero="mage",    desc="+1 mana charge. Each one found adds another"},
-  huntknife = {name="Huntress Knife", g="!", col=C.orange, kind="relic", hero="amazon", desc="75% of the arrows in a fallen foe are recovered"},
-  bandolier = {name="Bandolier",     g="=", col=C.brown,  kind="relic", hero="warrior", desc="Daggers thrown into a foe are recovered when it falls"},
+  huntknife = {name="Huntress Knife", g="!", col=C.orange, kind="relic", hero="amazon", desc="Your arrows never miss"},
+  bandolier = {name="Bandolier",     g="=", col=C.brown,  kind="relic", hero="warrior", desc="Thrown daggers stoke your Fury, and a dagger thrown while Berserk pins the foe for {PIN_TURNS} turns"},
+  barbline  = {name="Barbed Line",   g="J", col=C.steel,  kind="relic", hero="hook",    desc="The grapple reaches {BARB_RANGE} tiles instead of {HOOK_RANGE}"},
+  reel      = {name="Reel Strike",   g="!", col=C.steel,  kind="relic", hero="hook",    desc="The critical after a pull deals triple damage instead of double"},
   -- consumables
   food     = {name="Food",     g="%", col=C.orange, kind="use", stack=true, desc="Fills the belly"},
   medicine = {name="Medicine", g="&", col=C.red,    kind="use", stack=true, desc="Restores health"},
@@ -133,10 +135,8 @@ D.loot = {
   {"maul",2,3},{"lantern",2,1},{"mirror",2,2},{"ankh",1,3},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
   {"mace",2,4},{"bow",3,1},{"wand",2,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
   {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
-  -- relics (each hero only rolls its own; Focus once per run). The Huntress Knife and the Bandolier
-  -- are not rolled: arrow and dagger recovery are innate now, so neither would change anything.
-  -- Give them a new effect before putting {"huntknife",3,2},{"bandolier",3,2} back.
-  {"focus",2,2},{"vessel",3,2},
+  -- relics (each hero only rolls its own; all but the Mana Vessel once per run)
+  {"focus",2,2},{"vessel",3,2},{"huntknife",3,2},{"bandolier",3,2},{"barbline",2,2},{"reel",2,2},
 }
 
 -- HEROES -----------------------------------------------------------------
@@ -144,8 +144,8 @@ D.loot = {
 -- kit: starting items, the first of each kind equipped. main: the weapon the Pedlar always
 -- stocks at +1 (rarely +2) for this hero. See docs/game-mechanics.md.
 D.heroes = {
-  { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "sword", "dagger" }, main = "sword", throws = true,
-    desc = "Steel and grit. Fights with a sword and throws daggers" },
+  { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "sword", "dagger" }, main = "sword", throws = true, fury = true,
+    desc = "Steel and grit. Throws daggers, and Fury built in the thick of a fight turns him Berserk" },
   { id = "mage", name = "Mage", hp = 12, en = 3, mana = 3, kit = { "wand", "dagger" }, main = "wand",
     desc = "Frail, but casts magic bolts from a wand. Mana charges refill over time" },
   { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, main = "bow", arrows = 2,
@@ -162,6 +162,8 @@ for _, h in ipairs(D.heroes) do D.heroById[h.id] = h end
 --   shot      glyph of its ranged shot ("*" when unset)      fire      the shot is a fireball (lit, burns)
 --   venom     chance its spit blinds instead of wounding     lavaproof walks on lava unharmed
 --   noSurf    will not wade into the surf                     heavy     too big for knock-back or the hook to move
+--   undead    sluggish under an open sky by day (acts every other turn)
+--   special   never in a floor's normal spawns (night packs, revenants): game.lua places them
 D.monsters = {
   {id="rat",      name="Rat",       g="r", col=C.brown,  hp=5,  dmg={1,2}, xp=6,  d={1,3}, ai="melee",  desc="Bold when hungry. Always hungry"},
   {id="bat",      name="Bat",       g="b", col=C.purple, hp=4,  dmg={1,2}, xp=7,  d={1,4}, ai="erratic", fast=true, desc="Flits about without pattern"},
@@ -170,11 +172,11 @@ D.monsters = {
   {id="snake",    name="Adder",     g="S", col=C.gold,   hp=9,  dmg={2,3}, xp=12, d={2,5}, ai="melee",  poison=true, desc="Patient and venomous"},
   {id="arach",    name="Arachnid",  g="A", col=C.purple, hp=11, dmg={2,4}, xp=15, d={2,6}, ai="web",    desc="Spins webs that bind"},
   {id="archer",   name="Archer",    g="R", col=C.bone,   hp=9,  dmg={2,4}, xp=16, d={2,7}, ai="ranged", shot="-", desc="Dead hands, steady aim"},
-  {id="skel",     name="Skeleton",  g="s", col=C.bone,   hp=13, dmg={2,5}, xp=16, d={3,6}, ai="melee",  desc="Rattles toward the living"},
-  {id="undead",   name="Undead",    g="U", col=C.red,    hp=22, dmg={3,6}, xp=22, d={3,7}, ai="slow",   desc="Slow. Do not let it corner you"},
-  {id="ghoul",    name="Ghoul",     g="G", col=C.yellow, hp=18, dmg={3,6}, xp=24, d={4,8}, ai="melee",  desc="Feeds on what the crypt keeps"},
+  {id="skel",     name="Skeleton",  g="s", col=C.bone,   hp=13, dmg={2,5}, xp=16, d={3,6}, ai="melee", undead=true,  desc="Rattles toward the living"},
+  {id="undead",   name="Undead",    g="U", col=C.red,    hp=22, dmg={3,6}, xp=22, d={3,7}, ai="slow", undead=true,   desc="Slow. Do not let it corner you"},
+  {id="ghoul",    name="Ghoul",     g="G", col=C.yellow, hp=18, dmg={3,6}, xp=24, d={4,8}, ai="melee", undead=true,  desc="Feeds on what the crypt keeps"},
   {id="myco",     name="Myconid",   g="M", col=C.cyan,   hp=16, dmg={2,4}, xp=22, d={5,8}, ai="melee",  slow=true, desc="Its spores weigh on the limbs"},
-  {id="wraith",   name="Wraith",    g="W", col=C.cyan,   hp=14, dmg={3,5}, xp=28, d={5,8}, ai="phase",  drain=true, desc="Walks through walls. Drinks vigor"},
+  {id="wraith",   name="Wraith",    g="W", col=C.cyan,   hp=14, dmg={3,5}, xp=28, d={5,8}, ai="phase", undead=true,  drain=true, desc="Walks through walls. Drinks vigor"},
   {id="imp",      name="Cinder Imp",g="i", col=C.ember,  hp=12, dmg={3,5}, xp=26, d={6,8}, ai="ranged", shot="*", fire=true, lavaproof=true, fast=false, desc="Spits fire from afar"},
   {id="ogre",     name="Ogre",      g="O", col=C.moss,   hp=36, dmg={5,9}, xp=40, d={6,8}, ai="slow", heavy=true,   desc="A wall with fists"},
   {id="warden",   name="Vault Warden", g="V", col=C.ember, hp=95, dmg={5,9}, xp=200, d={99,99}, ai="boss", fire=true, desc="Keeper of the Sunstone",
@@ -185,12 +187,16 @@ D.monsters = {
   {id="scorpion", name="Scorpion",  g="x", col=C.orange, hp=8,  dmg={1,3}, xp=10, d={1,5}, lv=2, ai="melee",  poison=true, desc="The tail finds the gap in any armor"},
   {id="cobra",    name="Spitting Cobra", g="S", col=C.lime, hp=9, dmg={2,4}, xp=15, d={1,6}, lv=2, ai="ranged", venom=0.35, desc="Spits venom from afar"},
   {id="ushabti",  name="Ushabti",   g="u", col=C.lapis,  hp=13, dmg={2,5}, xp=16, d={2,6}, lv=2, ai="melee",  desc="A clay servant, still working"},
-  {id="mummy",    name="Mummy",     g="m", col=C.bone,   hp=22, dmg={3,6}, xp=22, d={1,7}, lv=2, ai="slow", noSurf=true,   desc="Slow. Its grip is not"},
+  {id="mummy",    name="Mummy",     g="m", col=C.bone,   hp=22, dmg={3,6}, xp=22, d={1,7}, lv=2, ai="slow", undead=true, noSurf=true,   desc="Slow. Its grip is not"},
   {id="locusts",  name="Locust Swarm", g="y", col=C.lime, hp=8, dmg={2,3}, xp=18, d={4,8}, lv=2, ai="erratic", fast=true, desc="A buzzing cloud of mouths"},
-  {id="sandwraith", name="Sand Wraith", g="W", col=C.sand, hp=14, dmg={3,5}, xp=28, d={5,8}, lv=2, ai="phase", drain=true, desc="Blows through stone like wind"},
+  {id="sandwraith", name="Sand Wraith", g="W", col=C.sand, hp=14, dmg={3,5}, xp=28, d={5,8}, lv=2, ai="phase", undead=true, drain=true, desc="Blows through stone like wind"},
   {id="colossus", name="Colossus",  g="K", col=C.sand,   hp=36, dmg={5,9}, xp=40, d={6,8}, lv=2, ai="slow", heavy=true, noSurf=true,   desc="A temple statue that stood up"},
   {id="pharaoh",  name="Hollow Pharaoh", g="P", col=C.gold, hp=100, dmg={5,9}, xp=200, d={99,99}, lv=2, ai="boss", desc="Keeper of the Sun Disk",
     summon={"mummy","scarab"}, drop="sundisk", callMsg="The Pharaoh raises its servants", fallMsg="The Pharaoh crumbles to dust. Gold gleams"},
+  -- placed by game.lua, never in a floor's spawns: the night pack on the Thornwood's surface,
+  -- and the Revenant of the hero who last fell on a floor (it takes that hero's way of fighting)
+  {id="wolf",     name="Wolf",      g="d", col=C.grey,   hp=7,  dmg={1,3}, xp=9,  d={99,99}, ai="melee", special=true, desc="Hunts at night, by scent. Water breaks the trail"},
+  {id="revenant", name="Revenant",  g="@", col=C.grey,   hp=12, dmg={2,4}, xp=30, d={99,99}, ai="melee", special=true, desc="What is left of a delver who fell here. It still holds their best gear"},
 }
 D.monById = {}
 for _, m in ipairs(D.monsters) do D.monById[m.id] = m end
@@ -255,6 +261,47 @@ D.levels = {
     depths = D.sandDepths, lore = D.sandLore, boss = "pharaoh", guards = { "mummy", "ushabti" },
     winTitle = "NOON RETURNS", winLine = "You carried the Sun Disk up into the light" },
 }
+
+-- OMENS ----------------------------------------------------------------
+-- From depth 2, a floor has an OMEN_CHANCE (game.lua) chance of one of these, named under the
+-- floor name as it opens. need: only where the floor allows it (game.lua Game.omenFits).
+D.omens = {
+  { id = "silent",   name = "Silent Halls",  col = C.teal,   desc = "Sleepers wake half as often. An extra chest" },
+  { id = "restless", name = "Restless Dead", col = C.bone,   desc = "Coffins open by themselves as you pass", need = "coffin" },
+  { id = "blackout", name = "Blackout",      col = C.dgrey,  desc = "Every torch is out", need = "torches" },
+  { id = "fever",    name = "Gold Fever",    col = C.gold,   desc = "Gold falls twice as thick. Foes hit 1 harder" },
+  { id = "overgrown",name = "Overgrown",     col = C.purple, desc = "Webs everywhere, and twice the spiders", need = "spiders" },
+  { id = "hunted",   name = "Hunted",        col = C.red,    desc = "An elite hunts you from the start. Only smoke throws it off" },
+  { id = "pedlar",   name = "Quiet Pedlar",  col = C.cyan,   desc = "A Pedlar is here, and his prices are down a fifth" },
+}
+D.omenById = {}
+for _, o in ipairs(D.omens) do D.omenById[o.id] = o end
+
+-- DARK ALTARS: a boon tied to a curse for the rest of the run. An altar offers two
+-- you don't already carry; the curse is listed in red on the HUD.
+D.bargains = {
+  { id = "blood",  name = "Blood for Steel", desc = "Your weapon gains +2. Max health -6" },
+  { id = "hollow", name = "Hollow Belly",    desc = "+2 max energy. You hunger half again as fast" },
+  { id = "eyes",   name = "Eyes of the Deep",desc = "Every floor starts charted. Every foe starts awake" },
+  { id = "glass",  name = "Glass Heart",     desc = "You deal half again the damage, and take half again" },
+  { id = "tongue", name = "Gilded Tongue",   desc = "The Pedlar's prices are halved. Chests hold no coins" },
+}
+D.bargainById = {}
+for _, b in ipairs(D.bargains) do D.bargainById[b.id] = b end
+
+-- ELITE AFFIXES: a +1 elite gets one, a +2 elite two. Shown as a prefix on its name
+-- and a coloured mark over it. heavyOk = false: not for foes too big to split or flee.
+D.affixes = {
+  { id = "vampiric", name = "Vampiric", col = C.red,    desc = "heals by half the damage it deals" },
+  { id = "ironhide", name = "Ironhide", col = C.steel,  desc = "shrugs off the first blow, then takes 1 less" },
+  { id = "swift",    name = "Swift",    col = C.yellow, desc = "acts twice a turn" },
+  { id = "burning",  name = "Burning",  col = C.ember,  desc = "leaves fire where it walks; fire can't hurt it" },
+  { id = "thieving", name = "Thieving", col = C.gold,   desc = "steals coins and runs; kill it to get them back with interest" },
+  { id = "splitting",name = "Splitting",col = C.lime,   desc = "splits in two when it dies", heavyOk = false },
+  { id = "warded",   name = "Warded",   col = C.cyan,   desc = "takes half damage from anything thrown or shot" },
+}
+D.affixById = {}
+for _, a in ipairs(D.affixes) do D.affixById[a.id] = a end
 
 -- LEGACY (meta progression) -------------------------------------------
 D.legacy = {

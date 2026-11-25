@@ -851,9 +851,67 @@ local function doorAnimated(G, t, x, y, b, mem, biome, h)
   return true
 end
 
-local function drawTile(G, t, x, y, b, mem, pdist)
+-- tiles from the new mechanics (game.lua NEW MECHANICS): drawn glyph by glyph over the
+-- biome's own floor, in both the stacked and the flat style
+local NEWT = { ash = { 0.22, 0.21, 0.2 }, altar = { 0.42, 0.08, 0.1 }, crack = { 0.78, 0.74, 0.64 },
+  tiles = { crack = true, ash = true, stump = true, altar = true, camp = true, grave = true, plinth = true, vgate = true, vsealed = true } }
+function NEWT.floor(biome, x, y, h, b)
+  if R.detailed and STK.floor[biome] then stackFloor(biome, x, y, h, b) else drawFloor(biome, x, y, h, b) end
+end
+local drawTile
+function NEWT.draw(G, t, x, y, b, mem, pdist, biome, h)
+  local ASH_COL, ALTAR_DARK, CRACK_COL, baseFloor = NEWT.ash, NEWT.altar, NEWT.crack, NEWT.floor
+  local tm = R.time
+  if t == "crack" then   -- a wall like any other, but for a pale fissure down its face
+    drawTile(G, "wall", x, y, b, mem, pdist)
+    put("/", x + 0.04, y, 0.75, CRACK_COL, b * 0.55, 0.85, 0.9, 0, nil, nil, 0)
+    put("\\", x - 0.06, y, 1.25, CRACK_COL, b * 0.45, 0.7, 0.8, 0, nil, nil, 0)
+  elseif t == "ash" then
+    baseFloor(biome, x, y, h, b * 0.45)
+    put(h % 2 == 0 and "." or ",", x + (h % 5 - 2) * 0.08, y, 0.04, ASH_COL, b, 0.8)
+  elseif t == "stump" then
+    baseFloor(biome, x, y, h, b * 0.5)
+    put("n", x, y, 0.2, C.dbrown, b * 0.6)
+    put("_", x, y, 0.42, ASH_COL, b, 0.9)
+  elseif t == "altar" then
+    baseFloor(biome, x, y, h, b)
+    local cold = G.used[Gen.idx(G.map, x, y)]
+    put("T", x, y, 0.3, ALTAR_DARK, b * 0.8)
+    put("T", x, y, 0.9, cold and C.dgrey or C.red, b)
+    if not mem and not cold then put("*", x, y, 1.7 + 0.15 * math.sin(tm * 2.4), C.red, 1, 0.7, 1, 0.8) end
+  elseif t == "camp" then
+    baseFloor(biome, x, y, h, b)
+    stoneRing(x, y, h, math.max(b, 0.5), true)
+    put("x", x, y, 0.1, C.dbrown, b, 0.8)
+    if G.used[Gen.idx(G.map, x, y)] then put(".", x, y, 0.14, ASH_COL, b, 0.9)
+    elseif not mem then
+      local fl = 0.8 + 0.2 * math.sin(tm * 11 + h)
+      put(GL.FLAME, x, y - 0.05, 0.38 + 0.05 * math.sin(tm * 7 + h), C.ember, fl, 0.85, 1, 0.8)
+      put(GL.FLAME, x + 0.06, y, 0.55 + 0.04 * math.sin(tm * 9 + h), C.yellow, fl, 0.45, 0.9, 0.9)
+    end
+  elseif t == "grave" then
+    baseFloor(biome, x, y, h, b)
+    put("_", x, y + 0.15, 0.06, C.dbrown, b, 1.1)
+    put("t", x, y - 0.1, 0.55, C.bone, b)
+  elseif t == "plinth" then
+    baseFloor(biome, x, y, h, b)
+    put("=", x, y, 0.12, C.dsand, b * 0.8)
+    put("=", x, y, 0.26, C.gold, math.max(b, mem and 0 or 0.6), 1, 1, mem and 0 or 0.4)
+  elseif t == "vgate" then
+    baseFloor(biome, x, y, h, b)
+    put("|", x - 0.38, y, 0.5, C.gold, b * 0.8, 0.9)
+    put("|", x + 0.38, y, 0.5, C.gold, b * 0.8, 0.9)
+    put("n", x, y, 1.15, C.gold, b, 1.25, 1, mem and 0 or 0.3)
+  elseif t == "vsealed" then
+    for i, z in ipairs { 0.2, 0.8, 1.4 } do put("#", x, y, z, i == 3 and C.yellow or C.gold, b * (0.55 + 0.15 * i), 1, 1, mem and 0 or 0.35) end
+  else return false end
+  return true
+end
+
+drawTile = function(G, t, x, y, b, mem, pdist)
   local biome = G.map.biome
   local h = hash(x, y)
+  if NEWT.tiles[t] and NEWT.draw(G, t, x, y, b, mem, pdist, biome, h) then return end
   if (t == "door" or t == "dooropen") and doorAnimated(G, t, x, y, b, mem, biome, h) then return end
   if R.detailed and drawTileStacked(G, t, x, y, b, mem, pdist, biome, h) then return end
   local tm = R.time
@@ -1463,7 +1521,8 @@ local function drawGlow(gain)
   love.graphics.pop()
 end
 
-local function gatherLights()
+R.LIGHT_FIRE_TILE = { r = 3.2, p = 0.7, c = { 1.0, 0.56, 0.22 }, flick = 0.35 }
+local function gatherLights(G)
   nLights = 0
   local function add(x, y, L, k)
     if nLights >= MAX_LIGHTS or k <= 0.01 then return end
@@ -1484,6 +1543,12 @@ local function gatherLights()
       add(q.x, q.y, L, k)
     end
   end
+  if G and G.fire and G.vis then   -- burning tiles throw a warm pool, after the moving lights
+    for i in pairs(G.fire) do
+      if nLights >= MAX_LIGHTS then break end
+      if G.vis[i] then add((i - 1) % G.map.w + 1, math.floor((i - 1) / G.map.w) + 1, R.LIGHT_FIRE_TILE, 1) end
+    end
+  end
 end
 R.lightCount = function() return nLights end
 
@@ -1502,7 +1567,7 @@ end
 
 function R.drawWorld(G, dim)
   for i = 1, NB do buckets[i].n = 0 end
-  gatherLights()
+  gatherLights(G)
   local map, p = G.map, G.p
   -- a cinematic rig (cine.lua) replaces the follow camera, height, zoom and lean
   local rig = R.rig
@@ -1607,6 +1672,21 @@ function R.drawWorld(G, dim)
       end
     end
   end
+  -- flames on burning tiles: two flickering tongues each, lit (G.light) by game.lua
+  if G.fire and next(G.fire) then
+    for i, left in pairs(G.fire) do
+      local x, y = (i - 1) % map.w + 1, math.floor((i - 1) / map.w) + 1
+      if x >= x0 and x <= x1 and y >= y0 and y <= y1 and G.seen[i] then
+        local vis = G.vis[i]
+        local a = (vis and 0.95 or 0.4) * math.min(1, 0.45 + left * 0.25)
+        for k = 0, 1 do
+          local ph = R.time * (7 + k * 3) + x * 1.7 + y * 2.3 + k
+          put(GL.FLAME, x + 0.16 * math.sin(ph * 0.7) + (k - 0.5) * 0.28, y + 0.08 * k, 0.22 + 0.22 * k + 0.06 * math.sin(ph),
+            k == 0 and C.ember or C.yellow, (vis and 1 or 0.4) * dim, 0.8 - 0.18 * k, a, vis and 0.9 or 0, nil, nil, 0)
+        end
+      end
+    end
+  end
   -- aiming an oil flask: the four squares it will set alight glow on the floor, the target marked
   if G.aim and G.aim.tiles then
     local pulse = 0.5 + 0.5 * math.sin(R.time * 6)
@@ -1652,6 +1732,14 @@ function R.drawWorld(G, dim)
         put(m.def.g, m.rx + ox, m.ry + oy, 0.5 + bob, col, (m.awake and b or b * 0.7) * dim, m.def.ai == "boss" and 1.6 or 1.15, 1, (m.awake and 1 or 0.6) * enemyGlow)
       end
       if m.plus > 0 then put("+", m.rx + 0.4, m.ry - 0.4, 1.0, C.yellow, b * dim, 0.5) end
+      if m.affix then   -- one coloured spark per elite trait (D.affixes)
+        local k = 0
+        for _, a in ipairs(D.affixes) do
+          if m.affix[a.id] then put("*", m.rx - 0.42 + k * 0.22, m.ry - 0.42, 1.05, a.col, dim, 0.42, 1, 0.9); k = k + 1 end
+        end
+      end
+      if m.hunter then put("!", m.rx, m.ry - 0.6, 1.4 + 0.08 * math.sin(R.time * 5), C.red, dim, 0.55, 1, 1) end
+      if (m.burn or 0) > 0 then put(GL.FLAME, m.rx + 0.1, m.ry - 0.1, 0.95 + 0.05 * math.sin(R.time * 9 + m.x), C.ember, dim, 0.6, 0.9, 1) end
       if not m.awake and math.floor(R.time * 1.2 + m.x) % 2 == 0 then put("z", m.rx + 0.4, m.ry - 0.4, 1.2, C.grey, 0.8 * dim, 0.5) end
       if m.stun > 0 then put("*", m.rx, m.ry - 0.5, 1.3, C.cyan, dim, 0.5) end
       if (m.root or 0) > 0 then   -- bolas cords round the legs: two weights and the cord
@@ -1719,6 +1807,12 @@ function R.drawWorld(G, dim)
       put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
     end
     if p.brace and p.shield then put("]", p.rx + 0.45, p.ry, 0.7, p.shield.id == "mirror" and C.gold or C.brown, dim, 0.7) end
+    if (p.berserk or 0) > 0 and not G.dead then   -- a red haze round the Warrior while the fury lasts
+      local ph = R.time * 6
+      put("*", p.rx + 0.3 * math.sin(ph), p.ry - 0.2, 1.5 + 0.1 * math.cos(ph), C.red, dim, 0.5, 0.8, 1.2)
+      put("*", p.rx - 0.3 * math.sin(ph), p.ry - 0.2, 1.3 + 0.1 * math.sin(ph), C.red, dim, 0.4, 0.7, 1.2)
+    end
+    if (p.burn or 0) > 0 and not G.dead then put(GL.FLAME, p.rx + 0.12, p.ry - 0.1, 1.0 + 0.06 * math.sin(R.time * 9), C.ember, dim, 0.7, 0.95, 1) end
   end
   for _, q in ipairs(parts) do
     local a = q.solid and 1 or (q.fadeT and math.min(1, q.life / q.fadeT) or math.min(1, q.life / q.max * 1.6))
@@ -2172,6 +2266,12 @@ local function statRows(G)
       end
     end)
   end
+  if Game.hero().fury then -- the Warrior's Fury: red pips, all lit while Berserk
+    add(24 + Game.FURY_MAX * 8, function(x, y)
+      R.text("fy", x, y, C.red)
+      for i = 1, Game.FURY_MAX do R.text(GL.PIP, x + 16 + i * 8, y, ((p.berserk or 0) > 0 or i <= (p.fury or 0)) and C.red or C.dgrey) end
+    end)
+  end
   local lv, xp = "lv " .. p.lv, "(" .. p.xp .. "/" .. Game.xpNeed(p.lv) .. ")"
   add((#lv + 1 + #xp) * 8, function(x, y)
     R.text(lv, x, y, C.white)
@@ -2208,8 +2308,17 @@ local function statRows(G)
       R.text(name, x + 16, y, C.grey)
     end, 1)
   end
+  for _, b in ipairs(D.bargains) do   -- Dark Altar curses, in red
+    if p.curses and p.curses[b.id] then
+      add(16 + #b.name * 8, function(x, y) R.text("T", x + 2, y, C.red); R.text(b.name, x + 16, y, C.red) end, 1)
+    end
+  end
+  if G.omen then local s = "Omen: " .. G.omen.name; add(#s * 8, function(x, y) R.text(s, x, y, G.omen.col) end, 1) end
   local hn, hc = Game.hungerName()
   if hn then text(hn, hc) end
+  if (p.berserk or 0) > 0 then text("BERSERK " .. p.berserk, C.red) end
+  if (p.burn or 0) > 0 then text("Burning", C.ember) end
+  if (p.wet or 0) > 0 then text("Wet", C.blue) end
   if p.slow > 0 then text("Slowed", C.cyan) end
   if p.poison > 0 then text("Poisoned", C.lime) end
   if p.regen > 0 then text("Mending", C.green) end
@@ -2291,6 +2400,7 @@ function R.drawHud(G)
     if #rows > 0 and x0 < leftEnd and by + 8 > leftTop then by = math.min(by, leftTop - LH - 4) end
     if shown > 0 and x1 > rightStart and by + 8 > rightTop then by = math.min(by, rightTop - LH - 4) end
     R.textC(name, u.W / 2, by, C.white, 1, math.min(1, G.areaT))
+    if G.omen then R.textC(G.omen.name:upper(), u.W / 2, by - LH, G.omen.col, 1, math.min(1, G.areaT)) end   -- the floor's omen, above its name
   end
 end
 

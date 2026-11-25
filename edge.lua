@@ -67,6 +67,7 @@ function Edge.update(dt, G, playing)
     if (p.poison or 0) > 0 then poison = 1 end
     local f = p.hp / math.max(1, p.maxhp)
     if f <= LOW_HP then hurt = 0.55 + 0.45 * (1 - f / LOW_HP) end
+    if (p.berserk or 0) > 0 then hurt = math.max(hurt, 0.8) end   -- the Warrior's Berserk: the red edge, while it lasts
   end
   lv.poison = approach(lv.poison, poison, dt, 0.6, 1.0)
   lv.hurt = approach(lv.hurt, hurt, dt, 0.5, 1.2)
