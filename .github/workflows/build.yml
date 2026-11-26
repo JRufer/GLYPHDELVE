@@ -74,7 +74,10 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./build.sh
 
+      # a convenience copy for reviewing PR builds; releases publish from dist/ directly,
+      # so a full artifact quota must not fail the build or block a release
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: glyphdelve-${{ github.run_number }}
           retention-days: 7   # releases keep the downloads; CI copies only need to last a review
