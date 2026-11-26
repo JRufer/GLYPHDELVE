@@ -62,7 +62,7 @@ return function(save)
     end
     -- every foe needs a stacked-glyph design, or it shows as a bare letter (the night Wolf did)
     for _, md in ipairs(D.monsters) do
-      if md.id ~= "revenant" then assert(R.STK.mon[md.id], md.id .. " has no stacked-glyph art in tools/glyph_designs.py") end
+      assert(R.STK.mon[md.id], md.id .. " has no stacked-glyph art in tools/glyph_designs.py")
     end
     Game.enter(#lv.depths)
     for _, m in ipairs(G.mons) do if m.def.ai == "boss" then p.x, p.y = m.x + 1, m.y end end
@@ -800,6 +800,8 @@ return function(save)
   G = Game.newRun(esave, 1, "warrior"); p = G.p; Game.enter(3)
   local rev; for _, o in ipairs(G.mons) do if o.echo then rev = o end end
   assert(rev and rev.def.id == "revenant" and rev.def.ai == "ranged" and G.grave and at(G.grave.x, G.grave.y) == "grave", "a grave and the Fallen Mage")
+  assert(Game.monArt(rev) == "fallen_mage" and R.STK.mon[Game.monArt(rev)], "the Fallen Mage wears her own design")
+  for _, h in ipairs(D.heroes) do assert(R.STK.mon["fallen_" .. h.id], "no Fallen " .. h.name .. " design") end
   G.mons, G.monAt = { rev }, { [Gen.idx(G.map, rev.x, rev.y)] = rev }
   for dy = -1, 1 do for dx = -1, 1 do
     if (dx ~= 0 or dy ~= 0) and Gen.walk[at(rev.x + dx, rev.y + dy)] and at(rev.x + dx, rev.y + dy) ~= "grave" then p.x, p.y = rev.x + dx, rev.y + dy end

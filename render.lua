@@ -1723,10 +1723,11 @@ function R.drawWorld(G, dim)
       local ox, oy = lungeOff(m)
       local col = m.flash > 0 and C.white or vivid(m.def.col)
       local bob = m.awake and math.abs(math.sin(R.time * 4 + m.x)) * 0.12 or 0
-      local lay = R.detailed and STK.mon[m.def.id]
+      local art = m.def.art or m.def.id   -- a Revenant wears its hero's design (Game.monArt)
+      local lay = R.detailed and STK.mon[art]
       if lay then
         drawStack(lay, m.rx + ox, m.ry + oy, bob, (m.awake and b or b * 0.7) * dim, {
-          zoom = 1.4 * (STK.monZoom[m.def.id] or 1), actor = true, white = m.flash > 0, sat = enemySat / 1.3,
+          zoom = 1.4 * (STK.monZoom[art] or 1), actor = true, white = m.flash > 0, sat = enemySat / 1.3,
           glowMul = (m.awake and 1 or 0.6) * (0.4 + enemyGlow), shMul = 0.5 + cfg.contrast })
       else
         put(m.def.g, m.rx + ox, m.ry + oy, 0.5 + bob, col, (m.awake and b or b * 0.7) * dim, m.def.ai == "boss" and 1.6 or 1.15, 1, (m.awake and 1 or 0.6) * enemyGlow)

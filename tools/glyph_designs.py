@@ -432,6 +432,73 @@ MONSTERS = {
     L('‥', 1.08, '#40ffe0', s=0.4, glow=1.4),
   ],
 }
+# The Revenant: the hero who last fell on a floor, risen over their grave and fighting
+# their way (game.lua Game.setupEcho picks fallen_<hero>). Each is that hero's own
+# stack gone to the grave: ashen skin, faded torn clothes, tarnished kit, grave-green
+# eyes, and a wisp of grave mist at the feet so it reads as undead against black.
+GHOST = '#7affc8'   # their eyes and the light in their kit
+FALLEN = {
+  'fallen_warrior': [   # the Warrior: torn red cloak, dull mail, a pitted sword, a rusted helm
+    L('〜', 0.02, '#2a6a58', s=0.9, dy=0.32, glow=0.6, shadow=0),  # grave mist
+    L('人', 0.05, '#2a2420', s=0.7, dy=0.14),                       # legs
+    L('凵', 0.28, '#5a2620', s=1.05, dy=0.1),                       # the cloak, faded
+    L('彡', 0.32, '#3a1a16', s=0.62, dy=0.36),                      # torn to tatters below
+    L('回', 0.48, '#6a7078', s=0.6),                                # dull mail
+    L('大', 0.64, '#8a968e', s=1.0, dy=-0.02),                      # ashen arms
+    L('丨', 0.72, '#8a7a62', s=1.0, dx=R, dy=-0.12),                # pitted blade
+    L('十', 0.80, '#6a4a22', s=0.42, dx=R, dy=0.2),                 # crossguard
+    L('●', 0.96, '#6e7a74', s=0.46),                                # grey, sunken face
+    L('◓', 1.08, '#7a4a20', s=0.5),                                 # the helm, rusted
+    L('‥', 1.12, GHOST, s=0.32, dy=0.1, glow=1.4),                  # eyes
+  ],
+  'fallen_mage': [      # the Mage: robe gone grey-blue, hair gone white, a cracked wand burning green
+    L('〜', 0.02, '#2a5a6a', s=0.9, dy=0.32, glow=0.6, shadow=0),
+    L('八', 0.05, '#141c34', s=0.95, dy=0.18),                      # hem
+    L('冂', 0.26, '#2e3c5e', s=0.82, dy=0.1),                       # the robe, faded
+    L('彡', 0.30, '#141c34', s=0.52, dy=0.38),                      # torn hem
+    L('〃', 0.40, '#5e6668', s=0.5, dy=0.3),                        # long hair, ash grey now
+    L('大', 0.64, '#3e4c76', s=0.92, dy=-0.02),                     # sleeves
+    L('丨', 0.72, '#2a1e34', s=0.52, dx=LH, dy=0.0, r=-15),         # the wand
+    L('◆', 0.86, GHOST, s=0.16, dx=LH - 0.07, dy=-0.24, glow=1.4),  # its crystal, gone green
+    L('◡', 0.78, '#7a6a38', s=0.5, dy=0.14, f='sym'),               # tarnished collar
+    L('●', 0.96, '#b8c4c0', s=0.42),                                # bloodless face
+    L('◓', 1.06, '#d8dcdc', s=0.48),                                # white hair over the crown
+    L('‥', 1.10, GHOST, s=0.3, dy=0.1, glow=1.4),
+  ],
+  'fallen_amazon': [    # the Amazon: grey skin, a split quiver, a slack-strung bow
+    L('〜', 0.02, '#3a5a3a', s=0.9, dy=0.32, glow=0.6, shadow=0),
+    L('人', 0.05, '#2e2014', s=0.8, dy=0.14),                       # boots
+    L('川', 0.24, '#4e3420', s=0.62, dy=0.16),                      # strip skirt
+    L('▮', 0.34, '#3a2414', s=0.46, dx=0.24, dy=-0.18, r=-30, f='sym'), # quiver
+    L('〃', 0.38, '#8a8478', s=0.36, dx=0.36, dy=-0.4, r=-30),      # broken fletching
+    L('大', 0.60, '#7e8a84', s=1.18, dy=-0.02),                     # broad grey shoulders
+    L('回', 0.66, '#4e3420', s=0.5, dy=0.1),                        # cuirass
+    L('弓', 0.74, '#5a4028', s=0.9, dx=LH - 0.04, dy=-0.04),        # the bow
+    L('丨', 0.76, '#9aa4a0', s=0.6, dx=LH - 0.14, dy=0.0),          # slack string
+    L('●', 0.96, '#7e8a84', s=0.44),                                # face
+    L('◓', 1.06, '#2a2a2a', s=0.48),                                # dark hair, matted
+    L('一', 1.10, '#5a2a20', s=0.4, dy=-0.04),                      # the headband, faded
+    L('‥', 1.12, GHOST, s=0.32, dy=0.1, glow=1.4),
+  ],
+  'fallen_hook': [      # The Hook: silver arms tarnished dark, rope frayed, the hook dripping green
+    L('〜', 0.02, '#2a5a5a', s=0.9, dy=0.32, glow=0.6, shadow=0),
+    L('人', 0.05, '#1a1c22', s=0.62, dy=0.14),                      # legs
+    L('冂', 0.24, '#26323a', s=0.62, dy=0.12),                      # slate coat
+    L('彡', 0.28, '#141c22', s=0.44, dy=0.36),                      # tatters
+    L('◯', 0.36, '#5a4a34', s=0.5, dx=-0.12, dy=-0.2),              # frayed coil of rope
+    L('大', 0.62, '#5e666e', s=0.86, dy=-0.02),                     # silver arms, tarnished
+    L('丨', 0.72, '#7a7a6a', s=0.9, dx=R, dy=-0.1),                 # his sword
+    L('丨', 0.74, '#5a6068', s=0.44, dx=LH, dy=-0.12),              # the hook's shank
+    L('◡', 0.78, '#6e767e', s=0.36, dx=LH - 0.08, dy=0.08, f='sym'), # the J
+    L('▲', 0.82, GHOST, s=0.12, dx=LH - 0.2, dy=-0.02, glow=1.2),   # barb, glowing
+    L('●', 0.96, '#7e8a84', s=0.38),                                # face
+    L('◓', 1.06, '#101216', s=0.44),                                # hood
+    L('‥', 1.10, GHOST, s=0.3, dy=0.1, glow=1.4),
+  ],
+}
+FALLEN['revenant'] = FALLEN['fallen_warrior']   # the codex entry (and any Revenant without a hero)
+MONSTERS.update(FALLEN)
+
 MON_ZOOM = {'ogre': 1.25, 'wolf': 1.05, 'warden': 1.6, 'hatch': 0.9, 'wriggler': 0.95, 'skel': 1.15, 'archer': 1.05,
             'scarab': 0.85, 'colossus': 1.25, 'pharaoh': 1.6, 'locusts': 1.05}
 

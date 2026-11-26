@@ -514,10 +514,13 @@ local function killEvent(m)
       if it then near[it] = true end
     end
   end end
-  return { id = m.def.id, g = m.def.g, col = m.def.col, x = m.x, y = m.y, rx = m.rx, ry = m.ry,
+  return { id = Game.monArt(m), g = m.def.g, col = m.def.col, x = m.x, y = m.y, rx = m.rx, ry = m.ry,
     boss = m.def.ai == "boss", plus = m.plus, name = Game.monName(m), dmg = m.lastDmg or 0,
     kind = h.kind, weapon = h.weapon, dx = dx, dy = dy, sneak = m.lastSneak, turn = G.turn, before = near }
 end
+
+-- the stacked-glyph design a monster is drawn with: its own, or (a Revenant) its hero's
+function Game.monArt(m) return m.def.art or m.def.id end
 
 local function killMon(m)
   for i, o in ipairs(G.mons) do if o == m then table.remove(G.mons, i) break end end
@@ -542,7 +545,7 @@ local function killMon(m)
   G.kills = G.kills + 1
   Game.onKill(m)   -- affixes, revenants, hunters, vault waves, Fury (NEW MECHANICS below)
   -- unfilmed: it bursts where it stood, once any shot still flying at it lands
-  if not filmed then Game.fx.burst(m.x, m.y, m.def.g, m.def.col, nil, { id = m.def.id, rx = m.rx, ry = m.ry, boss = m.def.ai == "boss" }) end
+  if not filmed then Game.fx.burst(m.x, m.y, m.def.g, m.def.col, nil, { id = Game.monArt(m), rx = m.rx, ry = m.ry, boss = m.def.ai == "boss" }) end
   msg(Game.monName(m) .. " died")
   gainXP(math.floor(m.def.xp * (1 + 0.5 * m.plus)))
   if has("fang") then G.p.hp = math.min(G.p.maxhp, G.p.hp + 1) end
@@ -1620,7 +1623,7 @@ function Game.grapple(it)
   -- a foe dragged in is filmed (cine.lua A.grapple: the throw, the ground heaving
   -- up as it is hauled over, then the strike); logic resolves at once as always
   local filmed = not heavy and Game.fx.grapple {
-    m = m, id = m.def.id, g = m.def.g, col = m.def.col, boss = m.def.ai == "boss",
+    m = m, id = Game.monArt(m), g = m.def.g, col = m.def.col, boss = m.def.ai == "boss",
     x0 = m.rx, y0 = m.ry, x1 = bx, y1 = by, hx = p.x, hy = p.y, strike = silver, turn = G.turn }
   if not filmed then
     Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
@@ -2192,7 +2195,7 @@ function Game.nearby()
   local sandy = Gen.sandy[G.map.biome]
   for _, m in ipairs(G.mons) do
     if G.vis[idx(m.x, m.y)] then
-      cand[#cand + 1] = { d = cheb(m.x, m.y, p.x, p.y) - 100, name = Game.monName(m), g = m.def.g, col = m.def.col, icon = "mon:" .. m.def.id }
+      cand[#cand + 1] = { d = cheb(m.x, m.y, p.x, p.y) - 100, name = Game.monName(m), g = m.def.g, col = m.def.col, icon = "mon:" .. Game.monArt(m) }
     end
   end
   for dy = -6, 6 do for dx = -6, 6 do
@@ -2702,6 +2705,7 @@ function Game.setupEcho(nextFree)
   local def = setmetatable({ name = "Fallen " .. h.name, hp = 12 + d * 4, dmg = { 2 + math.floor(d / 2), 4 + math.floor(d / 2) }, xp = 20 + d * 5 },
     { __index = D.monById.revenant })
   for k, v in pairs(ECHO_WAY[e.hero] or ECHO_WAY.warrior) do def[k] = v end
+  def.art = "fallen_" .. h.id   -- drawn as that hero, gone to the grave (glyph_designs.py FALLEN)
   local m = spawnMon(def, spot.x, spot.y)
   m.echo = e
   G.grave = { x = c.x, y = c.y }

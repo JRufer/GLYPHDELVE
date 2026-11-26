@@ -474,6 +474,8 @@ On 50% of room-and-corridor floors from depth 2 (`Gen.VAULT_CHANCE`), a room at 
 ### 11.8 Echoes of the Fallen
 A death records `save.echo[level]`: the depth, the hero, their best item (gear before supplies, not hero-only items) and 25% of their coins (`Game.ECHO_GOLD`). The next run of that level finds a **grave** on that depth with a **Revenant** of the fallen hero standing over it (health `12 + 4 x depth`): a Fallen Mage shoots bolts, a Fallen Amazon arrows, a Fallen Warrior daggers, and a Fallen Hook is swift. Killing it drops the item and the coins and clears the echo; dying again replaces it.
 
+**Its look.** Each Revenant is drawn as its own hero gone to the grave (`FALLEN` in `tools/glyph_designs.py`: `fallen_warrior`, `fallen_mage`, `fallen_amazon`, `fallen_hook`; `revenant` is the codex entry). Same silhouette and kit as the hero, with ashen skin, faded torn clothes, tarnished gear, glowing grave-green eyes and a wisp of mist at the feet. `Game.setupEcho` sets `def.art = "fallen_<hero>"`, and the renderer, kill cams, gibs and the nearby list draw `Game.monArt(m)` (the art if set, else the monster's id).
+
 ### 11.9 Night & campfires
 On the surface (open-sky biomes):
 - **Night** (daylight under 25%): sleepers wake 1.5x as easily (`Game.NIGHT_WAKE`), and once a night a **pack** comes hunting: 2 Wolves on the Thornwood (3 from the second night on), Jackals on the isle. They start awake and track you anywhere; standing in **water or surf** makes them lose the scent, as smoke does.
