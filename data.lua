@@ -99,6 +99,13 @@ D.items = {
   bandolier = {name="Bandolier",     g="=", col=C.brown,  kind="relic", hero="warrior", desc="Thrown daggers stoke your Fury, and a dagger thrown while Berserk pins the foe for {PIN_TURNS} turns"},
   barbline  = {name="Barbed Line",   g="J", col=C.steel,  kind="relic", hero="hook",    desc="The grapple reaches {BARB_RANGE} tiles instead of {HOOK_RANGE}"},
   reel      = {name="Reel Strike",   g="!", col=C.steel,  kind="relic", hero="hook",    desc="The critical after a pull deals triple damage instead of double"},
+  -- enchantments: rare. Taken on pickup (no bag slot) and kept for the run. Each imbues
+  -- whatever you strike with (blade, arrows, wand bolts, thrown daggers, the grapple) with
+  -- its element: a foe it touches takes damage every turn after. Hold any number of
+  -- different ones; a second of the same element adds nothing. See game.lua ENCHANTMENTS.
+  ench_fire   = {name="Flame Enchantment", g=G.FLAME, col=C.ember,  kind="enchant", el="fire",   desc="Your strikes set foes ablaze: {ENCH_FIRE_DMG} a turn for {ENCH_FIRE_TURNS} turns, and they thrash about. Fire-born foes shrug it off"},
+  ench_shock  = {name="Storm Enchantment", g="z",    col=C.yellow, kind="enchant", el="shock",  desc="Your strikes shock: {ENCH_SHOCK_DMG} a turn for {ENCH_SHOCK_TURNS} turns, double in water, and a spark leaps to a foe beside it"},
+  ench_poison = {name="Venom Enchantment", g="~",    col=C.lime,   kind="enchant", el="poison", desc="Your strikes poison: {ENCH_POISON_DMG} a turn for {ENCH_POISON_TURNS} turns. The slowest, the longest"},
   -- consumables
   food     = {name="Food",     g="%", col=C.orange, kind="use", stack=true, desc="Fills the belly"},
   medicine = {name="Medicine", g="&", col=C.red,    kind="use", stack=true, desc="Restores health"},
@@ -137,6 +144,8 @@ D.loot = {
   {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
   -- relics (each hero only rolls its own; all but the Mana Vessel once per run)
   {"focus",2,2},{"vessel",3,2},{"huntknife",3,2},{"bandolier",3,2},{"barbline",2,2},{"reel",2,2},
+  -- enchantments: rare (and never one you already hold). The Pedlar sometimes has one too
+  {"ench_fire",1,2},{"ench_poison",1,2},{"ench_shock",1,3},
 }
 
 -- HEROES -----------------------------------------------------------------

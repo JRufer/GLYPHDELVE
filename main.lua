@@ -121,6 +121,13 @@ openInventory = function(sel)
         if used then closeMenu() end
       end }
   end
+  -- enchantments ride along without a slot: listed after the bag, never dropped
+  for _, el in ipairs(Game.enchants()) do
+    local id = Game.ENCH_ITEM[el]
+    local d = D.items[id]
+    items[#items + 1] = { label = d.name, glyph = d.g, col = d.col, right = "imbued", desc = d.desc, portrait = "item:" .. id,
+      act = function() end }
+  end
   if #items == 0 then items[1] = { label = "(empty)", dim = true, act = function() end } end
   openMenu { title = "Bag", hint = #G.p.bag .. "/" .. Game.bagCap(), items = items, sel = sel, inv = true, portraits = true,
     foot = P.active and "A use/equip   X drop   B close"
@@ -585,6 +592,24 @@ function love.load()
           local slot = D.items[id].kind
           it.eq = true; p.bag[#p.bag + 1] = it; p[slot] = it
         end
+      end
+    end
+    -- GD_ENCH="fire,shock,poison": hold these enchantments; with GD_ENCH_MARK=1 every foe
+    -- also starts burning, shocked and poisoned (to proof the markers)
+    local ench = os.getenv("GD_ENCH")
+    if ench then
+      for el in ench:gmatch("[^,]+") do Game.addItem(Game.newItem(Game.ENCH_ITEM[el])) end
+      if os.getenv("GD_ENCH_MARK") then
+        local Gen = require "gen"
+        for _, d in ipairs { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } } do   -- a stunned foe beside the hero to look at
+          local x, y = G.p.x + d[1], G.p.y + d[2]
+          if Gen.walk[Gen.get(G.map, x, y)] and not G.monAt[Gen.idx(G.map, x, y)] then
+            local m = Game.spawnMon(D.monById[os.getenv("GD_KCMON") or "skel"], x, y); m.hp, m.maxhp, m.stun = 999, 999, 999
+            break
+          end
+        end
+        for _, m in ipairs(G.mons) do m.burn, m.shock, m.poison = 99, 99, 99 end
+        Game.computeFOV()
       end
     end
     -- GD_KILLCAM=executioner|vertigo|impact|any: put a foe (GD_KCMON, default a

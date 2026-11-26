@@ -869,6 +869,78 @@ return function(save)
   for _ = 1, 2000 do seenR[Game.rollLoot(true).id] = true end
   assert(seenR.barbline and seenR.reel, "The Hook finds his relics")
 
+  -- ENCHANTMENTS: no slot, one of each element; they ride on every kind of strike
+  do
+    sx, sy = fresh(); G.depth = 2; equip("sword")
+    local bag0 = #p.bag
+    assert(Game.addItem(Game.newItem("ench_fire")) and Game.hasEnchant("fire") and #p.bag == bag0, "an enchantment takes no bag slot")
+    local g0 = p.gold
+    local dup = Game.newItem("ench_fire")
+    assert(Game.addItem(dup) and dup.melted and p.gold > g0 and #Game.enchants() == 1, "a second of the same element melts into coins")
+    -- fire on the blade: the foe that survives burns, and keeps burning a few turns
+    m = foe("rat", p.x - 1, sy); m.stun = 99; Game.computeFOV()
+    Game.act(-1, 0)
+    assert((m.burn or 0) > 0, "a flame-enchanted blow sets the foe ablaze")
+    local hp1 = m.hp; m.burn = Game.ENCH_FIRE_TURNS
+    for _ = 1, Game.ENCH_FIRE_TURNS do Game.wait() end
+    assert(m.hp == hp1 - Game.ENCH_FIRE_TURNS * Game.BURN_DMG and (m.burn or 0) == 0, "it burns for its turns, then goes out")
+    G.monAt[Gen.idx(G.map, m.x, m.y)] = nil; G.mons = {}
+    -- fire-born foes don't catch
+    m = foe("imp", p.x - 1, sy); m.stun = 99; Game.computeFOV()
+    Game.act(-1, 0); assert((m.burn or 0) == 0, "fire-born foes shrug off the flame")
+    G.monAt[Gen.idx(G.map, m.x, m.y)] = nil; G.mons = {}
+    -- storm: shocks the foe and sparks to one beside it
+    assert(Game.addItem(Game.newItem("ench_shock")) and #Game.enchants() == 2, "different elements are all held")
+    m = foe("rat", p.x - 1, sy); m.stun = 99
+    local o2 = foe("rat", p.x - 2, sy); o2.stun = 99; Game.computeFOV()
+    Game.act(-1, 0)
+    assert((m.shock or 0) > 0 and (m.burn or 0) > 0, "every element held lands on the same blow")
+    assert((o2.shock or 0) > 0 and (o2.burn or 0) == 0, "a spark leaps to the foe beside it")
+    hp1 = m.hp; m.burn = nil; m.shock = 1; Game.wait()
+    assert(m.hp == hp1 - Game.ENCH_SHOCK_DMG, "a shocked foe takes its jolt each turn")
+    put(m.x, m.y, "water"); hp1 = m.hp; m.burn = nil; m.shock = 1; Game.wait()
+    assert(m.hp == hp1 - 2 * Game.ENCH_SHOCK_DMG, "the jolt doubles in water")
+    G.mons, G.monAt = {}, {}
+    -- the Warrior's rage: Berserk and enchanted, his blow sweeps every foe round him
+    sx, sy = fresh(); G.depth = 2; equip("sword"); assert(Game.addItem(Game.newItem("ench_fire")))
+    m = foe("rat", p.x - 1, sy); m.stun = 99
+    local up = foe("rat", p.x, sy - 1); up.stun = 99
+    local dn = foe("rat", p.x + 1, sy + 1); dn.stun = 99; Game.computeFOV()
+    local u0, d0 = up.hp, dn.hp
+    Game.act(-1, 0)
+    assert(up.hp == u0 and (up.burn or 0) == 0, "no sweep outside the rage")
+    p.berserk = 3
+    Game.act(-1, 0)
+    assert(up.hp < u0 and dn.hp < d0 and (up.burn or 0) > 0 and (dn.burn or 0) > 0, "an enchanted rage strikes all round and lays the element")
+    G.mons, G.monAt = {}, {}
+    -- venom on the Amazon's arrows, at its own (weaker, longer) dose
+    sx, sy = fresh(1, "amazon"); G.depth = 2; equip("bow")
+    assert(Game.addItem(Game.newItem("arrows", 10)) and Game.addItem(Game.newItem("huntknife")) and Game.addItem(Game.newItem("ench_poison")))
+    m = foe("rat", sx, sy); m.stun = 99; Game.computeFOV()
+    Game.fire()
+    assert((m.poison or 0) > 0 and m.poisonDmg == Game.ENCH_POISON_DMG, "venom arrows poison")
+    G.mons, G.monAt = {}, {}
+    -- the Mage's bolts, and The Hook's grapple
+    sx, sy = fresh(1, "mage"); G.depth = 2; equip("wand"); p.mana = 3; assert(Game.addItem(Game.newItem("ench_shock")))
+    m = foe("rat", sx, sy); m.stun = 99; Game.computeFOV()
+    Game.cast(); assert((m.shock or 0) > 0, "storm bolts shock")
+    G.mons, G.monAt = {}, {}
+    sx, sy = fresh(1, "hook"); G.depth = 2; equip("sword"); assert(Game.addItem(Game.newItem("ench_poison")))
+    m = foe("rat", sx, sy); Game.computeFOV()
+    assert(Game.grapple(), "the grapple flies"); assert((m.poison or 0) > 0, "an enchanted grapple carries the element")
+    G.mons, G.monAt = {}, {}
+    -- rare finds, never one already held; the Pedlar's stock and gilded chests skip held ones too
+    sx, sy = fresh(); G.depth = 6
+    local seenE = {}
+    for _ = 1, 4000 do local it = Game.rollLoot(); if D.items[it.id].kind == "enchant" then seenE[it.id] = (seenE[it.id] or 0) + 1 end end
+    assert(seenE.ench_fire and seenE.ench_shock and seenE.ench_poison, "enchantments turn up in loot")
+    assert((seenE.ench_fire or 0) < 120, "but rarely")
+    for _, id in ipairs { "ench_fire", "ench_shock", "ench_poison" } do assert(Game.addItem(Game.newItem(id))) end
+    for _ = 1, 3000 do assert(D.items[Game.rollLoot(true).id].kind ~= "enchant", "no element already held rolls again") end
+    assert(Game.rollEnchant() == nil, "nothing left to stock")
+    assert(Game.price(Game.newItem("ench_fire")) > Game.price(Game.newItem("sword")), "enchantments cost dear")
+  end
+
   -- REACHABILITY: every floor is checked before it opens (Gen.audit, Gen.repair in Game.enter)
   do
     -- the hero's corner rule: no squeezing diagonally between two blocked tiles

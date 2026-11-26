@@ -70,10 +70,11 @@ local function rollLoot(good)
     -- relics only for their own hero, and the one-off ones only until found
     local mine = (not d.hero or d.hero == G.hero) and d.nothero ~= G.hero and (not d.lv or d.lv == (G.level or 1))
     local spent = (k == "relic" and l[1] ~= "vessel" and G.p.relics[l[1]]) or (k == "pack" and G.p.pack)
+      or (k == "enchant" and Game.hasEnchant(d.el))
     -- the Delver's Pack only turns up in good rolls (gilded chests, the Pedlar's best slot)
     local goodOnly = k == "pack"
     if mine and not spent and l[3] <= depth and (not goodOnly or good)
-      and (not good or k == "charm" or k == "weapon" or k == "armor" or k == "shield" or k == "bow" or k == "relic" or k == "pack" or k == "lantern") then
+      and (not good or k == "charm" or k == "weapon" or k == "armor" or k == "shield" or k == "bow" or k == "relic" or k == "pack" or k == "lantern" or k == "enchant") then
       pool[#pool + 1] = l; total = total + l[2]
     end
   end
@@ -115,6 +116,12 @@ Game.PRICE_CHEAP, Game.PRICE_GEAR = 20, 60          -- consumables, ammo and key
 Game.PRICE_PER_DEPTH, Game.PRICE_PLUS2_DEPTH = 5, 15   -- added per depth; extra per depth on a +2
 function Game.price(it)
   local d = D.items[it.id]
+  if d.kind == "enchant" then   -- dear: a whole run's worth of elemental damage
+    local v = Game.ENCH_PRICE + G.depth * Game.ENCH_PRICE_DEPTH
+    if G.omen and G.omen.id == "pedlar" then v = v * Game.QUIET_PEDLAR end
+    if G.p and G.p.curses and G.p.curses.tongue then v = v * Game.TONGUE_PRICE end
+    return math.floor(v + 0.5)
+  end
   local base = (d.kind == "use" or d.kind == "ammo" or d.kind == "key") and Game.PRICE_CHEAP or Game.PRICE_GEAR
   local plus = it.plus or 0
   local v = base + G.depth * Game.PRICE_PER_DEPTH + (Game.PLUS_PRICE[plus] or 0) + (plus >= 2 and G.depth * Game.PRICE_PLUS2_DEPTH or 0)
@@ -155,6 +162,7 @@ local function addItem(it)
   if it.id == "gold" then p.gold = p.gold + it.n; return true end
   local d = D.items[it.id]
   if d.kind == "relic" then takeRelic(it); return true end
+  if d.kind == "enchant" then return Game.takeEnchant(it) end
   if d.kind == "pack" then   -- worn at once on the back; no slot, stays for the run
     p.pack = true
     G.save.codex[it.id] = true
@@ -440,7 +448,7 @@ function Game.newRun(save, level, hero)
   G = { save = save, legacy = lg, turn = 0, log = {}, message = "", msgT = 0, kills = 0, level = level or 1, hero = h.id }
   local p = { hp = h.hp + 4 * (lg.vigor or 0), en = h.en + (lg.stamina or 0), lv = 1, xp = 0, gold = 0, hunger = 0,
     bag = {}, poison = 0, slow = 0, regen = 0, burn = 0, enTick = 0, brace = false, flash = 0, hop = 0,
-    relics = {}, mana = h.mana or 0, maxMana = h.mana or 0, manaTick = 0, hero = h.id,
+    relics = {}, ench = {}, mana = h.mana or 0, maxMana = h.mana or 0, manaTick = 0, hero = h.id,
     fury = 0, furyIdle = 0, berserk = 0, wet = 0, curses = {} }
   p.maxhp, p.maxen = p.hp, p.en
   G.p = p
@@ -559,8 +567,11 @@ function Game.sneaking() return G and G.p and G.p.sneak or false end
 
 -- true while The Hook's free critical lands (set by attack): hurtMon marks the hit for the kill cam
 local critHit = false
+-- true while one of the hero's own strikes lands (attack, an arrow, a bolt, a thrown
+-- dagger): hurtMon then lays the hero's enchantments on a foe that survives it
+local enchanting = false
 local RANGED_KIND = { bow = true, wand = true, throw = true, oil = true, reflect = true }
-local NO_CRIT_KIND = { fire = true, boulder = true }   -- the world's blows never roll a kill cam
+local NO_CRIT_KIND = { fire = true, boulder = true, shock = true }   -- the world's blows never roll a kill cam
 local function hurtMon(m, dmg, quiet)
   local kind = hitCtx and hitCtx.kind
   if m.affix then
@@ -576,13 +587,14 @@ local function hurtMon(m, dmg, quiet)
     end
     if m.affix.warded and RANGED_KIND[kind] then dmg = math.max(1, math.floor(dmg / 2)) end
   end
-  if G.p.curses.glass and kind ~= "poison" and kind ~= "fire" then dmg = math.ceil(dmg * Game.GLASS) end
+  if G.p.curses.glass and kind ~= "poison" and kind ~= "fire" and kind ~= "shock" then dmg = math.ceil(dmg * Game.GLASS) end
   m.lastDmg, m.lastSneak = dmg, (not m.awake or critHit) and not NO_CRIT_KIND[kind]
   m.hp = m.hp - dmg
   m.flash = 0.18
   m.awake, m.forgot = true, nil
   Game.fx.float(m.x, m.y, tostring(dmg), C.white)
   if m.hp <= 0 then killMon(m); return true end
+  if enchanting then Game.enchantHit(m) end
   if not quiet then Game.fx.sfx("hit") end
 end
 
@@ -725,6 +737,11 @@ local function attack(m, dx, dy, crit)
     return dmg
   end
   Game.fx.sfx("swing")
+  enchanting = true
+  -- the Warrior's rage, enchanted: every Berserk blow sweeps all round him, and the
+  -- element bursts over every foe it touches
+  local rage = Game.hero().fury and Game.berserk() and Game.enchanted()
+  if rage then Game.rageBurst() end
   if wd and wd.cleave then
     for ddy = -1, 1 do for ddx = -1, 1 do
       local o = monAt(p.x + ddx, p.y + ddy)
@@ -740,7 +757,15 @@ local function attack(m, dx, dy, crit)
       local o = monAt(m.x + dx, m.y + dy)
       if o and o ~= m then hurtMon(o, roll(o)) end
     end
+    if rage then   -- then the rest of the ring round him
+      local struck = { [m] = true }
+      for ddy = -1, 1 do for ddx = -1, 1 do
+        local o = monAt(p.x + ddx, p.y + ddy)
+        if o and not struck[o] and o.hp > 0 then struck[o] = true; hurtMon(o, roll(o)) end
+      end end
+    end
   end
+  enchanting = false
   if w then wearWeapon(w, "weapon") end
   furyGain(1)
 end
@@ -1139,6 +1164,7 @@ local function endTurn()
   p.brace = false
   p.digging = nil
   if not G.dead then Game.poisonTick() end
+  if not G.dead then Game.shockTick() end
   if not G.dead then worldTick() end
   for i, v in pairs(G.smoke) do
     G.smoke[i] = v > 1 and v - 1 or nil
@@ -1165,7 +1191,9 @@ local function pickup()
   end
   if addItem(it) then
     G.items[i] = nil
-    if it.id == "gold" then msg("+" .. it.n .. " coins") else msg("Took " .. Game.itemName(it)) end
+    if it.id == "gold" then msg("+" .. it.n .. " coins")
+    elseif it.melted then msg("Its power is already yours. It melts into " .. it.melted .. " coins")
+    else msg("Took " .. Game.itemName(it)) end
     Game.fx.sfx(it.id == "gold" and "coin" or "pickup")
   else msg("Inventory full") end
 end
@@ -1190,7 +1218,11 @@ local function openChest(x, y, gilded)
   -- a gilded chest has a 10% chance to hold the Delver's Pack in place of its first roll
   if gilded and not G.p.pack and rnd() < Game.PACK_GILDED then dropNear(x, y, Game.newItem("pack"))
   else dropNear(x, y, rollLoot(gilded)) end
-  if gilded then dropNear(x, y, rollLoot(true)) end
+  -- its second roll: an enchantment the hero lacks, a good part of the time (ENCH_GILDED)
+  if gilded then
+    local e = rnd() < Game.ENCH_GILDED and Game.rollEnchant()
+    dropNear(x, y, e or rollLoot(true))
+  end
   if not G.p.curses.tongue then dropNear(x, y, { id = "gold", n = ((gilded and 50 or 10) + rnd(5, 15) * G.depth) * Game.goldMul() }) end
   msg(gilded and "The gilded chest swings open" or "Opened chest")
   -- opened on film (cine.lua A.chest: a quick lid-pop, or the gilded chest's close-up); else it just bursts
@@ -1230,6 +1262,11 @@ local function merchant(x, y)
       it.plus = rnd() < Game.SHOP_PLUS2 and 2 or 1
       s[#s + 1] = { it = it, price = Game.price(it) }
     end
+    -- now and then an enchantment the hero doesn't hold yet
+    if rnd() < Game.SHOP_ENCH then
+      local e = Game.rollEnchant()
+      if e then s[#s + 1] = { it = e, price = Game.price(e) } end
+    end
     G.shops[i] = s
   end
   local function build()
@@ -1237,14 +1274,17 @@ local function merchant(x, y)
     for _, e in ipairs(G.shops[i]) do
       local g, col = Game.itemGlyph(e.it)
       local desc = D.items[e.it.id].desc
+      local held = D.items[e.it.id].kind == "enchant" and Game.hasEnchant(D.items[e.it.id].el) and not e.sold
+      if held then desc = "You already hold this element. " .. desc end
       if (e.it.plus or 0) > 0 then desc = "+" .. e.it.plus .. " damage on every hit. " .. desc end
       items[#items + 1] = { label = Game.itemName(e.it) .. (e.it.n > 1 and (" x" .. e.it.n) or ""), glyph = g, col = col,
         portrait = "item:" .. e.it.id,
-        right = e.sold and "sold" or tostring(e.price), desc = desc, dim = e.sold,
+        right = e.sold and "sold" or (held and "held" or tostring(e.price)), desc = desc, dim = e.sold or held,
         -- a price you can't pay shows in red
         rightCol = (not e.sold and G.p.gold < e.price) and C.red or nil,
         act = function()
           if e.sold then return end
+          if held then msg("You already hold that element") return end
           if G.p.gold < e.price then msg("Not enough coins") return end
           if addItem(e.it) then G.p.gold = G.p.gold - e.price; e.sold = true; msg("Bought " .. Game.itemName(e.it)); Game.fx.sfx("coin")
           else msg("Inventory full") end
@@ -1405,7 +1445,7 @@ function Game.fire()
   if a.n <= 0 then for i, it in ipairs(p.bag) do if it == a then table.remove(p.bag, i) break end end end
   local bd = D.items.bow
   hitCtx = { kind = "bow", weapon = "bow", dx = m.x - p.x, dy = m.y - p.y }
-  Game.fx.shot(p.x, p.y, m.x, m.y, "-", C.cream)
+  Game.fx.shot(p.x, p.y, m.x, m.y, "-", Game.enchColor() or C.cream)
   Game.fx.sfx("bow")
   p.sneak = false   -- a bowstring is not quiet either
   if G.hero == "amazon" then m.arrows = (m.arrows or 0) + 1 end
@@ -1413,7 +1453,9 @@ function Game.fire()
     local dmg = rnd(bd.dmg[1], bd.dmg[2]) + p.bow.plus + math.floor((p.lv - 1) / 2)
     if not m.awake then dmg = dmg * 2 end
     if G.hero ~= "amazon" then m.arrows = (m.arrows or 0) + 1 end
+    enchanting = true
     hurtMon(m, dmg)
+    enchanting = false
   else msg("The arrow goes wide"); m.awake = true end
   wearWeapon(p.bow, "bow")
   p.attacked = true
@@ -1449,7 +1491,9 @@ function Game.cast()
   if not m.awake then dmg = dmg * 2; Game.fx.float(m.x, m.y - 0.6, "FIRST STRIKE", C.yellow) end
   p.attacked = true
   p.sneak = false
+  enchanting = true
   hurtMon(m, dmg)
+  enchanting = false
   endTurn()
 end
 
@@ -1501,7 +1545,7 @@ function Game.throw()
     end
   end
   hitCtx = { kind = "throw", weapon = "dagger", dx = m.x - p.x, dy = m.y - p.y }
-  Game.fx.shot(p.x, p.y, m.x, m.y, d.g, d.col)
+  Game.fx.shot(p.x, p.y, m.x, m.y, d.g, Game.enchColor() or d.col)
   Game.fx.sfx("swing")
   local dmg = rnd(d.dmg[1], d.dmg[2]) + (w.plus or 0) + math.floor((p.lv - 1) / 2)
   dmg = math.max(1, math.floor(dmg * Game.THROW_MULT + 0.5)) + (wild and Game.BERSERK_DMG or 0)
@@ -1515,7 +1559,9 @@ function Game.throw()
   end
   p.attacked = true
   p.sneak = false
+  enchanting = true
   local dead = hurtMon(m, dmg)
+  enchanting = false
   if Game.relic("bandolier") then   -- daggers stoke the Fury; thrown in a rage they pin the foe
     if wild and not dead and m.def.ai ~= "boss" then m.root = math.max(m.root or 0, Game.PIN_TURNS); Game.fx.float(m.x, m.y - 0.6, "PINNED", C.red) end
     furyGain(1)
@@ -1581,6 +1627,7 @@ function Game.grapple(it)
     Game.fx.sfx("swing")
   end
   m.awake = true
+  if not silver then Game.enchantHit(m) end   -- the plain hook draws no blood, but its barbs carry the element
   if heavy then
     p.x, p.y = bx, by
     p.hop = 1
@@ -1720,10 +1767,16 @@ end
 -- but every foe standing in it or wandering in is poisoned: POISON_DMG a turn for
 -- POISON_TURNS turns after it last breathed the cloud. The hero is never poisoned by it.
 Game.POISON_TURNS, Game.POISON_DMG = 5, 2
-function Game.poisonMon(m)
+-- turns, dmg (optional): the Venom Enchantment's own dose. The stronger dose of the two
+-- running holds while it lasts; neither stacks.
+function Game.poisonMon(m, turns, dmg)
   if m.hp <= 0 then return end
-  if (m.poison or 0) == 0 and G.vis[idx(m.x, m.y)] then Game.fx.float(m.x, m.y - 0.6, "POISONED", C.lime) end
-  m.poison = math.max(m.poison or 0, Game.POISON_TURNS)
+  turns, dmg = turns or Game.POISON_TURNS, dmg or Game.POISON_DMG
+  if (m.poison or 0) == 0 then
+    m.poisonDmg = dmg
+    if G.vis[idx(m.x, m.y)] then Game.fx.float(m.x, m.y - 0.6, "POISONED", C.lime) end
+  else m.poisonDmg = math.max(m.poisonDmg or Game.POISON_DMG, dmg) end
+  m.poison = math.max(m.poison or 0, turns)
 end
 function Game.poisonTick()
   local list = {}
@@ -1733,7 +1786,149 @@ function Game.poisonTick()
     -- the sting doesn't tell a foe where the hero is: one that lost them in the cloud stays lost
     local awake, forgot = m.awake, m.forgot
     hitCtx = { kind = "poison", weapon = "poison" }
-    if not hurtMon(m, Game.POISON_DMG + (G.depth >= 5 and 1 or 0), true) then m.awake, m.forgot = awake, forgot end
+    if not hurtMon(m, (m.poisonDmg or Game.POISON_DMG) + (G.depth >= 5 and 1 or 0), true) then m.awake, m.forgot = awake, forgot end
+  end
+end
+
+-- ENCHANTMENTS ---------------------------------------------------------------
+-- Rare finds (D.items kind = "enchant"; loot weight 1, sometimes in a Pedlar's stock).
+-- Taken on pickup with no bag slot and kept for the run. Every element the hero holds
+-- rides on every strike of theirs, whatever it is: the blade in hand, an arrow, a wand
+-- bolt, a thrown dagger, a grapple or hook. A foe that survives the strike takes the
+-- element's damage each turn after. Holding more than one element lays all of them;
+-- a second of the same element adds nothing (one found is melted into coins).
+--   fire    ENCH_FIRE_DMG a turn for ENCH_FIRE_TURNS turns, and a burning foe thrashes
+--           about (as in an oil fire). Water puts it out; fire-born foes are immune.
+--   shock   ENCH_SHOCK_DMG a turn for ENCH_SHOCK_TURNS turns, doubled while it stands in
+--           water or surf. On the strike a spark leaps to one other foe beside it.
+--   poison  ENCH_POISON_DMG a turn for ENCH_POISON_TURNS turns: the slowest and the longest.
+--           Shares the foe's poison with the Poison Bomb (the stronger dose holds).
+-- The Warrior's rage: while Berserk with any enchantment, every blow sweeps the whole
+-- ring round him (rageBurst), so the element lands on every foe beside him.
+-- Every DoT gets +1 a turn from depth 5 (as poison always has).
+Game.ENCH_FIRE_DMG, Game.ENCH_FIRE_TURNS = 2, 3   -- the damage is Game.BURN_DMG (fire tiles' after-burn)
+Game.ENCH_SHOCK_DMG, Game.ENCH_SHOCK_TURNS = 3, 2
+Game.ENCH_POISON_DMG, Game.ENCH_POISON_TURNS = 1, 6
+Game.ENCH_PRICE, Game.ENCH_PRICE_DEPTH = 120, 12   -- the Pedlar's ask: dear, but a run's worth
+Game.SHOP_ENCH = 0.25                               -- chance a Pedlar has one in stock
+Game.ENCH_GILDED = 0.35                             -- chance a gilded (locked) chest holds one
+Game.ENCH_MELT = 30                                 -- coins (+ 5 a depth) for an element already held
+Game.ENCH_ORDER = { "fire", "shock", "poison" }
+Game.ENCH_ITEM = { fire = "ench_fire", shock = "ench_shock", poison = "ench_poison" }
+Game.ENCH_NAME = { fire = "Flame", shock = "Storm", poison = "Venom" }
+Game.ENCH_COL = { fire = C.ember, shock = C.yellow, poison = C.lime }
+
+function Game.hasEnchant(el) return G and G.p and G.p.ench and G.p.ench[el] or false end
+-- the elements held, in a fixed order
+function Game.enchants()
+  local out = {}
+  if G and G.p and G.p.ench then for _, el in ipairs(Game.ENCH_ORDER) do if G.p.ench[el] then out[#out + 1] = el end end end
+  return out
+end
+function Game.enchanted() return #Game.enchants() > 0 end
+-- the colour a shot flies in: the newest element taken, or nil for none
+function Game.enchColor()
+  local p = G and G.p
+  if not (p and p.enchLast and p.ench[p.enchLast]) then return nil end
+  return Game.ENCH_COL[p.enchLast]
+end
+
+function Game.takeEnchant(it)
+  local p = G.p
+  local el = D.items[it.id].el
+  G.save.codex[it.id] = true
+  if p.ench[el] then   -- already held: no stacking, so it melts into coins
+    local n = (Game.ENCH_MELT + 5 * G.depth) * Game.goldMul()
+    p.gold = p.gold + n
+    it.melted = n
+    Game.fx.float(p.x, p.y - 0.6, "+" .. n .. " COINS", C.gold)
+    return true
+  end
+  p.ench[el], p.enchLast = true, el
+  msg("Your weapons are imbued with " .. Game.ENCH_NAME[el]:lower())
+  Game.fx.float(p.x, p.y - 0.6, Game.ENCH_NAME[el]:upper(), Game.ENCH_COL[el])
+  Game.fx.burst(p.x, p.y, "*", Game.ENCH_COL[el], 3)
+  Game.fx.sfx("level")
+  return true
+end
+-- a fresh enchantment item of an element the hero doesn't hold (the Pedlar's stock), or nil
+function Game.rollEnchant()
+  local free = {}
+  for _, el in ipairs(Game.ENCH_ORDER) do
+    local id = Game.ENCH_ITEM[el]
+    local row
+    for _, l in ipairs(D.loot) do if l[1] == id then row = l end end
+    if not Game.hasEnchant(el) and (not row or row[3] <= G.depth) then free[#free + 1] = id end
+  end
+  if #free == 0 then return nil end
+  return Game.newItem(free[rnd(#free)])
+end
+
+local function deep() return G.depth >= 5 and 1 or 0 end
+local ENCH_GLYPH = { fire = D.G.FLAME, shock = "*", poison = "~" }
+local function shockMon(m, spark)
+  if m.hp <= 0 then return end
+  if (m.shock or 0) == 0 and G.vis[idx(m.x, m.y)] then Game.fx.float(m.x, m.y - (spark and 0.9 or 0.6), spark and "SPARK" or "SHOCKED", C.yellow) end
+  m.shock = math.max(m.shock or 0, Game.ENCH_SHOCK_TURNS)
+end
+-- lay every element the hero holds on m (a foe still standing after the hero's strike)
+function Game.enchantHit(m)
+  if not (G and G.p and G.p.ench) or m.hp <= 0 then return end
+  local any = false
+  for _, el in ipairs(Game.ENCH_ORDER) do
+    if G.p.ench[el] then
+      any = true
+      if el == "fire" then
+        local t = tile(m.x, m.y)
+        if Game.fireproof(m) then
+          if G.vis[idx(m.x, m.y)] then Game.fx.float(m.x, m.y - 0.9, "UNBURNT", C.grey) end
+        elseif t ~= "water" and t ~= "surf" then
+          if (m.burn or 0) == 0 and G.vis[idx(m.x, m.y)] then Game.fx.float(m.x, m.y - 0.6, "ABLAZE", C.ember) end
+          m.burn = math.max(m.burn or 0, Game.ENCH_FIRE_TURNS)
+        end
+      elseif el == "poison" then
+        Game.poisonMon(m, Game.ENCH_POISON_TURNS, Game.ENCH_POISON_DMG)
+      else
+        shockMon(m)
+        -- a spark leaps to the nearest other foe beside it
+        local best
+        for dy = -1, 1 do for dx = -1, 1 do
+          local o = monAt(m.x + dx, m.y + dy)
+          if o and o ~= m and o.hp > 0 and (o.shock or 0) == 0 and not best then best = o end
+        end end
+        if best then
+          Game.fx.shot(m.x, m.y, best.x, best.y, "*", C.yellow)
+          shockMon(best, true)
+        end
+      end
+    end
+  end
+  if any and G.vis[idx(m.x, m.y)] then
+    local els = Game.enchants()
+    local el = els[rnd(#els)]
+    Game.fx.burst(m.x, m.y, ENCH_GLYPH[el], Game.ENCH_COL[el], 1)
+  end
+end
+-- the Warrior's enchanted rage going off round him
+function Game.rageBurst()
+  local p = G.p
+  for _, el in ipairs(Game.enchants()) do Game.fx.burst(p.x, p.y, ENCH_GLYPH[el], Game.ENCH_COL[el], 2) end
+  Game.fx.float(p.x, p.y - 0.9, "RAGE", C.red)
+  Game.fx.shake(3)
+end
+-- each turn: shocked foes take their jolt (double standing in water)
+function Game.shockTick()
+  local list = {}
+  for _, m in ipairs(G.mons) do if (m.shock or 0) > 0 and m.hp > 0 then list[#list + 1] = m end end
+  for _, m in ipairs(list) do
+    if m.hp > 0 then
+      m.shock = m.shock - 1
+      local t = tile(m.x, m.y)
+      local dmg = Game.ENCH_SHOCK_DMG + deep()
+      if t == "water" or t == "surf" then dmg = dmg * 2 end
+      hitCtx = { kind = "shock", weapon = "shock" }
+      hurtMon(m, dmg, true)
+    end
   end
 end
 
@@ -2092,6 +2287,7 @@ Game.BURNT = { grass = "ash", bush = "ash", web = "floor", tree = "stump", palm 
 Game.FIRE_TURNS, Game.FIRE_TREE_TURNS, Game.OIL_BURN, Game.TRAIL_TURNS = 3, 5, 3, 2
 Game.FIRE_CAP, Game.FIRE_LIGHT_R = 40, 3
 Game.FIRE_DMG, Game.BURN_TURNS, Game.WET_TURNS = 3, 2, 2
+Game.BURN_DMG = Game.ENCH_FIRE_DMG   -- a turn, to a foe still burning off the flames (an oil fire, the Flame Enchantment)
 Game.FIRE_SHOT_IGNITE = 0.4
 local NOFIRE = { water = true, surf = true, sea = true, lava = true, void = true, stairs = true }
 function Game.fireproof(m) return m.def.lavaproof or m.def.fire or m.def.ai == "boss" or (m.affix and m.affix.burning) or false end
@@ -2155,7 +2351,7 @@ local function burnTick()
     if m.hp > 0 then
       m.burn = m.burn - 1
       hitCtx = { kind = "fire", weapon = "oil" }
-      hurtMon(m, G.fire[idx(m.x, m.y)] and Game.FIRE_DMG + G.depth or 2, true)
+      hurtMon(m, G.fire[idx(m.x, m.y)] and Game.FIRE_DMG + G.depth or Game.BURN_DMG + (G.depth >= 5 and 1 or 0), true)
     end
   end
 end
