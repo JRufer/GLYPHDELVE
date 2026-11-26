@@ -883,6 +883,19 @@ local function monMove(m, nx, ny)
     m.stun = math.max(m.stun, 1)
     if G.vis[idx(nx, ny)] then Game.fx.float(nx, ny - 0.6, "TANGLED", C.bone) end
   end
+  if tile(nx, ny) == "mire" and not m.def.sporeproof and m.def.ai ~= "phase" then   -- the mire holds it a turn
+    m.stun = math.max(m.stun, 1)
+    if G.vis[idx(nx, ny)] then Game.fx.float(nx, ny - 0.6, "STUCK", C.dbrown) end
+  end
+  if tile(nx, ny) == "ice" and not Game.hookHeavy(m) then   -- black ice: it slides on until something stops it
+    local dx, dy = nx - ox, ny - oy
+    for _ = 1, Game.SLIDE_MAX do
+      local sx, sy = m.x + dx, m.y + dy
+      if tile(m.x, m.y) ~= "ice" or not monFree(sx, sy, m) then break end
+      G.monAt[idx(m.x, m.y)] = nil; m.x, m.y = sx, sy; G.monAt[idx(sx, sy)] = m
+    end
+    nx, ny = m.x, m.y
+  end
   if G.snares[idx(nx, ny)] then springSnare(m, idx(nx, ny)) end
   if G.toxic[idx(nx, ny)] then Game.poisonMon(m) end
   if m.affix and m.affix.burning then Game.ignite(ox, oy, Game.TRAIL_TURNS, true) end   -- a Burning elite leaves flames behind
@@ -1058,6 +1071,7 @@ local function monAct(m)
     m.cd = (m.cd or 4) - 1
     if m.cd <= 0 then
       m.cd = 7
+      if m.def.power then Game.bossPower(m) end
       local n = 0
       for dy = -2, 2 do for dx = -2, 2 do
         if n < 2 and rnd() < 0.2 and monFree(m.x + dx, m.y + dy, m) and tile(m.x + dx, m.y + dy) == "floor" then
@@ -1332,6 +1346,7 @@ function Game.act(dx, dy)
   if t == "grave" then msg("A fresh grave. The name scratched on it is yours") return end
   if t == "vsealed" then msg("The vault's gate is sealed fast") return end
   if t == "rock" then Game.push(nx, ny, dx, dy) return end
+  if t == "puffball" then Game.puff(nx, ny); endTurn() return end
   if t == "trap" and G.trapSeen[idx(nx, ny)] and has("snarekit") and not has("feather") then
     if Game.disarm(nx, ny) then return end
   end
@@ -1348,6 +1363,9 @@ function Game.act(dx, dy)
   if t == "web" then
     -- a web holds whoever walks into it for one turn, and tears: the foes get a free turn (endTurn)
     setTile(nx, ny, "floor"); p.webbed = true; msg("Caught in a web"); Game.fx.float(p.x, p.y - 0.6, "WEBBED", C.bone)
+  elseif t == "mire" then
+    -- the mire holds whoever wades in for one turn, like a web, but it never tears
+    p.webbed = true; msg("The mire sucks at your boots"); Game.fx.float(p.x, p.y - 0.6, "STUCK", C.dbrown)
   elseif t == "trap" then
     setTile(nx, ny, "floor")
     if has("feather") then msg("You drift over a trap")
@@ -1362,8 +1380,110 @@ function Game.act(dx, dy)
   elseif t == "water" and rnd() < 0.3 then msg(D.biomes[G.map.biome].oasis and "Cool oasis water" or "You wade through cold water")
   elseif t == "surf" and rnd() < 0.25 then msg("Waves wash around your ankles") end
   if t == "plinth" then Game.vaultStep() end
+  if t == "ice" then Game.slide(dx, dy) end
   pickup()
   endTurn()
+end
+
+-- BIOME GIMMICKS (Levels III-V) ------------------------------------------------
+-- Black ice: step onto it and you slide on the way you were going until you leave
+-- the ice or something stops you; a foe in the way takes ICE_SLAM and loses a turn.
+-- Foes slide the same way (monMove), all but the heavy ones.
+Game.SLIDE_MAX, Game.ICE_SLAM = 12, 3
+function Game.slide(dx, dy)
+  local p = G.p
+  local n = 0
+  for _ = 1, Game.SLIDE_MAX do
+    if tile(p.x, p.y) ~= "ice" then break end
+    local sx, sy = p.x + dx, p.y + dy
+    local t = tile(sx, sy)
+    local o = monAt(sx, sy)
+    if o then
+      Game.fx.float(o.x, o.y - 0.6, "SLAM", C.cyan); Game.fx.shake(3)
+      local dead = hurtMon(o, Game.ICE_SLAM, true)
+      if not dead then o.stun = math.max(o.stun, 1) end
+      break
+    end
+    if not Gen.walk[t] or t == "door" or t == "lava" then break end
+    if dx ~= 0 and dy ~= 0 and not Gen.walk[tile(p.x + dx, p.y)] and not Gen.walk[tile(p.x, p.y + dy)] then break end
+    p.x, p.y = sx, sy; n = n + 1
+  end
+  if n > 0 then msg(n > 2 and "You skid across the black ice" or "You slip on the ice"); Game.fx.float(p.x, p.y - 0.6, "SLIDE", C.cyan) end
+end
+
+-- Spore puffballs: bump one (or let the Mother seed them) and it bursts into a
+-- cloud: the hero is slowed SPORE_SLOW turns, foes in it are dazed PUFF_STUN turns.
+-- Sporelings and bosses breathe it in happily.
+Game.PUFF_TURNS, Game.PUFF_STUN = 3, 2
+function Game.puff(x, y)
+  local p = G.p
+  setTile(x, y, "floor")
+  for dy = -1, 1 do for dx = -1, 1 do
+    local cx, cy = x + dx, y + dy
+    if cx >= 1 and cy >= 1 and cx <= G.map.w and cy <= G.map.h and not Gen.opaque[tile(cx, cy)] then
+      G.smoke[idx(cx, cy)] = math.max(G.smoke[idx(cx, cy)] or 0, Game.PUFF_TURNS)
+      if cx == p.x and cy == p.y then p.slow = p.slow + Game.SPORE_SLOW; msg("Spores! Your limbs grow heavy") end
+      local m = monAt(cx, cy)
+      if m and not m.def.sporeproof and m.def.ai ~= "boss" then
+        m.stun = math.max(m.stun, Game.PUFF_STUN); Game.fx.float(m.x, m.y - 0.6, "DAZED", C.lime)
+      end
+    end
+  end end
+  Game.fx.burst(x, y, "o", C.lime, 3)
+  Game.fx.sfx("fire")
+end
+
+-- Fire vents: each erupts every VENT_PERIOD turns on its own count (render.lua
+-- glows it brighter as the count runs down), setting its tile and the four
+-- around it alight. The Bellows King makes them all roar at once.
+Game.VENT_PERIOD = 5
+function Game.ventPhase(x, y) return (x * 3 + y * 7) % Game.VENT_PERIOD end
+local function ventTick(all)
+  local m = G.map
+  if m.noVents then return end
+  local any = false
+  for i, t in ipairs(m.t) do
+    if t == "vent" then
+      any = true
+      local x, y = (i - 1) % m.w + 1, math.floor((i - 1) / m.w) + 1
+      if all or (G.turn + Game.ventPhase(x, y)) % Game.VENT_PERIOD == 0 then
+        Game.ignite(x, y, 2, true)
+        for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+          local t2 = tile(x + d[1], y + d[2])
+          if Gen.walk[t2] and t2 ~= "door" then Game.ignite(x + d[1], y + d[2], 1, true) end
+        end
+        if G.vis[i] then Game.fx.burst(x, y, "*", C.ember, 2) end
+      end
+    end
+  end
+  if not any then m.noVents = true end
+end
+Game.ventTick = ventTick
+
+-- What a biome boss does as it calls its servants (D.monsters power=)
+function Game.bossPower(m)
+  local pw = m.def.power
+  if pw == "freeze" then   -- the floor around the Jarl turns to black ice
+    for dy = -3, 3 do for dx = -3, 3 do
+      local x, y = m.x + dx, m.y + dy
+      local t = tile(x, y)
+      if dx * dx + dy * dy <= 10 and (t == "floor" or t == "grass") and rnd() < 0.6 and not (x == G.p.x and y == G.p.y) then setTile(x, y, "ice") end
+    end end
+  elseif pw == "mire" then   -- mire seeps out around the Mother, and puffballs sprout
+    local sprouts = 0
+    for dy = -3, 3 do for dx = -3, 3 do
+      local x, y = m.x + dx, m.y + dy
+      local d2 = dx * dx + dy * dy
+      if tile(x, y) == "floor" and not G.monAt[idx(x, y)] and not (x == G.p.x and y == G.p.y) then
+        if d2 <= 5 and rnd() < 0.4 then setTile(x, y, "mire")
+        elseif d2 > 5 and sprouts < 3 and rnd() < 0.12 then setTile(x, y, "puffball"); sprouts = sprouts + 1 end
+      end
+    end end
+  elseif pw == "vents" then   -- the bellows: every vent erupts at once
+    G.map.noVents = nil
+    ventTick(true)
+    Game.fx.shake(6)
+  end
 end
 
 -- Standing in a doorway, the action button pulls the door shut (or opens it again).
@@ -2181,6 +2301,8 @@ local featName = { tree = { "Tree", D.G.CHECK, C.green }, bush = { "Bush", D.G.C
   dune = { "Dune", "~", C.sand }, palm = { "Palm", "Y", C.green }, pyramid = { "Pyramid", "A", C.sand },
   obelisk = { "Obelisk", "|", C.sand }, statue = { "Statue", "&", C.sand }, brazier = { "Brazier", "u", C.ember },
   surf = { "Surf", "~", C.cyan }, sea = { "Sea", "~", C.blue },
+  ice = { "Black Ice", "_", C.cyan }, mire = { "Mire", "~", C.dbrown }, puffball = { "Puffball", "o", C.lime },
+  vent = { "Fire Vent", "#", C.ember },
   altar = { "Dark Altar", "T", C.red }, camp = { "Campfire", D.G.FLAME, C.ember }, grave = { "Grave", "t", C.bone },
   plinth = { "Vault Prize", "=", C.gold }, vgate = { "Vault Gate", "n", C.gold }, vsealed = { "Sealed Gate", "#", C.gold },
   stump = { "Burnt Stump", "i", C.dgrey } }
@@ -2911,6 +3033,7 @@ local function furyTick()
 end
 
 worldTick = function()
+  ventTick()
   fireTick()
   burnTick()
   if G.dead then return end

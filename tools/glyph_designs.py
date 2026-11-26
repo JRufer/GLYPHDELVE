@@ -499,7 +499,7 @@ FALLEN = {
 FALLEN['revenant'] = FALLEN['fallen_warrior']   # the codex entry (and any Revenant without a hero)
 MONSTERS.update(FALLEN)
 
-MON_ZOOM = {'ogre': 1.25, 'wolf': 1.05, 'warden': 1.6, 'hatch': 0.9, 'wriggler': 0.95, 'skel': 1.15, 'archer': 1.05,
+MON_ZOOM = {'rimejarl': 1.6, 'mothercap': 1.6, 'bellowsking': 1.6, 'ogre': 1.25, 'wolf': 1.05, 'warden': 1.6, 'hatch': 0.9, 'wriggler': 0.95, 'skel': 1.15, 'archer': 1.05,
             'scarab': 0.85, 'colossus': 1.25, 'pharaoh': 1.6, 'locusts': 1.05}
 
 # ------------------------------------------------------------------ ITEMS
@@ -1309,7 +1309,7 @@ TERRAIN.update({
     L('◆', 0.85, '#c8f4ff', s=0.28, glow=0.6),
     L('✧', 0.90, '#ffffff', s=0.3, f='sym', dx=0.12, dy=-0.1, glow=1.0),
   ],
-  'water_frost': [  # a frozen pond: a sheet of dark ice with a glint
+  'ice': [  # black ice: a frozen sheet you slide across
     L('■', -0.05, '#1a4058', s=1.6, shadow=0),
     L('〜', -0.03, '#2e6488', s=0.75, shadow=0),
     L('ノ', -0.01, '#6aa8cc', s=0.4, dx=0.12, dy=-0.05, shadow=0),
@@ -1331,11 +1331,35 @@ TERRAIN.update({
     L('・', -0.22, '#d8fff4', s=0.16, dx=0.2, dy=-0.15, glow=1.2),
     L('・', -0.22, '#c070ff', s=0.12, dx=-0.18, dy=0.12, glow=1.2),
   ],
-  'rock_fungal': [   # a cluster of puffballs
-    L('●', 0.06, '#4a3a2e', s=0.7, dx=-0.12),
-    L('●', 0.10, '#6a5a44', s=0.5, dx=0.2, dy=0.1),
-    L('●', 0.28, '#8a7a5c', s=0.5, dx=-0.12),
-    L('∴', 0.34, '#9ef060', s=0.3, f='sym', dx=-0.12, glow=0.8),
+  'puffball': [   # spore puffballs: bump one and it bursts into a choking cloud
+    L('●', 0.06, '#4a3a2e', s=0.62, dx=-0.14, dy=0.06),
+    L('●', 0.10, '#6a5a44', s=0.5, dx=0.2, dy=0.12),
+    L('●', 0.24, '#8a7a5c', s=0.66, dx=-0.04, dy=-0.06),
+    L('◡', 0.30, '#c8f070', s=0.36, f='sym', dx=-0.04, dy=-0.06, glow=0.6),
+    L('∴', 0.34, '#9ef060', s=0.3, f='sym', dx=-0.04, dy=-0.12, glow=1.0),
+  ],
+  'mire': [   # glowing spore mud: it holds whoever wades in for a turn
+    L('■', -0.04, '#2a2018', s=1.5, shadow=0),
+    L('〜', -0.02, '#6a5238', s=0.9, shadow=0),
+    L('～', 0.0, '#806444', s=0.6, dx=0.12, dy=0.18, shadow=0),
+    L('。', 0.01, '#5af0d0', s=0.26, dx=-0.2, dy=-0.15, glow=1.1, shadow=0),
+    L('・', 0.01, '#c070ff', s=0.2, dx=0.22, dy=-0.05, glow=1.1, shadow=0),
+  ],
+  'pillar_fungal': [   # a towering glowcap stalk
+    L('丨', 0.06, '#b8ac90', s=0.8),
+    L('丨', 0.55, '#c8bca0', s=0.75),
+    L('丨', 1.05, '#d8d0b8', s=0.7),
+    L('●', 1.55, '#3a1858', s=1.6),
+    L('●', 1.65, '#7a30a8', s=1.35, glow=0.4),
+    L('⁂', 1.72, '#80fff0', s=0.8, glow=1.1),
+  ],
+  'pillar_frost': [   # an ice obelisk
+    L('■', 0.06, '#2e5670', s=0.9),
+    L('◆', 0.45, '#3e7a9a', s=0.8),
+    L('◆', 0.90, '#5a9cbc', s=0.68),
+    L('◆', 1.35, '#86c8e4', s=0.52),
+    L('◆', 1.75, '#c8f4ff', s=0.34, glow=0.6),
+    L('✧', 1.85, '#ffffff', s=0.3, f='sym', glow=1.0),
   ],
   # ---- forge
   'rock_forge': [   # an anvil on a slag heap
@@ -1345,6 +1369,12 @@ TERRAIN.update({
     L('■', 0.52, '#6e6870', s=0.62),
     L('一', 0.58, '#a8a0a8', s=0.8),
     L('・', 0.60, '#ffb040', s=0.16, dx=0.2, glow=1.0),
+  ],
+  'vent': [   # a fire vent: an iron grate over a glowing pit (render.lua pulses it before it erupts)
+    L('■', -0.3, '#1a0804', s=0.95, shadow=0),
+    L('●', -0.2, '#ff4818', s=0.55, glow=0.9, shadow=0),
+    L('井', 0.02, '#5a4e4a', s=0.9),
+    L('囗', 0.04, '#3e3432', s=1.0),
   ],
   'pillar_forge': [   # a chimney stack with molten seams
     L('■', 0.06, '#3a3230', s=1.0),
@@ -1358,6 +1388,40 @@ TERRAIN.update({
 })
 
 MONSTERS.update({
+  'rimejarl': [  # frost giant: furs, ice-plate mail, an icicle crown, a frozen axe
+    L('人', 0.05, '#4a5866', s=1.3),
+    L('凵', 0.28, '#8aa0b0', s=1.7),
+    L('大', 0.62, '#cfe2ee', s=1.75),
+    L('回', 0.70, '#4a7090', s=0.8, dy=0.1),
+    L('斤', 0.85, '#9ae8ff', s=0.95, dx=0.8, glow=0.4),
+    L('●', 1.05, '#e6f2fa', s=0.72, dy=-0.12),
+    L('∨', 1.10, '#ffffff', s=0.5, dy=0.14),
+    L('‥', 1.14, '#20b8ff', s=0.4, dy=-0.12, glow=1.4),
+    L('山', 1.22, '#7fe0ff', s=0.5, dy=-0.48, glow=0.7),
+  ],
+  'mothercap': [  # the Mycelial Mother: a glowcap matron, gills trailing, arms out under her cap
+    L('巛', 0.05, '#c8b898', s=1.9, dy=0.2),
+    L('凵', 0.20, '#3a2848', s=1.5),
+    L('●', 0.48, '#d8ccb0', s=0.9),
+    L('大', 0.62, '#c8bca0', s=2.0),
+    L('●', 0.98, '#3a1858', s=1.5, dy=-0.2),
+    L('●', 1.04, '#7a30a8', s=1.25, dy=-0.2, glow=0.4),
+    L('∴', 1.10, '#80fff0', s=0.6, f='sym', dy=-0.38, glow=1.2),
+    L('‥', 1.12, '#ffe060', s=0.55, dy=0.08, glow=1.4),
+  ],
+  'bellowsking': [  # the Bellows King: an iron furnace on legs, chimneys smoking, fire in his belly
+    L('人', 0.05, '#2a2422', s=1.4),
+    L('■', 0.30, '#3a302c', s=1.35),
+    L('大', 0.55, '#3e3432', s=1.85),
+    L('回', 0.66, '#4a3e3a', s=1.2, dy=0.1),
+    L('■', 0.72, '#140604', s=0.55, dy=0.18, shadow=0),
+    L('火', 0.80, '#ff8a1f', s=0.62, dy=0.16, glow=1.3),
+    L('■', 0.98, '#4a3e3a', s=0.6, dy=-0.42),
+    L('丨', 1.20, '#5a4c46', s=0.55, dx=-0.4, dy=-0.5),
+    L('丨', 1.20, '#5a4c46', s=0.55, dx=0.4, dy=-0.5),
+    L('〃', 1.40, '#8a8080', s=0.45, dx=0.4, dy=-0.7),
+    L('‥', 1.04, '#ffd040', s=0.42, dy=-0.44, glow=1.4),
+  ],
   'rimestalker': [  # hunched pale beast, ice horns, blue eyes
     L('人', 0.05, '#5a6a78', s=0.8),
     L('凵', 0.28, '#b8cad8', s=1.15),
@@ -1382,5 +1446,23 @@ MONSTERS.update({
     L('〆', 0.74, '#ff6a20', s=0.6, glow=1.0),
     L('■', 0.92, '#5e524c', s=0.56),
     L('‥', 0.98, '#ffb020', s=0.38, glow=1.3),
+  ],
+})
+
+ITEMS.update({
+  'frostheart': [  # Level III's prize: a heart of blue ice
+    L('◆', 0.06, '#2e6684', s=0.6),
+    L('◆', 0.16, '#6ab8e0', s=0.46, glow=0.6),
+    L('✧', 0.24, '#ffffff', s=0.3, f='sym', glow=1.2),
+  ],
+  'lanternseed': [  # Level IV's prize: the Mother's glowing seed
+    L('●', 0.06, '#1a6a60', s=0.5),
+    L('●', 0.14, '#40e0c0', s=0.4, glow=1.0),
+    L('∴', 0.22, '#e8fff8', s=0.28, f='sym', glow=1.2),
+  ],
+  'forgeheart': [  # Level V's prize: the King's still-burning coal
+    L('■', 0.06, '#3a302c', s=0.5, r=45),
+    L('●', 0.14, '#ff6a20', s=0.42, glow=1.0),
+    L('火', 0.22, '#ffe060', s=0.3, glow=1.3),
   ],
 })
