@@ -16,7 +16,9 @@ Runs natively on Linux, Windows and Android (LÖVE 11.5, no browser). The pictur
   (`v0.1-build.N`, marked latest) with the APK, Windows zip, Linux tarball and `.love` attached.
   Pushing a `v*` tag publishes a release under that tag. The newest APK is always at
   `https://github.com/JRufer/GLYPHDELVE/releases/latest/download/glyphdelve-android.apk`.
-  Pull requests only get a workflow artifact. To publish a local build: `./build.sh && ./release.sh`.
+  Pull requests only run the logic self-test, so each change is built once, on merge. To test a
+  branch build, run the workflow by hand on that branch (a 3-day artifact). To publish a local
+  build: `./build.sh && ./release.sh`.
 
 ## Android
 
