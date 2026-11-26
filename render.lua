@@ -586,6 +586,9 @@ local floorSets = {
   necropolis = { "=", GL.SLAB, ":", "-", GL.SLAB, "." },
   sandcave = { GL.DOTS, ".", ",", GL.RUBBLE, "~", ":" },
   sunvault = { GL.SLAB, "=", "+", GL.SLAB, "#" },
+  frost = { "~", GL.DOTS, ".", "'", GL.DOTS, "," },
+  fungal = { GL.DOTS, ".", ",", GL.RUBBLE, ":", "'" },
+  forge = { "#", GL.SLAB, "=", GL.DOTS, "#", "." },
 }
 local floorCol = {
   ruins = { { 0.50, 0.50, 0.52 }, { 0.46, 0.44, 0.42 }, C.stone, { 0.52, 0.42, 0.34 } }, crypt = { { 0.40, 0.42, 0.50 }, { 0.46, 0.45, 0.42 }, C.dstone },
@@ -594,9 +597,12 @@ local floorCol = {
   desert = { C.dsand, { 0.68, 0.56, 0.34 }, { 0.56, 0.46, 0.28 } }, beach = { { 0.72, 0.66, 0.50 }, { 0.62, 0.58, 0.44 } },
   tomb = { { 0.42, 0.34, 0.22 }, { 0.48, 0.38, 0.24 } }, necropolis = { { 0.40, 0.32, 0.22 }, { 0.36, 0.30, 0.24 } },
   sandcave = { { 0.46, 0.36, 0.24 }, { 0.40, 0.32, 0.22 } }, sunvault = { { 0.48, 0.38, 0.20 }, { 0.40, 0.30, 0.18 } },
+  frost = { { 0.62, 0.70, 0.78 }, { 0.54, 0.62, 0.70 } }, fungal = { { 0.34, 0.26, 0.40 }, { 0.30, 0.24, 0.34 } },
+  forge = { { 0.30, 0.26, 0.24 }, { 0.36, 0.30, 0.28 } },
 }
 local wallCol = { ruins = C.stone, crypt = { 0.62, 0.62, 0.70 }, cave = { 0.70, 0.60, 0.50 }, forest = C.stone, vault = { 0.66, 0.42, 0.36 },
-  desert = C.sand, tomb = { 0.72, 0.58, 0.38 }, necropolis = { 0.66, 0.52, 0.36 }, sandcave = { 0.72, 0.58, 0.38 }, sunvault = { 0.80, 0.62, 0.30 } }
+  desert = C.sand, tomb = { 0.72, 0.58, 0.38 }, necropolis = { 0.66, 0.52, 0.36 }, sandcave = { 0.72, 0.58, 0.38 }, sunvault = { 0.80, 0.62, 0.30 },
+  frost = { 0.45, 0.65, 0.80 }, fungal = { 0.45, 0.32, 0.50 }, forge = { 0.40, 0.34, 0.32 } }
 -- underground walls: a dim solid core so they read as mass, a biome texture on
 -- top of it, and a lighter cap so the top edge of every wall stands out
 local wallTex = {
@@ -608,6 +614,9 @@ local wallTex = {
   necropolis = { GL.BRICK, "#", GL.BRICK, "#" },
   sandcave = { GL.RUBBLE, GL.DOTS, GL.RUBBLE, "%" },
   sunvault = { GL.BRICK, "#", GL.BRICK, "#" },
+  frost = { GL.BRICK, GL.SLAB, GL.BRICK, "#" },
+  fungal = { GL.RUBBLE, GL.DOTS, GL.RUBBLE, "%" },
+  forge = { GL.BRICK, "#", GL.BRICK, "#" },
 }
 local capCache = {}
 local function capCol(c)
@@ -663,6 +672,10 @@ local function wave(shore, h, tm)
   return (0.5 + 0.5 * math.sin(ph)) ^ 2.5
 end
 local function sandy(biome) return Gen.sandy[biome] end
+-- a biome's own version of a tile (<tile>_<biome>, or <tile>_sand in sandy biomes), else the tile
+local function terrainFor(t, biome)
+  return STK.terrain[t .. "_" .. biome] or (sandy(biome) and STK.terrain[t .. "_sand"]) or STK.terrain[t]
+end
 local PYR_STEP = 0.42       -- height of each pyramid step, tiles
 
 -- returns true when the tile was drawn in the stacked style
@@ -753,7 +766,7 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
     stackFloor(biome, x, y, h, b)
     local hi = 1
     if pdist < 3.2 then hi = 0.25 + 0.75 * math.max(0, (pdist - 1.2) / 2) end
-    local set = t == "palm" and STK.palm or STK.tree
+    local set = t == "palm" and STK.palm or STK["tree_" .. biome] or STK.tree
     OPT_TREE.hiAlpha, OPT_TREE.sway, OPT_TREE.seed = hi, TREE_SWAY * (0.12 + windNow), h
     drawStack(set[h % #set + 1], x, y, 0, b, OPT_TREE)
   elseif t == "brazier" then
@@ -768,18 +781,18 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
     if not door then ladder(x, y, math.max(b, 0.5), D.outdoor[biome]) end
   elseif t == "water" or t == "lava" then
     local w = math.sin(tm * (t == "lava" and 1.1 or 1.5) + x * 0.9 + y * 0.6) * 0.08
-    drawStack(STK.terrain[t], x + w, y, 0, b, OPT_G)
+    drawStack(terrainFor(t, biome), x + w, y, 0, b, OPT_G)
   elseif t == "trap" then
     stackFloor(biome, x, y, h, b)
     if G.trapSeen[Gen.idx(G.map, x, y)] then drawStack(STK.terrain.trap, x, y, 0, b) end
   elseif t == "mushroom" then
     stackFloor(biome, x, y, h, b)
-    drawStack(STK.terrain.mushroom, x, y, 0, mem and b or (0.75 + 0.25 * math.sin(tm * 1.7 + h)), OPT_G)
+    drawStack(terrainFor("mushroom", biome), x, y, 0, mem and b or (0.75 + 0.25 * math.sin(tm * 1.7 + h)), OPT_G)
   elseif STK.terrain[t] then
     if FLOORED[t] then stackFloor(biome, x, y, h, b) end
     local sw = t == "bush" and windNow > 0.01 and GRASS_SWAY * 1.2 * windNow or nil
     OPT_TERR.glowMul, OPT_TERR.sway, OPT_TERR.flat, OPT_TERR.seed = gm, sw, sw and true, h
-    drawStack(sandy(biome) and STK.terrain[t .. "_sand"] or STK.terrain[t], x, y, 0, b, OPT_TERR)
+    drawStack(terrainFor(t, biome), x, y, 0, b, OPT_TERR)
   else
     return false
   end
