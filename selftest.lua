@@ -68,7 +68,17 @@ return function(save)
     for _, m in ipairs(G.mons) do if m.def.ai == "boss" then p.x, p.y = m.x + 1, m.y end end
     Game.computeFOV()
     p.bag = { Game.newItem("axe") }; Game.useItem(p.bag[1])
-    for _ = 1, 300 do p.hp = p.maxhp; p.en = 5; G.dead = nil; Game.act(-1, 0); if G.won then break end
+    for _ = 1, 300 do
+      -- stay beside the boss as it moves (a boss that steps away left the hero swinging at air)
+      for _, m in ipairs(G.mons) do if m.def.ai == "boss" and not (p.x == m.x + 1 and p.y == m.y) then
+        local o = G.monAt[Gen.idx(G.map, m.x + 1, m.y)]
+        if o and o ~= m then   -- a summoned servant in the way: clear it off
+          G.monAt[Gen.idx(G.map, o.x, o.y)] = nil
+          for i, q in ipairs(G.mons) do if q == o then table.remove(G.mons, i) break end end
+        end
+        p.x, p.y = m.x + 1, m.y; Game.computeFOV()
+      end end
+      p.hp = p.maxhp; p.en = 5; G.dead = nil; Game.act(-1, 0); if G.won then break end
       local boss; for _, m in ipairs(G.mons) do if m.def.ai == "boss" then boss = m end end
       if not boss then -- walk onto the sunstone
         for i, it in pairs(G.items) do if it.id == D.monById[lv.boss].drop then

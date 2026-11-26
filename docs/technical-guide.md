@@ -252,7 +252,7 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 | `GD_HOUR=<0..24>` | Used with `GD_TEST`: overrides `Game.START_HOUR` to test daytime (`8`), dusk (`18`), or night (`0`) lighting in outdoor biomes. | `GD_TEST=1 GD_HOUR=22 love .` |
 | `GD_TITLE=1` | Used with `GD_TEST`: stays on the Title screen instead of auto-starting a run. | `GD_TEST=1 GD_TITLE=1 love .` |
 | `GD_HERO=warrior\|mage\|amazon\|hook` | Used with `GD_TEST`: the hero for the run (default `warrior`). `GD_TITLE=heroes` shows the hero select instead (`GD_SEL` picks the row). `GD_MANA=<n>` sets the Mage's ready charges. | `GD_TEST=5 GD_HERO=mage love .` |
-| `GD_LEVEL=<1..2>` | Used with `GD_TEST`: which level the run starts in (`1` the Thornwood, `2` the Isle of Sands). Combine with `GD_DEPTH`. | `GD_TEST=1 GD_LEVEL=2 GD_DEPTH=3 love .` |
+| `GD_LEVEL=<1..5>` | Used with `GD_TEST`: which level the run starts in (`1` the Thornwood, `2` the Isle of Sands, `3` Rimefrost, `4` the Glowcap Warrens, `5` the Cinder Forge). Combine with `GD_DEPTH`. | `GD_TEST=1 GD_LEVEL=2 GD_DEPTH=3 love .` |
 | `GD_PEEK=1` / `GD_PEEK=start` | Used with `GD_TEST`: the bot stands still. `1` places the player a few tiles in front of the way down (the pyramid door on the island) or the boss; `start` stays at the start (on the island, by the beach). | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=1 love .` |
 | `GD_FRAMES=<n>` | Used with `GD_TEST`: captures `n` frames (every 4th, `frame001.png`...) and quits, for checking animation such as the surf. | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=start GD_FRAMES=48 love .` |
 | `GD_GUST=1` | Used with `GD_TEST`: on level 2's desert surface, start a long dust gust after 1 s instead of waiting for one. | `GD_TEST=5 GD_LEVEL=2 GD_PEEK=start GD_GUST=1 GD_FRAMES=75 love .` |
@@ -344,9 +344,15 @@ Monster quirks, biome behaviour and quoted rule numbers are data, so new content
 | `lavaproof = true` | walks on lava unharmed |
 | `noSurf = true` | will not wade into the surf |
 | `heavy = true` | knock-back and the grappling hook cannot move it |
+| `slowShot = true` | a shot that wounds also slows the hero (`Game.SPORE_SLOW` turns) |
+| `trail = true` | leaves fire on the tile it leaves (`Game.TRAIL_TURNS`) |
+| `sporeproof = true` | spore clouds don't daze it and the mire doesn't hold it |
+| `power = "freeze" \| "mire" \| "vents"` | a boss's power, used as it calls its servants (`Game.bossPower`) |
 
 A level's boss-floor escorts are `guards = { ... }` on its `D.levels` row (`Game.BOSS_GUARDS` of them spawn).
 
-**Biomes (`D.biomes` in `data.lua`).** One row per biome: `outdoor`, `sandy`, `grass` (floor sways in wind), `tombDoor` (the way down is a door), `oasis`, `shore` (start on the beach), and the map recipe: `gen` (generator in `gen.lua`), `variant`, `fill`, `solid`, `torches`. `D.outdoor`, `D.sandy` and `Gen.sandy` are lookups built from these rows. A biome's floor and wall art still lives in `render.lua` (`floorSets`, `floorCol`, `wallCol`, `wallTex`) and `glyphs.lua`.
+**Biomes (`D.biomes` in `data.lua`).** One row per biome: `outdoor`, `sandy`, `grass` (floor sways in wind), `tombDoor` (the way down is a door), `oasis`, `shore` (start on the beach), and the map recipe: `gen` (generator in `gen.lua`), `variant`, `fill`, `solid`, `torches`. `D.outdoor`, `D.sandy` and `Gen.sandy` are lookups built from these rows. A biome's floor and wall art still lives in `render.lua` (`floorSets`, `floorCol`, `wallCol`, `wallTex`) and `glyphs.lua`; stacked walls and floors for Levels III-V come from `NEW_WALL` / `NEW_FLOOR` in `tools/glyph_designs.py`. A familiar tile gets a biome's own look by adding `<tile>_<biome>` to `TERRAIN` (`render.lua` `terrainFor`; `<tile>_sand` still covers every sandy biome), and a tree set by adding `tree_<biome>` to the exporter.
+
+**Depths (`D.levels[n].depths`).** A depth row can override its biome's recipe: `gen = "lair"` builds a boss hall (`genLair`), `pool` names the hazard tile pooled in it (`ice`, `mire`, `lava`), and `torches` sets its light.
 
 **Rule numbers.** Constants are `Game.NAME` in `game.lua` (`Game.xpNeed`, `LOW_DUR`, `LUNGE_T`, `PECKISH` / `HUNGRY` / `STARVING`, `BOW_RANGE`, `OIL_RANGE`, `SNARE_SIGHT`, ...). An item `desc` in `data.lua` can quote one as `{NAME}`; `game.lua` fills it in when it loads, so the text cannot drift from the rule.

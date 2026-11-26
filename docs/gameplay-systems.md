@@ -415,6 +415,18 @@ Sarcophagi use the coffin rules, but what climbs out is a **Mummy** (70%) or a *
 
 ---
 
+## 10b. Levels III-V: Rimefrost, the Glowcap Warrens, the Cinder Forge
+
+Each is its own eight-depth run from **Level select**, with its own foes (`lv = 3..5`), lore, prize and boss. Depth 8 is the boss's lair (`gen = "lair"`): an oval hall ringed with pillars and pooled with the land's hazard.
+
+| Level | Depths | Gimmick | Foes | Boss (its power, used as it calls its servants) | Prize |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **III. Rimefrost** | 1-2 snowfield (outdoor: pines, ice ruins, ice spires; wolves at night), 3-5 ice caverns, 6-7 the Jarl's keep, 8 Hall of the Rime Jarl | **Black ice** (`ice`): step onto it and you slide on the way you were going until you leave the ice, reach an item lying on it (you catch it) or are stopped (up to `Game.SLIDE_MAX` tiles). A foe in the way takes `Game.ICE_SLAM` and loses a turn. Lava and doors stop a slide. Foes slide too, except heavy ones | Snow Sprite, Rime Stalker, Ice Maw, Frozen Archer, Yeti, Ice Wraith | **The Rime Jarl**: freezes the floor within 3 tiles to black ice | Frost Heart |
+| **IV. The Glowcap Warrens** | 1-2 and 7 glowcap caves, 3-4 the mire (an underground swamp), 5-6 root tunnels, 8 the Mother's Bed | **Mire** (`mire`): holds whoever wades in for one turn, like a web, but it never tears. **Puffballs** (`puffball`): bump one and it bursts into a 3x3 spore cloud. The hero is slowed `Game.SPORE_SLOW` turns and foes are dazed `Game.PUFF_STUN` turns, except `sporeproof` ones | Sporeling, Glowmoth, Mire Lurker, Spore Spitter (its spores slow), Root Wyrm, Mycelid Knight | **The Mycelial Mother**: mire seeps out around her and up to 3 puffballs sprout | Lantern Seed |
+| **V. The Cinder Forge** | 1-2 ash waste (outdoor: charred trees, obsidian, lava, a few vents; ash ghouls at night), 3-5 the forge, 6-7 the magma deep, 8 Throne of the Bellows King | **Fire vents** (`vent`): each erupts every `Game.VENT_PERIOD` turns on its own count (`Game.ventPhase`), setting its tile and the four beside it alight. It glows brighter as its count runs down | Ember Bat, Ash Ghoul, Forgehand (white-hot rivets), Slag Golem, Magma Slug (leaves fire), Flame Wraith | **The Bellows King**: every vent on the floor erupts at once | Forge Heart |
+
+Music for now: Rimefrost uses Level I's forest and dungeon themes, the Warrens the caves theme, and the Forge the desert theme on the surface and the dungeon theme below.
+
 ## 11. Floor Events, Fire & Elites (new mechanics)
 
 Ten systems added together; the rules live in the **NEW MECHANICS** section at the end of [`game.lua`](../game.lua), the layouts in [`gen.lua`](../gen.lua), the data in [`data.lua`](../data.lua) (`D.omens`, `D.bargains`, `D.affixes`). Every one is covered in `selftest.lua`.
