@@ -22,6 +22,10 @@ D.biomes = {
   necropolis = { sandy = true, gen = "tomb", variant = true, fill = "wall", solid = "wall", torches = 12 },
   sandcave   = { sandy = true, gen = "sandcave", fill = "wall", solid = "wall", torches = 6 },
   sunvault   = { sandy = true, gen = "sunvault", fill = "wall", torches = 20 },
+  -- Level III preview biomes
+  frost      = { outdoor = true, gen = "frost", fill = "tree", solid = "tree" },
+  fungal     = { gen = "fungal", fill = "wall", solid = "wall", torches = 2 },
+  forge      = { gen = "forge", fill = "wall", solid = "wall", torches = 18 },
 }
 D.outdoor, D.sandy = {}, {}   -- lookups by biome id, built from the rows above
 for id, b in pairs(D.biomes) do D.outdoor[id], D.sandy[id] = b.outdoor or nil, b.sandy or nil end
@@ -202,6 +206,10 @@ D.monsters = {
   {id="colossus", name="Colossus",  g="K", col=C.sand,   hp=36, dmg={5,9}, xp=40, d={6,8}, lv=2, ai="slow", heavy=true, noSurf=true,   desc="A temple statue that stood up"},
   {id="pharaoh",  name="Hollow Pharaoh", g="P", col=C.gold, hp=100, dmg={5,9}, xp=200, d={99,99}, lv=2, ai="boss", desc="Keeper of the Sun Disk",
     summon={"mummy","scarab"}, drop="sundisk", callMsg="The Pharaoh raises its servants", fallMsg="The Pharaoh crumbles to dust. Gold gleams"},
+  -- Level III preview
+  {id="rimestalker", name="Rime Stalker", g="Y", col=C.white, hp=16, dmg={3,5}, xp=24, d={1,1}, lv=3, ai="melee", fast=true, desc="Hunts by the sound of breath on cold air"},
+  {id="sporeling", name="Sporeling", g="t", col=C.purple, hp=9, dmg={2,4}, xp=16, d={2,2}, lv=3, ai="melee", desc="Bursts into a choking cloud when it dies"},
+  {id="slaggolem", name="Slag Golem", g="G", col=C.ember, hp=30, dmg={4,7}, xp=36, d={3,3}, lv=3, ai="slow", heavy=true, lavaproof=true, desc="Cooled iron that never quite cooled"},
   -- placed by game.lua, never in a floor's spawns: the night pack on the Thornwood's surface,
   -- and the Revenant of the hero who last fell on a floor (it takes that hero's way of fighting)
   {id="wolf",     name="Wolf",      g="d", col=C.grey,   hp=7,  dmg={1,3}, xp=9,  d={99,99}, ai="melee", special=true, desc="Hunts at night, by scent. Water breaks the trail"},
@@ -270,6 +278,17 @@ D.levels = {
     depths = D.sandDepths, lore = D.sandLore, boss = "pharaoh", guards = { "mummy", "ushabti" },
     winTitle = "NOON RETURNS", winLine = "You carried the Sun Disk up into the light" },
 }
+
+-- Level III preview: one floor per proposed biome
+D.frostDepths = {
+  {biome="frost",  names={"Rimefrost Reach"}},
+  {biome="fungal", names={"The Glowcap Warrens"}},
+  {biome="forge",  names={"The Cinder Forge"}},
+  {biome="vault",  names={"The Ember Vault"}},   -- placeholder boss floor so the preview is a full run
+}
+D.levels[3] = { name = "Biome Preview", short = "III", desc = "Frost, fungus and forge: three proposed biomes",
+  depths = D.frostDepths, lore = D.lore, boss = "warden", guards = { "imp", "ghoul" },
+  winTitle = "PREVIEW", winLine = "" }
 
 -- OMENS ----------------------------------------------------------------
 -- From depth 2, a floor has an OMEN_CHANCE (game.lua) chance of one of these, named under the

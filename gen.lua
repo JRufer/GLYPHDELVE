@@ -221,6 +221,41 @@ local function genVault(m)
   m.boss = { x = cx, y = cy }
 end
 
+-- Level III preview generators
+local function pools(m, tile, n, rmin, rmax)
+  for _ = 1, n do
+    local cx, cy, rad = rnd(8, m.w - 8), rnd(8, m.h - 8), rnd(rmin, rmax)
+    for y = cy - rad, cy + rad do for x = cx - rad, cx + rad do
+      local t = get(m, x, y)
+      if (x - cx) ^ 2 + (y - cy) ^ 2 <= rad * rad + rnd(-2, 1) and (t == "floor" or t == "grass") then set(m, x, y, tile) end
+    end end
+  end
+end
+local function genFrost(m)   -- snowfield of pines, ice-block ruins and frozen ponds
+  genForest(m)
+  pools(m, "water", 4, 2, 4)
+end
+local function genFungal(m)  -- a cave choked with giant glowcaps and spore pools
+  cellular(m, "wall", "floor", 0.44, 4)
+  for y = 3, m.h - 2 do for x = 3, m.w - 2 do
+    if get(m, x, y) == "floor" then
+      local r = rnd()
+      if r < 0.04 then set(m, x, y, "mushroom") elseif r < 0.06 then set(m, x, y, "rock") end
+    end
+  end end
+  pools(m, "water", 6, 2, 3)
+end
+local function genForge(m)   -- halls of basalt with lava channels, anvils and chimneys
+  genRooms(m)
+  for _, r in ipairs(m.rooms) do
+    if rnd() < 0.8 and r.w >= 5 and r.h >= 4 then
+      local x = r.x + rnd(1, r.w - 3)
+      for y = r.y + 1, r.y + r.h - 2 do if rnd() < 0.85 then set(m, x, y, "lava") end end
+    end
+    if rnd() < 0.5 then set(m, r.x + rnd(0, r.w - 1), r.y + rnd(0, r.h - 1), "rock") end
+  end
+end
+
 -- smooth value noise in 0..1: random values on a grid every `sx` x `sy` tiles,
 -- blended with smoothstep. Each call makes a fresh field.
 local function noise(m, sx, sy)
@@ -609,7 +644,8 @@ build = function(depth, level)
   local b = def.biome
   local bd = assert(D.biomes[b], "no D.biomes row for biome " .. tostring(b))
   local gens = { forest = genForest, rooms = genRooms, cave = genCave, vault = genVault, desert = genDesert,
-    tomb = genTomb, sandcave = genSandCave, sunvault = genSunVault }
+    tomb = genTomb, sandcave = genSandCave, sunvault = genSunVault,
+    frost = genFrost, fungal = genFungal, forge = genForge }
   local m = new(bd.fill)
   assert(gens[bd.gen], "no generator " .. tostring(bd.gen))(m, bd.variant)
   if bd.solid then keepLargest(m, bd.solid) end
