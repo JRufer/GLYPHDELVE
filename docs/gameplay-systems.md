@@ -178,6 +178,26 @@ Charms do not need to be equipped; carrying them in the bag grants their effect 
 | `fang` | Fang | `v` | Every monster kill restores `+1` HP. |
 | `ankh` | Ankh | `t` | **Level II only.** The first blow that would kill you leaves you at **1 HP**; the Ankh then crumbles (removed from the bag). Plays the **Not Yet** cinematic and pulses the screen edges gold. Loot weight 1, depth 3+. |
 
+### Enchantments (`kind = "enchant"`; `ENCHANTMENTS` in [`game.lua`](../game.lua))
+Rare elemental runes that imbue **whatever the hero strikes with**: the blade in hand (cleave and Spear reach included), arrows, wand bolts, thrown daggers, The Hook's Silver Grapple and the plain Grappling Hook. A foe that survives the strike takes the element's damage **every turn after** (damage over time).
+
+- **No bag slot.** Taken on pickup like a relic (`Game.takeEnchant`, held in `p.ench`), kept for the run, for every hero.
+- **Any number, one of each.** All the elements held land together on every strike. A second of an element you hold adds nothing: one picked up melts into coins (`30 + 5 x depth`, `Game.ENCH_MELT`), and the Pedlar shows one you already hold as **held** and won't sell it. Loot rolls, gilded chests and the Pedlar's extra slot never offer one you hold.
+- **Refresh, never stack.** A new strike resets the timer to full; it never adds a second dose.
+- Every DoT is **+1 a turn from depth 5**. DoT damage never rolls a kill cam (like fire and poison).
+
+| ID | Name | Damage | Turns | Its own trait |
+| :--- | :--- | :---: | :---: | :--- |
+| `ench_fire` | Flame Enchantment | 2 (`Game.BURN_DMG`) | 3 | Sets the foe **ablaze** (`m.burn`, the same burn an oil fire leaves): a burning foe **thrashes about** half its turns. Water or surf puts it out. Fire-born foes (`Game.fireproof`: Cinder Imp, the Warden, Burning elites) are **unburnt**. |
+| `ench_shock` | Storm Enchantment | 3 (`Game.ENCH_SHOCK_DMG`) | 2 | Harshest per turn, shortest. **Doubled** while the foe stands in water or surf. On the strike a **spark** leaps to one other foe beside the target and shocks it too (`m.shock`, `Game.shockTick`). |
+| `ench_poison` | Venom Enchantment | 1 (`Game.ENCH_POISON_DMG`) | 6 | Slowest, longest. Shares the foe's poison with the Poison Bomb (`Game.poisonMon(m, turns, dmg)`; the stronger dose holds while it lasts). Doesn't wake a foe that lost you. |
+
+**The Warrior's rage.** While he is **Berserk** and holds any enchantment, every blow **sweeps the whole ring round him**: the foe he struck takes the full blow (stun, knock-back and reach as usual), then every other foe beside him takes a blow too, and the elements land on all of them (`Game.rageBurst`). Outside the rage, or with no enchantment, his blows are as before.
+
+**Where they come from.** Loot weight **1** each (Flame and Venom from depth 2, Storm from depth 3), so rare in the wild. A **gilded (locked) chest** gives one you lack in place of its second roll **35%** of the time (`Game.ENCH_GILDED`), on top of the small chance in its good rolls. A Pedlar has one in a **seventh slot** a quarter of the time (`Game.SHOP_ENCH`), priced `120 + 12 x depth` (`Game.ENCH_PRICE`), less with the Quiet Pedlar omen or the Gilded Tongue.
+
+**Shown as:** a rune stone with the element inside (`ITEMS` in `tools/glyph_designs.py`); one HUD row of held elements (icon and name: Flame, Storm, Venom); rows marked **imbued** at the foot of the bag; shots fly in the newest element's colour; and over a foe a flame (burning), a crackling spark (shocked) or a rising green drip (poisoned).
+
 ### Level-locked items
 Items with `lv = 2` (Bronze Mirror, Ankh) only roll on the Isle of Sands; `rollLoot` skips them on Level I, the same way monsters use `lv`.
 

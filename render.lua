@@ -1742,6 +1742,14 @@ function R.drawWorld(G, dim)
       if (m.burn or 0) > 0 then put(GL.FLAME, m.rx + 0.1, m.ry - 0.1, 0.95 + 0.05 * math.sin(R.time * 9 + m.x), C.ember, dim, 0.6, 0.9, 1) end
       if not m.awake and math.floor(R.time * 1.2 + m.x) % 2 == 0 then put("z", m.rx + 0.4, m.ry - 0.4, 1.2, C.grey, 0.8 * dim, 0.5) end
       if m.stun > 0 then put("*", m.rx, m.ry - 0.5, 1.3, C.cyan, dim, 0.5) end
+      if (m.poison or 0) > 0 then   -- a green drip rising off it
+        local ph = (R.time * 0.8 + m.x * 0.37) % 1
+        put("cjk:・", m.rx - 0.36, m.ry - 0.15 - ph * 0.35, 0.9 + ph * 0.5, C.lime, dim, 0.46, 1 - 0.7 * ph, 1.2)
+      end
+      if (m.shock or 0) > 0 and math.floor(R.time * 14 + m.y) % 3 ~= 0 then   -- crackling: a jagged spark that jumps about
+        local j = math.floor(R.time * 7 + m.x) % 4
+        put("cjk:乙", m.rx + (j - 1.5) * 0.14, m.ry - 0.2, 1.0 + (j % 2) * 0.12, C.yellow, dim, 0.34, 1, 1.4)
+      end
       if (m.root or 0) > 0 then   -- bolas cords round the legs: two weights and the cord
         put("cjk:一", m.rx, m.ry + 0.3, 0.3, C.brown, dim, 0.7, 1)
         put("cjk:●", m.rx - 0.3, m.ry + 0.3, 0.32, C.grey, dim, 0.26, 1)
@@ -2307,6 +2315,20 @@ local function statRows(G)
       R.icon("item:" .. id, x, y, d.g, d.col, false, G)
       R.text(name, x + 16, y, C.grey)
     end, 1)
+  end
+  local els = Game.enchants()   -- enchantments: one icon and name each, on one row
+  if #els > 0 then
+    local w = 0
+    for _, el in ipairs(els) do w = w + 16 + #Game.ENCH_NAME[el] * 8 + 6 end
+    add(w, function(x, y)
+      for _, el in ipairs(els) do
+        local id = Game.ENCH_ITEM[el]
+        local d = D.items[id]
+        R.icon("item:" .. id, x, y, d.g, d.col, false, G)
+        R.text(Game.ENCH_NAME[el], x + 16, y, d.col)
+        x = x + 16 + #Game.ENCH_NAME[el] * 8 + 6
+      end
+    end)
   end
   for _, b in ipairs(D.bargains) do   -- Dark Altar curses, in red
     if p.curses and p.curses[b.id] then

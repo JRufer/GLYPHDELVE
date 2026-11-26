@@ -77,6 +77,7 @@ His own resource, on a par with mana and arrows: he gets stronger the longer he 
 - **-1** for every 3 turns out of the fight (`Game.FURY_DECAY`).
 - At 5 he goes **Berserk** for 4 turns (`Game.BERSERK_TURNS`): melee, thrown daggers and boulder shoves cost **no energy** and hit **+2** (`Game.BERSERK_DMG`), but waiting doesn't brace a shield. The bar empties, a red haze hangs round him, the screen edge glows red, and the HUD shows **BERSERK n**. No Fury is gained while Berserk.
 - **Bandolier** (relic, from depth 2): throws build Fury, and a dagger thrown while Berserk **pins** the foe for 2 turns (`Game.PIN_TURNS`).
+- **Enchanted rage**: Berserk with any enchantment (Flame, Storm, Venom), every blow sweeps all round him and lays the elements on every foe it touches. See *Enchantments* in [gameplay-systems.md](gameplay-systems.md).
 
 ---
 
@@ -172,6 +173,9 @@ Relics are items of `kind = "relic"`:
 | Reel Strike | The Hook (the pull's critical is triple damage) | 2 | 2 |
 
 (For comparison: Food has weight 10, a Sword 3, each charm 1.)
+
+### Enchantments (every hero)
+Not relics: any hero can find or buy them, they use no slot, and one of each element can be held. They ride on each hero's own attack: the Warrior's blade and thrown daggers (and his rage), the Mage's bolts, the Amazon's arrows, The Hook's sword and grapple. Full rules in *Enchantments* in [gameplay-systems.md](gameplay-systems.md).
 
 ## 9. Technical reference
 

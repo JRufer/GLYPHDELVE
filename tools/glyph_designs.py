@@ -469,6 +469,28 @@ ITEMS = {
     L('丨', 0.14, '#d8e0e8', s=0.24, dx=0.06, dy=0.06, glow=0.2),
     L('・', 0.16, '#e0b040', s=0.16, dx=0.24, dy=0.24),
   ],
+  # enchantments: a rune-cut stone with the element bound inside it, glowing
+  'ench_fire': [   # Flame Enchantment: a charred stone, a flame caught in its heart
+    L('●', 0.04, '#2a140a', s=0.66, dy=0.06),
+    L('◯', 0.08, '#6b3018', s=0.7, dy=0.06),
+    L('火', 0.14, '#ff731f', s=0.46, glow=1.3),
+    L('・', 0.20, '#ffeb38', s=0.16, dx=0.06, dy=-0.1, glow=1.4),
+    L('丶', 0.22, '#ffb040', s=0.14, dx=-0.14, dy=-0.2, glow=1.0),
+  ],
+  'ench_shock': [  # Storm Enchantment: slate split by a caught bolt
+    L('●', 0.04, '#16182a', s=0.66, dy=0.06),
+    L('◯', 0.08, '#3a4a70', s=0.7, dy=0.06),
+    L('乙', 0.14, '#ffeb38', s=0.46, glow=1.5),
+    L('✦', 0.20, '#fffbe0', s=0.22, dx=0.22, dy=-0.22, f='sym', glow=1.4),
+    L('・', 0.20, '#9ad8ff', s=0.14, dx=-0.2, dy=0.16, glow=1.0),
+  ],
+  'ench_poison': [  # Venom Enchantment: mossy stone weeping green
+    L('●', 0.04, '#122414', s=0.66, dy=0.06),
+    L('◯', 0.08, '#3d6b47', s=0.7, dy=0.06),
+    L('〜', 0.14, '#9ec759', s=0.44, dy=0.06, glow=1.3),
+    L('・', 0.18, '#c8f070', s=0.18, dx=0.16, dy=0.22, glow=1.2),
+    L('・', 0.18, '#9ec759', s=0.13, dx=-0.18, dy=0.28, glow=1.0),
+  ],
   'dagger': [
     L('丨', 0.06, '#d8e0e8', s=0.55, r=45, dx=0.08, dy=-0.08, glow=0.2),
     L('一', 0.10, '#e0b040', s=0.3, r=45, dx=-0.06, dy=0.06),
