@@ -321,7 +321,8 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 ## 6. Signing & CI/CD Pipeline ([`.github/workflows/build.yml`](../.github/workflows/build.yml))
 
 - **Triggers**: Runs on every push to `main`, any `v*` tag, pull requests, and manual `workflow_dispatch`.
-- **Self-Test Gate**: Installs `love` and `xvfb` on Ubuntu 24.04 and runs `GD_LOGIC=1 xvfb-run -a love .` before building packages.
+- **One build per change**: two jobs. `selftest` (every trigger) installs `love` and `xvfb` on Ubuntu 24.04 and runs `GD_LOGIC=1 xvfb-run -a love .`. `build` (everything but pull requests, and only after `selftest` passes) builds the packages once and publishes them straight to a Release. A pull request is never built, so merging it doesn't build the same code twice.
+- **No stored artifacts**: Releases hold the downloads. The only workflow artifact is from a manual run on a branch other than `main`, kept 3 days, so the repo's artifact storage quota can't fill up. A newer push to a PR cancels its running check.
 - **Consistent APK Signing**:
   - Locally, [`android/build-apk.sh`](../android/build-apk.sh) uses `.cache/glyphdelve-local.keystore` (creating it automatically if absent).
   - In GitHub Actions, the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` hold that same signing key (`CN=GLYPHDELVE`, SHA-256 `50abc942493bc257f574db6217a5f83a7d459beafae6e5b3e4d0d85dad18f6f9`).

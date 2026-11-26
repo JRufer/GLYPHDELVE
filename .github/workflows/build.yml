@@ -1,5 +1,15 @@
 name: build
 
+# One full build per change, not two:
+#   pull request  -> the logic self-test only (a couple of minutes; nothing is built or stored)
+#   push to main  -> self-test, then the full build (.love, Windows, Linux, Android),
+#                    published straight to a GitHub Release
+#   v* tag        -> the same, released under that tag
+#   manual run    -> on main, a release as above; on any other branch, the full build
+#                    as a short-lived workflow artifact (3 days) for testing a branch
+# Releases hold the downloads, so no workflow artifacts are stored for main or PRs,
+# and the repo's artifact storage quota can't fill up.
+
 on:
   push:
     branches: [main]
@@ -10,8 +20,26 @@ on:
 permissions:
   contents: write   # publish GitHub Releases
 
+# a newer push to the same PR replaces its running check; main and tags always finish
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  selftest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Logic self-test
+        run: |
+          sudo apt-get update -q > /dev/null
+          sudo apt-get install -y -q love xvfb > /dev/null
+          GD_LOGIC=1 xvfb-run -a love .
+
   build:
+    needs: selftest
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
@@ -43,27 +71,19 @@ jobs:
           key: build-love-11.5-${{ hashFiles('android/build-apk.sh') }}
           restore-keys: build-love-11.5-
 
-      - name: Signing key (optional repo secret)
+      - name: Signing key (repo secret)
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            test -s "$RUNNER_TEMP/release.keystore"
-            echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-          elif [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+          if [ -z "$KEYSTORE_B64" ]; then
             # A release signed with a throwaway key can't be installed over PC builds
             # (or earlier releases), so refuse instead of shipping one.
-            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set; can't sign the release with the shared key."
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set; can't sign the build with the shared key."
             exit 1
-          else
-            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret available to this PR; the APK is signed with a throwaway key."
           fi
-
-      - name: Logic self-test
-        run: |
-          sudo apt-get install -y -q love xvfb > /dev/null || true
-          if command -v love > /dev/null; then GD_LOGIC=1 xvfb-run -a love . ; fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          test -s "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
       - name: Build (.love, Windows, Linux, Android)
         env:
@@ -74,26 +94,25 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./build.sh
 
-      # a convenience copy for reviewing PR builds; releases publish from dist/ directly,
-      # so a full artifact quota must not fail the build or block a release
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
+      # main and v* tags: the build goes straight to a GitHub Release
+      - name: Publish release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ./release.sh "$GITHUB_REF_NAME"; else ./release.sh; fi
+
+      # a manual run on another branch: keep the build briefly to download and test
+      - name: Branch build (manual runs only)
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
         with:
           name: glyphdelve-${{ github.run_number }}
-          retention-days: 7   # releases keep the downloads; CI copies only need to last a review
+          retention-days: 3
           path: |
             dist/glyphdelve.love
             dist/glyphdelve-windows.zip
             dist/glyphdelve-linux.tar.gz
             dist/glyphdelve-android.apk
           if-no-files-found: error
-
-      # Every build of main (and every v* tag) becomes a downloadable GitHub
-      # Release; pull requests only get the workflow artifact above.
-      - name: Publish release
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ github.run_number }}
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ./release.sh "$GITHUB_REF_NAME"; else ./release.sh; fi
