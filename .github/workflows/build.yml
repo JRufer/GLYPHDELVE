@@ -77,6 +77,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: glyphdelve-${{ github.run_number }}
+          retention-days: 7   # releases keep the downloads; CI copies only need to last a review
           path: |
             dist/glyphdelve.love
             dist/glyphdelve-windows.zip
