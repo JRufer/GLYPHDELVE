@@ -432,6 +432,90 @@ MONSTERS = {
     L('‥', 1.08, '#40ffe0', s=0.4, glow=1.4),
   ],
 }
+# Map features from the new mechanics (render.lua NEWT.draw): the dark altar (lit and
+# spent), a grave, a campfire's logs, a stump, ash, a cracked wall's fissure, and the
+# sealed vault's plinth, open gate and sealed gate.
+FEATURES = {
+  'altar': [   # Dark Altar: a stepped black-red block, horned, a burning sigil on top
+    L('■', 0.04, '#1a0a0c', s=1.05),                                 # bottom step
+    L('■', 0.22, '#2a1216', s=0.86),                                 # second step
+    L('■', 0.42, '#3a161c', s=0.76),                                 # the block
+    L('皿', 0.60, '#5a1e24', s=0.86),                                # the altar table
+    L('丷', 0.72, '#7a2830', s=0.66, dy=-0.3),                       # horns at the back
+    L('・', 0.78, '#ff5030', s=0.14, dx=-0.36, dy=-0.32, glow=1.3),  # candle flames
+    L('・', 0.78, '#ff5030', s=0.14, dx=0.36, dy=-0.32, glow=1.3),
+    L('※', 0.80, '#ff3020', s=0.44, glow=1.3),                      # the sigil, burning
+  ],
+  'altar_cold': [   # its bargain struck: the sigil dead, the candles out
+    L('■', 0.04, '#141010', s=1.05),
+    L('■', 0.22, '#1e1416', s=0.86),
+    L('■', 0.42, '#28181a', s=0.76),
+    L('皿', 0.60, '#3a2224', s=0.86),
+    L('丷', 0.72, '#4a2a2c', s=0.66, dy=-0.3),
+    L('※', 0.80, '#4a4446', s=0.44),
+  ],
+  'grave': [   # a heaped mound and a rounded headstone with a cross cut in it
+    L('●', 0.03, '#3a2a1a', s=0.92, dy=0.18),                        # the mound
+    L('●', 0.08, '#4a3622', s=0.6, dy=0.2),                          # fresh earth on top
+    L('■', 0.20, '#4e4e54', s=0.5, dy=-0.2),                         # headstone
+    L('■', 0.48, '#5e5e64', s=0.48, dy=-0.22),
+    L('∩', 0.76, '#7a7a80', s=0.5, dy=-0.24),                        # rounded top
+    L('十', 0.80, '#c8c2aa', s=0.28, dy=-0.24),                      # the cross
+  ],
+  'camp_logs': [   # a campfire's crossed logs, inside its stone ring
+    L('丨', 0.06, '#4a2e14', s=0.7, r=45),                           # three logs, crossed
+    L('丨', 0.09, '#6b4226', s=0.7, r=-45),
+    L('丨', 0.12, '#5a3a1a', s=0.6, r=0),
+    L('●', 0.15, '#1e1208', s=0.2),                                  # charred middle
+  ],
+  'camp_ash': [    # the fire burned out
+    L('丨', 0.05, '#2a2622', s=0.66, r=45, shadow=0.2),               # the logs, burned black
+    L('丨', 0.08, '#36322e', s=0.66, r=-45, shadow=0.2),
+    L('●', 0.10, '#6a6660', s=0.26, shadow=0),                       # a heap of ash
+  ],
+  'stump': [   # what fire or a pickaxe leaves of a tree: bark, then the pale cut rings
+    L('◯', 0.04, '#3a2410', s=0.64),                                 # roots spread
+    L('●', 0.16, '#5a3a1a', s=0.54),                                 # bark
+    L('●', 0.28, '#8a6a3a', s=0.46),                                 # pale cut top
+    L('◯', 0.30, '#5a3a1a', s=0.3),                                  # growth ring
+    L('・', 0.32, '#3a2410', s=0.1),
+  ],
+  'ash': [     # burned ground: grey ash and a few embers gone cold
+    L('●', 0.02, '#2a2826', s=0.7, shadow=0),                        # a scorched patch
+    L('・', 0.03, '#5a5650', s=0.3, dx=-0.12, dy=0.06, shadow=0),    # flakes of ash
+    L('・', 0.03, '#4e4a46', s=0.22, dx=0.18, dy=-0.1, shadow=0),
+    L('、', 0.04, '#6a6660', s=0.3, dx=0.12, dy=0.2, shadow=0),
+    L('・', 0.04, '#7a3a1a', s=0.12, dx=-0.2, dy=-0.18, glow=0.3, shadow=0),   # a last ember
+  ],
+  'crack': [   # a hollow wall's tell: a pale fissure down its top (drawn on the wall, z ~2)
+    L('ノ', 1.98, '#c8bca4', s=0.72, dx=0.04, shadow=0),
+    L('丶', 1.99, '#c8bca4', s=0.3, dx=-0.18, dy=-0.2, shadow=0),
+    L('丶', 1.99, '#a89c84', s=0.24, dx=0.22, dy=0.24, shadow=0),
+  ],
+  'plinth': [  # the sealed vault's prize stands on this; kept low so the prize sits on top
+    L('■', 0.04, '#4a3c24', s=0.96),                                 # base
+    L('■', 0.12, '#6a5636', s=0.82),
+    L('■', 0.20, '#8a7450', s=0.7),                                  # the top
+    L('口', 0.24, '#f2ad33', s=0.72, glow=0.5),                      # its gold band
+  ],
+  'vgate': [   # the vault's open gate: two gold-banded pillars and a sun-disk arch
+    L('■', 0.04, '#5a4010', s=0.34, dx=-0.38),                       # pillar bases
+    L('■', 0.04, '#5a4010', s=0.34, dx=0.38),
+    L('丨', 0.50, '#a07818', s=0.8, dx=-0.38),                       # pillars
+    L('丨', 0.50, '#a07818', s=0.8, dx=0.38),
+    L('一', 0.90, '#f2ad33', s=0.3, dx=-0.38),                       # gold bands
+    L('一', 0.90, '#f2ad33', s=0.3, dx=0.38),
+    L('冂', 1.25, '#d09020', s=1.15),                                # the arch
+    L('☉', 1.40, '#ffe070', s=0.4, dy=-0.36, f='sym', glow=1.0),     # sun disk on the keystone
+  ],
+  'vsealed': [   # shut: a solid gold-banded door, lattice face, sun seal
+    L('■', 0.30, '#3a2a0c', s=1.25),
+    L('■', 0.90, '#5a4010', s=1.25),
+    L('■', 1.50, '#7a5a16', s=1.25),
+    L('田', 1.62, '#e0a830', s=1.1, glow=0.3),                       # gold lattice
+    L('☉', 1.70, '#ffe070', s=0.46, f='sym', glow=1.0),              # the sun seal
+  ],
+}
 # The Revenant: the hero who last fell on a floor, risen over their grave and fighting
 # their way (game.lua Game.setupEcho picks fallen_<hero>). Each is that hero's own
 # stack gone to the grave: ashen skin, faded torn clothes, tarnished kit, grave-green
@@ -1224,3 +1308,5 @@ TERRAIN.update({
 
 def torch_layers():  # added on top of a wall tile
     return [L('丨', 2.05, '#6b4226', s=0.4), L('火', 2.4, '#ff731f', s=0.6, glow=1.0), L('灬', 2.55, '#ffd060', s=0.4, glow=1.0)]
+
+TERRAIN.update(FEATURES)   # the new-mechanics map features (defined with the monsters, above)

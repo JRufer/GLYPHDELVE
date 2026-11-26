@@ -716,7 +716,9 @@ local function testDrive(dt)
   end
   -- GD_SCENE=aim|poison|shop|door (with GD_FRAMES): stage one of the newer systems for stills.
   -- aim: three foes, an oil flask being aimed (stepped to the 2nd target); poison: a Poison Bomb
-  -- among foes; shop: a Pedlar with too few coins (red prices); door: the hero shuts a door at frame 40
+  -- among foes; shop: a Pedlar with too few coins (red prices); door: the hero shuts a door at frame 40;
+  -- features: one of each newer map feature round the hero (altar lit and spent, grave, campfire lit
+  -- and spent, stump, ash, plinth, vault gate) to proof their designs
   local scene = os.getenv("GD_SCENE")
   if scene and state == "play" and (frame == 34 or (scene == "door" and frame == 40)) then
     local Gen, p = require "gen", G.p
@@ -728,6 +730,19 @@ local function testDrive(dt)
           if not best and Gen.get(G.map, x, y) == "door" and Gen.walk[Gen.get(G.map, x - 1, y)] and Gen.walk[Gen.get(G.map, x + 1, y)] then best = { x, y } end
         end end
         if best then Gen.set(G.map, best[1], best[2], "dooropen"); p.x, p.y, p.rx, p.ry = best[1], best[2], best[1], best[2] end
+      elseif scene == "features" then
+        local list = { "altar", "altar", "grave", "camp", "camp", "stump", "ash", "plinth", "vgate" }
+        local k = 0
+        for r = 1, 3 do for dy = -r, r do for dx = -r, r do
+          local x, y = p.x + dx, p.y + dy
+          local tt = Gen.get(G.map, x, y)
+          if k < #list and math.max(math.abs(dx), math.abs(dy)) == r and (dx + dy) % 2 == 0 and (tt == "floor" or tt == "grass") then
+            k = k + 1
+            Gen.set(G.map, x, y, list[k])
+            if k == 2 or k == 5 then G.used[Gen.idx(G.map, x, y)] = true end   -- the second altar and campfire are spent
+          end
+        end end end
+        Game.computeFOV()
       elseif scene == "shop" then
         for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
           if Gen.walk[Gen.get(G.map, p.x + d[1], p.y + d[2])] then

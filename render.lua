@@ -859,9 +859,27 @@ function NEWT.floor(biome, x, y, h, b)
   if R.detailed and STK.floor[biome] then stackFloor(biome, x, y, h, b) else drawFloor(biome, x, y, h, b) end
 end
 local drawTile
+-- (kept in NEWT, not as file locals: render.lua is at Lua's 200-local limit)
+NEWT.opt = {}
+-- the stacked design for a feature (glyph_designs.py FEATURES), or nil in the flat style
+function NEWT.feat(id) return R.detailed and STK.terrain[id] or nil end
 function NEWT.draw(G, t, x, y, b, mem, pdist, biome, h)
   local ASH_COL, ALTAR_DARK, CRACK_COL, baseFloor = NEWT.ash, NEWT.altar, NEWT.crack, NEWT.floor
+  local OPT_NEWT, feat = NEWT.opt, NEWT.feat
   local tm = R.time
+  local lay = feat(t)
+  OPT_NEWT.glowMul = mem and 0 or nil   -- remembered, out of sight: no glow
+  if lay and t ~= "camp" then
+    if t == "crack" then drawTile(G, "wall", x, y, b, mem, pdist); drawStack(lay, x, y, 0, b * 0.8, OPT_NEWT); return true end
+    if t == "vsealed" then drawStack(lay, x, y, 0, b, OPT_NEWT); return true end
+    baseFloor(biome, x, y, h, (t == "ash" or t == "stump") and b * 0.45 or b)
+    if t == "altar" then
+      local cold = G.used[Gen.idx(G.map, x, y)]
+      -- a lit altar breathes: its sigil and candles pulse
+      drawStack(cold and STK.terrain.altar_cold or lay, x, y, 0, (cold or mem) and b or b * (0.85 + 0.15 * math.sin(tm * 2.4)), OPT_NEWT)
+    else drawStack(lay, x, y, 0, b, OPT_NEWT) end
+    return true
+  end
   if t == "crack" then   -- a wall like any other, but for a pale fissure down its face
     drawTile(G, "wall", x, y, b, mem, pdist)
     put("/", x + 0.04, y, 0.75, CRACK_COL, b * 0.55, 0.85, 0.9, 0, nil, nil, 0)
@@ -882,8 +900,10 @@ function NEWT.draw(G, t, x, y, b, mem, pdist, biome, h)
   elseif t == "camp" then
     baseFloor(biome, x, y, h, b)
     stoneRing(x, y, h, math.max(b, 0.5), true)
-    put("x", x, y, 0.1, C.dbrown, b, 0.8)
-    if G.used[Gen.idx(G.map, x, y)] then put(".", x, y, 0.14, ASH_COL, b, 0.9)
+    local used = G.used[Gen.idx(G.map, x, y)]
+    local logs = feat(used and "camp_ash" or "camp_logs")
+    if logs then drawStack(logs, x, y, 0, b, OPT_NEWT) else put("x", x, y, 0.1, C.dbrown, b, 0.8) end
+    if used then if not logs then put(".", x, y, 0.14, ASH_COL, b, 0.9) end
     elseif not mem then
       local fl = 0.8 + 0.2 * math.sin(tm * 11 + h)
       put(GL.FLAME, x, y - 0.05, 0.38 + 0.05 * math.sin(tm * 7 + h), C.ember, fl, 0.85, 1, 0.8)
