@@ -7,6 +7,7 @@ Gen.W, Gen.H = 64, 44
 
 Gen.walk = { floor=true, grass=true, dooropen=true, door=true, stairs=true, bush=true, web=true,
   trap=true, mushroom=true, rubble=true, water=true, lava=true, path=true, beach=true, surf=true,
+  ice=true, mire=true, vent=true,
   ash=true, camp=true, plinth=true, vgate=true }
 -- dunes, palms, pyramids, obelisks and statues block sight; open sea does not
 Gen.opaque = { wall=true, torch=true, tree=true, door=true, bush=true, pillar=true, void=true,
@@ -231,19 +232,20 @@ local function pools(m, tile, n, rmin, rmax)
     end end
   end
 end
-local function genFrost(m)   -- snowfield of pines, ice-block ruins and frozen ponds
+local function genFrost(m)   -- snowfield of pines, ice-block ruins and sheets of black ice
   genForest(m)
-  pools(m, "water", 4, 2, 4)
+  pools(m, "ice", 6, 2, 4)
 end
 local function genFungal(m)  -- a cave choked with giant glowcaps and spore pools
   cellular(m, "wall", "floor", 0.44, 4)
   for y = 3, m.h - 2 do for x = 3, m.w - 2 do
     if get(m, x, y) == "floor" then
       local r = rnd()
-      if r < 0.04 then set(m, x, y, "mushroom") elseif r < 0.06 then set(m, x, y, "rock") end
+      if r < 0.04 then set(m, x, y, "mushroom") elseif r < 0.065 then set(m, x, y, "puffball") end
     end
   end end
-  pools(m, "water", 6, 2, 3)
+  pools(m, "water", 3, 2, 3)
+  pools(m, "mire", 6, 1, 3)
 end
 local function genForge(m)   -- halls of basalt with lava channels, anvils and chimneys
   genRooms(m)
@@ -253,7 +255,37 @@ local function genForge(m)   -- halls of basalt with lava channels, anvils and c
       for y = r.y + 1, r.y + r.h - 2 do if rnd() < 0.85 then set(m, x, y, "lava") end end
     end
     if rnd() < 0.5 then set(m, r.x + rnd(0, r.w - 1), r.y + rnd(0, r.h - 1), "rock") end
+    for _ = 1, rnd(1, 3) do   -- fire vents (game.lua ventTick)
+      local vx, vy = r.x + rnd(0, r.w - 1), r.y + rnd(0, r.h - 1)
+      if get(m, vx, vy) == "floor" then set(m, vx, vy, "vent") end
+    end
   end
+end
+-- a boss's lair: an oval hall ringed with pillars, pools of the biome's hazard, a hall in from the south
+local function genLair(m, pool)
+  local cx, cy = math.floor(m.w / 2), math.floor(m.h / 2) - 2
+  for y = 1, m.h do for x = 1, m.w do
+    local e = ((x - cx) / 15) ^ 2 + ((y - cy) / 10) ^ 2
+    if e < 1 then set(m, x, y, "floor") end
+  end end
+  for a = 0, 7 do
+    set(m, cx + math.floor(math.cos(a * math.pi / 4) * 9 + 0.5), cy + math.floor(math.sin(a * math.pi / 4) * 6 + 0.5), "pillar")
+  end
+  for _ = 1, 7 do
+    local lx, ly = cx + rnd(-12, 12), cy + rnd(-8, 8)
+    for dy = -1, 1 do for dx = -1, 1 do
+      if rnd() < 0.7 and get(m, lx + dx, ly + dy) == "floor" and math.abs(lx + dx - cx) + math.abs(ly + dy - cy) > 3 then set(m, lx + dx, ly + dy, pool) end
+    end end
+  end
+  local extra = pool == "lava" and "vent" or pool == "mire" and "puffball" or nil
+  if extra then for _ = 1, 10 do
+    local x, y = cx + rnd(-12, 12), cy + rnd(-8, 8)
+    if get(m, x, y) == "floor" and math.abs(x - cx) + math.abs(y - cy) > 2 then set(m, x, y, extra) end
+  end end
+  for y = cy + 8, m.h - 4 do for x = cx - 1, cx + 1 do set(m, x, y, "floor") end end
+  carveRoom(m, { x = cx - 3, y = m.h - 7, w = 7, h = 4 })
+  m.start = { x = cx, y = m.h - 5 }
+  m.boss = { x = cx, y = cy }
 end
 
 -- smooth value noise in 0..1: random values on a grid every `sx` x `sy` tiles,
@@ -645,11 +677,13 @@ build = function(depth, level)
   local bd = assert(D.biomes[b], "no D.biomes row for biome " .. tostring(b))
   local gens = { forest = genForest, rooms = genRooms, cave = genCave, vault = genVault, desert = genDesert,
     tomb = genTomb, sandcave = genSandCave, sunvault = genSunVault,
-    frost = genFrost, fungal = genFungal, forge = genForge }
+    frost = genFrost, fungal = genFungal, forge = genForge, lair = genLair }
   local m = new(bd.fill)
-  assert(gens[bd.gen], "no generator " .. tostring(bd.gen))(m, bd.variant)
+  local gn = def.gen or bd.gen
+  assert(gens[gn], "no generator " .. tostring(gn))(m, def.pool or bd.variant)
   if bd.solid then keepLargest(m, bd.solid) end
-  if bd.torches then addTorches(m, bd.torches) end
+  local torches = def.torches or bd.torches
+  if torches then addTorches(m, torches) end
   m.biome, m.depth = b, depth
   m.name = def.names[rnd(#def.names)]
 

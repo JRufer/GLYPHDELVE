@@ -643,7 +643,7 @@ local function drawFloor(biome, x, y, h, b, key)
   put(set[h % #set + 1], gx, gy, 0, cols[math.floor(h / 8) % #cols + 1], b)
 end
 
-local FLOORED = { bush = true, rock = true, rubble = true, web = true, chest = true, gchest = true, shrine = true,
+local FLOORED = { bush = true, rock = true, rubble = true, web = true, puffball = true, chest = true, gchest = true, shrine = true,
   merchant = true, tablet = true, coffin = true, mushroom = true, dooropen = true, obelisk = true, statue = true, brazier = true }
 -- stackFloor(biome, ...) draws that biome's floor; key picks another floor set (the beach)
 local GRASS_O = { flat = true }
@@ -782,6 +782,11 @@ local function drawTileStacked(G, t, x, y, b, mem, pdist, biome, h)
   elseif t == "water" or t == "lava" then
     local w = math.sin(tm * (t == "lava" and 1.1 or 1.5) + x * 0.9 + y * 0.6) * 0.08
     drawStack(terrainFor(t, biome), x + w, y, 0, b, OPT_G)
+  elseif t == "vent" then   -- glows brighter as its count runs down (game.lua ventTick)
+    stackFloor(biome, x, y, h, b)
+    local ph = (G.turn + Game.ventPhase(x, y)) % Game.VENT_PERIOD   -- 0: erupting now
+    local k = ph == 0 and 1 or (Game.VENT_PERIOD - ph) / Game.VENT_PERIOD
+    drawStack(STK.terrain.vent, x, y, 0, mem and b or b * (0.55 + 0.9 * k * k) * (0.92 + 0.08 * math.sin(tm * 9 + h)), OPT_G)
   elseif t == "trap" then
     stackFloor(biome, x, y, h, b)
     if G.trapSeen[Gen.idx(G.map, x, y)] then drawStack(STK.terrain.trap, x, y, 0, b) end
@@ -1033,6 +1038,18 @@ drawTile = function(G, t, x, y, b, mem, pdist)
   elseif t == "web" then
     drawFloor(biome, x, y, h, b)
     put("x", x, y, 0.45, C.bone, b * 0.9)
+  elseif t == "ice" then
+    put("_", x, y, 0.02, C.cyan, b * 0.8)
+    put("~", x, y, 0.0, C.blue, b * 0.4)
+  elseif t == "mire" then
+    put("~", x, y, 0.0, C.dbrown, b)
+    put(".", x, y, 0.02, C.teal, b, 1, 1, mem and 0 or 0.6)
+  elseif t == "puffball" then
+    drawFloor(biome, x, y, h, b)
+    put("o", x, y, 0.2, C.lime, b)
+  elseif t == "vent" then
+    drawFloor(biome, x, y, h, b)
+    put("#", x, y, 0.05, C.ember, b, 1, 1, mem and 0 or 0.5)
   elseif t == "trap" then
     drawFloor(biome, x, y, h, b)
     if G.trapSeen[Gen.idx(G.map, x, y)] then put("^", x, y, 0.15, C.red, b) end
