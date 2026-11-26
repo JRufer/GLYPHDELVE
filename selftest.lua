@@ -53,7 +53,7 @@ return function(save)
       for step = 1, 1500 do
         p.hp = p.maxhp; G.dead = nil
         local dx, dy = love.math.random(-1, 1), love.math.random(-1, 1)
-        if step % 7 == 0 then Game.fire() elseif step % 11 == 0 then Game.wait() if G.depth ~= depth then break end else Game.act(dx, dy) end
+        if step % 7 == 0 then Game.fire(); if Game.aiming() then Game.aimFire() end elseif step % 11 == 0 then Game.wait() if G.depth ~= depth then break end else Game.act(dx, dy) end
         Game.nearby()
       end
     end
@@ -447,6 +447,29 @@ return function(save)
   Game.FLAMMABLE = flam
   assert(a1.hp < 50 and (hit[a2.x .. "," .. a2.y] and a2.hp < 50 or a2.hp == 50), "everything in the four squares burns, nothing else")
   Game.useItem(oil); Game.aimCancel(); assert(not Game.aiming() and oil.n == 1, "back puts it away")
+  G.mons, G.monAt = {}, {}
+  -- Aimed shots: two foes in range and F waits on the nearest (no charge spent, no time
+  -- passes); up/down picks another, action fires at it, back lowers the weapon. One foe: it just fires
+  sx, sy = fresh()
+  local b1, b2 = foe("rat", sx + 3, sy), foe("rat", sx + 1, sy)
+  b1.hp, b2.hp = 50, 50
+  Game.computeFOV()
+  local wand0, mana0, maxMana0 = p.wand, p.mana, p.maxMana
+  p.wand, p.mana, p.maxMana = Game.newItem("wand"), 3, 3
+  t0 = G.turn
+  Game.fire()
+  assert(Game.aiming() and G.aim.kind == "shot" and G.turn == t0 and p.mana == 3, "two in range: aiming, nothing spent, time stands still")
+  assert(G.aim.list[1] == b1 and #G.aim.list == 2, "shot targets nearest first")
+  Game.act(1, 0); assert(Game.aiming() and G.turn == t0, "no moving while aiming a shot")
+  Game.aimStep(1); assert(G.aim.list[G.aim.sel] == b2, "down picks the next foe")
+  Game.aimStep(-1); Game.aimStep(-1); assert(G.aim.list[G.aim.sel] == b2, "up cycles round")
+  assert(Game.aimFire() and not Game.aiming() and b2.hp < 50 and b1.hp == 50 and p.mana == 2 and G.turn == t0 + 1, "the bolt flies at the chosen foe")
+  Game.fire(); assert(Game.aiming()); Game.aimCancel(); assert(not Game.aiming() and p.mana == 2, "back lowers the wand")
+  G.mons, G.monAt = {}, {}
+  b1 = foe("rat", sx + 3, sy); b1.hp = 50
+  Game.computeFOV()
+  Game.fire(); assert(not Game.aiming() and b1.hp < 50 and p.mana == 1, "one foe in range: it simply fires")
+  p.wand, p.mana, p.maxMana = wand0, mana0, maxMana0
   G.mons, G.monAt = {}, {}
   -- +1 / +2 weapons: the Pedlar stocks the hero's main weapon at +1 or +2 (a Wand for the Mage);
   -- a price you can't pay is red; a wand found lying about is never plain

@@ -1699,6 +1699,28 @@ function R.drawWorld(G, dim)
     end
     local m = G.aim.list[G.aim.sel]
     if m then put("v", m.x, m.y, 2.1 + 0.15 * pulse, C.yellow, 1, 0.8, 0.95, 1, nil, nil, 0) end
+  elseif G.aim and G.aim.kind == "shot" then
+    -- aiming a shot: the chosen foe ringed and marked, a dotted line out to it, the other choices ticked
+    local pulse = 0.5 + 0.5 * math.sin(R.time * 6)
+    local p = G.p
+    for k, o in ipairs(G.aim.list) do
+      if k ~= G.aim.sel and o.x >= x0 and o.x <= x1 and o.y >= y0 and o.y <= y1 then
+        put("cjk:囗", o.x, o.y, 0.05, C.cream, 1, 0.9, 0.3, 1, nil, nil, 0)
+        put("v", o.x, o.y, 2.0, C.cream, 1, 0.55, 0.45, 1, nil, nil, 0)
+      end
+    end
+    local m = G.aim.list[G.aim.sel]
+    if m then
+      local px, py, mx, my = p.rx or p.x, p.ry or p.y, m.rx or m.x, m.ry or m.y
+      local n = math.max(1, math.floor(math.sqrt((mx - px) ^ 2 + (my - py) ^ 2) * 2.5))
+      for k = 1, n - 1 do
+        local f = k / n
+        if f > 0.12 and f < 0.88 then put("cjk:・", px + (mx - px) * f, py + (my - py) * f, 0.06, C.yellow, 1, 0.5, 0.35 + 0.25 * pulse, 1, nil, nil, 0) end
+      end
+      put(GL.BLOCK, m.x, m.y, 0.04, C.yellow, 1, 0.98, 0.18 + 0.12 * pulse, 1, nil, nil, 0)
+      put("cjk:囗", m.x, m.y, 0.06, C.yellow, 1, 1.05 + 0.05 * pulse, 0.8 + 0.2 * pulse, 1, nil, nil, 0)
+      put("v", m.x, m.y, 2.1 + 0.15 * pulse, C.yellow, 1, 1.0, 0.95, 1, nil, nil, 0)
+    end
   end
   -- blood splats from kill cams, fading over DECAL_TURNS turns
   if decalMap ~= map then decals = {}; decalMap = map end
