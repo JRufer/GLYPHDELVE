@@ -20,12 +20,12 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 | :--- | :--- | :--- | :--- | :--- |
 | Max health | 20 | 12 | 24 | 16 |
 | Max energy | 3 | 3 | 3 | 3 |
-| Starting kit | Sword (main hand), Dagger (thrown) | Wand (off hand), Dagger (main hand) | Bow, 2 Arrows, Dagger | Sword (main hand), Silver Grapple (off hand, always) |
+| Starting kit | Sword (main hand), Dagger (thrown) | Wand (off hand), Dagger (main hand) | Bow +1, 6 Arrows, Dagger | Sword (main hand), Silver Grapple (off hand, always) |
 | Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
 | Melee bonus | none | none | +1 damage on every melee hit | none (but a free critical after each pull) |
 | **F** does | Throws a dagger from the bag | Casts a magic bolt | Looses an arrow | Throws the grapple (so does **G**) |
-| Ranged damage (base) | 5–9 (`2.25x` dagger roll, always hits) | 3–6 (wand roll, always hits) | 3–6 (bow roll, 85% hit chance) | none itself: stuns 2 turns, then a critical (2x) main-weapon hit on a foe it drags in |
-| Ranged resource | Daggers in bag (or solo dagger in hand) | Mana charges (3, 1 every 7 turns) | Arrows (starts with 2) | 1 energy per throw; the grapple never wears out |
+| Ranged damage (base) | 5–9 (`2.25x` dagger roll, always hits) | 3–6 (wand roll, always hits) | 4–7 (+1 bow roll, 85% hit chance) | none itself: stuns 2 turns, then a critical (2x) main-weapon hit on a foe it drags in |
+| Ranged resource | Daggers in bag (or solo dagger in hand) | Mana charges (3, 1 every 7 turns) | Arrows (starts with 6) | 1 energy per throw; the grapple never wears out |
 | Innate projectile recovery | **100%** of thrown daggers drop on kill | N/A (mana recharges over time) | **90%** chance per arrow shot to drop on kill | N/A (the grapple comes back on its line) |
 | Signature relic(s) | **Bandolier**: thrown daggers build Fury, and pin while Berserk | **Focus Crystal**: 1 charge every 5 turns; **Mana Vessel**: +1 max charge | **Huntress Knife**: arrows never miss | **Barbed Line**: grapple range 8; **Reel Strike**: triple-damage critical |
 | Main weapon upgrades (`main=`) | Sword +1 / +2 | **Wand +1 / +2** (adds to every bolt) | Bow +1 / +2 | Sword +1 / +2 |
@@ -120,7 +120,7 @@ The toughest hero, strongest in melee, and an archer from the first turn.
 | :--- | :--- |
 | Max health / energy | 24 / 3 |
 | Melee bonus | +1 damage on every melee hit (`melee = 1`) |
-| Starting kit | Bow (readied), 2 Arrows, Dagger (readied), 2 Food, 1 Medicine |
+| Starting kit | Bow +1 (readied), 6 Arrows, Dagger (readied), 2 Food, 1 Medicine |
 
 The Dagger is there so she has a melee weapon; she cannot throw it.
 
