@@ -85,8 +85,13 @@ vec4 effect(vec4 col, Image tex, vec2 uv, vec2 sc) {
 
 -- the sky: a dawn/dusk gradient, the sun, cloud streaks, two far ridges, stars while it is dark
 local SKY_SRC = [[
+// Phones default to mediump, too coarse for the sun's disc, the stars and the hashes, so
+// the sky is worked out in highp. But effect() must keep LÖVE's own default precision:
+// GLSL ES rejects it if its arguments' precision differs from LÖVE's declaration of it
+// ("overloaded functions must have the same parameter precision qualifiers"), so the
+// default goes back to mediump just before it, at the end.
 #if defined(GL_ES) && defined(GL_FRAGMENT_PRECISION_HIGH)
-precision highp float;   // phones default to mediump here: too coarse for the sun's disc, the stars and the hashes
+precision highp float;
 #endif
 uniform mat4 uInv; uniform vec3 uEye; uniform vec2 uSize; uniform float uFlip;
 uniform vec3 uSun; uniform float uK; uniform float uTime;
@@ -94,7 +99,7 @@ float hsh(float n) { return fract(sin(n) * 43758.5453); }
 float vn(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hsh(i), hsh(i + 1.0), f); }
 float fbm(float x) { return 0.55 * vn(x) + 0.28 * vn(x * 2.1 + 7.0) + 0.17 * vn(x * 4.3 + 3.0); }
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
-vec4 effect(vec4 col, Image tex, vec2 uv, vec2 sc) {
+vec4 sky(vec2 sc) {
   vec2 ndc = vec2(sc.x / uSize.x * 2.0 - 1.0, (sc.y / uSize.y * 2.0 - 1.0) * uFlip);
   vec4 p = uInv * vec4(ndc, 1.0, 1.0);
   vec3 d = normalize(p.xyz / p.w - uEye);
@@ -133,6 +138,10 @@ vec4 effect(vec4 col, Image tex, vec2 uv, vec2 sc) {
   c = mix(c, lin(vec3(0.05, 0.03, 0.07)), smoothstep(-0.02, -0.12, e));
   return vec4(c, 1.0);
 }
+#if defined(GL_ES)
+precision mediump float;   // LÖVE's default again, so effect() matches its declaration
+#endif
+vec4 effect(vec4 col, Image tex, vec2 uv, vec2 sc) { return sky(sc); }
 ]]
 
 local BRIGHT_SRC = [[
