@@ -462,6 +462,7 @@ function Game.newRun(save, level, hero)
         it.plus = lg.armory
       end
     end
+    if h.kitPlus and h.kitPlus[it.id] then it.plus = math.max(it.plus or 0, h.kitPlus[it.id]) end
     p.bag[#p.bag + 1] = it
     if it.id == "dagger" then
       if not p.dagger then p.dagger = it; it.eq = true end

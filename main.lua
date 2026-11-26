@@ -429,8 +429,8 @@ local function heroStatLines(h)
     local d = D.items.wand
     ranged = string.format("Wand %d-%d (%d mp, 1/%dt)", d.dmg[1], d.dmg[2], h.mana, Game.MANA_RECHARGE)
   elseif h.arrows then
-    local d = D.items.bow
-    ranged = string.format("Bow %d-%d (%d arrows, %d%% return)", d.dmg[1], d.dmg[2], h.arrows, math.floor(Game.AMAZON_ARROW_RECOVER * 100 + 0.5))
+    local d, bp = D.items.bow, (h.kitPlus and h.kitPlus.bow) or 0
+    ranged = string.format("Bow %d-%d (%d arrows, %d%% return)", d.dmg[1] + bp, d.dmg[2] + bp, h.arrows, math.floor(Game.AMAZON_ARROW_RECOVER * 100 + 0.5))
   elseif h.grapple then
     ranged = string.format("Grapple: stun %d + critical", Game.GRAPPLE_STUN)
   elseif h.throws then

@@ -163,15 +163,15 @@ D.loot = {
 
 -- HEROES -----------------------------------------------------------------
 -- Chosen on the title screen. Legacy upgrades apply to all of them on top of these.
--- kit: starting items, the first of each kind equipped. main: the weapon the Pedlar always
+-- kit: starting items, the first of each kind equipped. kitPlus: starting plus per kit item id. main: the weapon the Pedlar always
 -- stocks at +1 (rarely +2) for this hero. See docs/game-mechanics.md.
 D.heroes = {
   { id = "warrior", name = "Warrior", hp = 20, en = 3, kit = { "sword", "dagger" }, main = "sword", throws = true, fury = true,
     desc = "Steel and grit. Throws daggers, and Fury built in the thick of a fight turns him Berserk" },
   { id = "mage", name = "Mage", hp = 12, en = 3, mana = 3, kit = { "wand", "dagger" }, main = "wand",
     desc = "Frail, but casts magic bolts from a wand. Mana charges refill over time" },
-  { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, main = "bow", arrows = 2,
-    desc = "Strong and quick to shoot. Starts with a bow and 2 arrows" },
+  { id = "amazon", name = "Amazon", hp = 24, en = 3, melee = 1, kit = { "bow", "dagger" }, main = "bow", arrows = 6, kitPlus = { bow = 1 },
+    desc = "Strong and quick to shoot. Starts with a +1 bow and 6 arrows" },
   { id = "hook", name = "The Hook", hp = 16, en = 3, kit = { "sword", "grapple" }, main = "sword", grapple = true,
     desc = "Lean, with forged silver arms. His grapple stuns and drags foes onto his sword for a critical" },
 }

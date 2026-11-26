@@ -112,7 +112,7 @@ Pressing **F** (or the `FIRE` button) dispatches based on the hero's readied equ
    - Automatically targets the nearest visible monster within **9 tiles**.
    - Consumes `1` arrow and `1` bow durability, marks `p.attacked = true`, and has an **85% hit chance**:
      - Damage: `random(3, 6) + bow.plus + floor((lv - 1) / 2)` (doubled on a sleeping target).
-     - **Arrow Recovery**: The Amazon starts with **2 arrows** and innately recovers **90% of arrows** (`Game.AMAZON_ARROW_RECOVER = 0.90`) shot at an enemy when that enemy dies (other heroes recover 75% per hit arrow if holding the **Huntress Knife** relic).
+     - **Arrow Recovery**: The Amazon starts with a **+1 bow** and **6 arrows** and innately recovers **90% of arrows** (`Game.AMAZON_ARROW_RECOVER = 0.90`) shot at an enemy when that enemy dies (other heroes recover 75% per hit arrow if holding the **Huntress Knife** relic).
 3. **Thrown Daggers (`Game.throw`, Warrior)**:
    - Requires the **Warrior** (`throws = true`), an equipped main weapon (`p.weapon` or `p.bow`, such as a Sword or Bow), and a **Dagger** in the bag (or a Dagger as the sole weapon in hand). Triggered by **F** (when no bow is readied) or **T** (even if a bow is readied).
    - When another main weapon is equipped (e.g., a Sword), that weapon is used for close-combat melee attacks and daggers in the bag act purely as projectiles. If a Dagger is the *only* weapon in hand, it acts as both a close-combat weapon and a throwable projectile.

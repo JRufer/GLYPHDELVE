@@ -133,9 +133,9 @@ return function(save)
   for _ = 1, 4 do Game.wait() end; assert(p.mana == 0); Game.wait(); assert(p.mana == 1, "Focus Crystal: every 5 turns")
   assert(Game.addItem(Game.newItem("vessel")) and p.maxMana == 4 and #p.bag == 4, "Mana Vessel adds a charge, no bag slot")
   Game.throw(); assert(p.weapon, "the Mage does not throw daggers")
-  -- Amazon: bow and 2 arrows; each arrow shot at a foe has a 90% chance to be recovered when it falls
+  -- Amazon: +1 bow and 6 arrows; each arrow shot at a foe has a 90% chance to be recovered when it falls
   m = duel("amazon")
-  assert(p.bow and Game.has("arrows").n == 2, "amazon kit")
+  assert(p.bow and p.bow.plus == 1 and Game.has("arrows").n == 6, "amazon kit: +1 bow, 6 arrows")
   Game.addItem(Game.newItem("arrows", 40))
   for _ = 1, 20 do Game.fire() end
   local stuck = m.arrows
