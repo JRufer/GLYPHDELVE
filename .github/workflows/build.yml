@@ -35,7 +35,8 @@ jobs:
         run: |
           sudo apt-get update -q > /dev/null
           sudo apt-get install -y -q love xvfb > /dev/null
-          GD_LOGIC=1 xvfb-run -a love .
+          # a Lua error leaves LÖVE on its error screen forever: fail fast instead
+          GD_LOGIC=1 timeout 300 xvfb-run -a love .
       # phones compile shaders as GLSL ES, which is stricter than desktop GL: check them as a phone would
       - name: Shaders compile on Android (GLSL ES)
         run: |
