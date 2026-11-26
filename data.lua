@@ -26,6 +26,12 @@ D.biomes = {
   frost      = { outdoor = true, gen = "frost", fill = "tree", solid = "tree" },
   fungal     = { gen = "fungal", fill = "wall", solid = "wall", torches = 2 },
   forge      = { gen = "forge", fill = "wall", solid = "wall", torches = 18 },
+  icecave    = { gen = "icecave", fill = "wall", solid = "wall", torches = 12 },
+  frostkeep  = { gen = "frostkeep", fill = "wall", solid = "wall", torches = 14 },
+  mirebog    = { gen = "mirebog", fill = "wall", solid = "wall", torches = 4 },
+  rootdeep   = { gen = "rootdeep", fill = "wall", solid = "wall", torches = 4 },
+  ashwaste   = { outdoor = true, gen = "ashwaste", fill = "tree", solid = "tree" },
+  magmadeep  = { gen = "magmadeep", fill = "wall", solid = "wall", torches = 14 },
 }
 D.outdoor, D.sandy = {}, {}   -- lookups by biome id, built from the rows above
 for id, b in pairs(D.biomes) do D.outdoor[id], D.sandy[id] = b.outdoor or nil, b.sandy or nil end
@@ -210,17 +216,33 @@ D.monsters = {
   {id="pharaoh",  name="Hollow Pharaoh", g="P", col=C.gold, hp=100, dmg={5,9}, xp=200, d={99,99}, lv=2, ai="boss", desc="Keeper of the Sun Disk",
     summon={"mummy","scarab"}, drop="sundisk", callMsg="The Pharaoh raises its servants", fallMsg="The Pharaoh crumbles to dust. Gold gleams"},
   -- Level III preview
-  -- Level III Rimefrost, IV Glowcap Warrens, V Cinder Forge (biome previews): each its own run and boss.
-  -- boss power (game.lua Game.bossPower), used when it calls its servants: freeze | mire | vents
-  {id="rimestalker", name="Rime Stalker", g="Y", col=C.white, hp=16, dmg={3,5}, xp=24, d={1,3}, lv=3, ai="melee", fast=true, desc="Hunts by the sound of breath on cold air"},
-  {id="rimejarl", name="The Rime Jarl", g="J", col=C.cyan, hp=110, dmg={5,9}, xp=200, d={99,99}, lv=3, ai="boss", power="freeze", desc="Winter's king. Where he stamps, the ground turns to ice",
-    summon={"rimestalker"}, drop="frostheart", callMsg="The Jarl stamps. The ground freezes and the stalkers come", fallMsg="The Jarl shatters. Something glitters in the frost"},
-  {id="sporeling", name="Sporeling", g="t", col=C.purple, hp=9, dmg={2,4}, xp=16, d={1,3}, lv=4, ai="melee", sporeproof=true, desc="A walking glowcap. Spore clouds don't trouble it"},
-  {id="mothercap", name="The Mycelial Mother", g="M", col=C.purple, hp=100, dmg={4,8}, xp=200, d={99,99}, lv=4, ai="boss", power="mire", sporeproof=true, desc="Mother of the Warrens. She seeds the ground with mire and puffballs",
-    summon={"sporeling"}, drop="lanternseed", callMsg="The Mother shudders. Mire and spores spread around her", fallMsg="The Mother wilts. A seed glows among the gills"},
-  {id="slaggolem", name="Slag Golem", g="G", col=C.ember, hp=30, dmg={4,7}, xp=36, d={1,3}, lv=5, ai="slow", heavy=true, lavaproof=true, desc="Cooled iron that never quite cooled"},
-  {id="bellowsking", name="The Bellows King", g="K", col=C.ember, hp=120, dmg={5,10}, xp=200, d={99,99}, lv=5, ai="boss", power="vents", fire=true, desc="An iron furnace on legs. When he pumps his bellows, every vent erupts",
-    summon={"slaggolem"}, drop="forgeheart", callMsg="The King pumps his bellows. Every vent roars", fallMsg="The King's fire goes out. A heart-coal still burns"},
+  -- Level III Rimefrost, IV Glowcap Warrens, V Cinder Forge. slowShot: its shot slows the hero;
+  -- trail: leaves fire where it crawls; sporeproof: spore clouds and mire don't hold it.
+  -- A boss's power (game.lua Game.bossPower) fires as it calls its servants: freeze | mire | vents
+  {id="snowsprite", name="Snow Sprite", g="s", col=C.cyan, hp=6, dmg={1,3}, xp=10, d={1,3}, lv=3, ai="erratic", fast=true, desc="A whirl of snow that bites"},
+  {id="rimestalker", name="Rime Stalker", g="Y", col=C.white, hp=16, dmg={3,5}, xp=24, d={1,5}, lv=3, ai="melee", fast=true, desc="Hunts by the sound of breath on cold air"},
+  {id="icemaw", name="Ice Maw", g="w", col=C.cyan, hp=14, dmg={3,5}, xp=20, d={3,6}, lv=3, ai="melee", desc="It waits under the ice for footsteps"},
+  {id="frostarcher", name="Frozen Archer", g="R", col=C.cyan, hp=10, dmg={3,5}, xp=22, d={4,8}, lv=3, ai="ranged", shot="-", undead=true, desc="Frozen at its post, still loosing arrows"},
+  {id="yeti", name="Yeti", g="Y", col=C.white, hp=34, dmg={5,8}, xp=38, d={5,8}, lv=3, ai="slow", heavy=true, desc="A wall of white fur. Slow, until it isn't"},
+  {id="icewraith", name="Ice Wraith", g="W", col=C.cyan, hp=14, dmg={3,5}, xp=28, d={6,8}, lv=3, ai="phase", undead=true, drain=true, desc="Drifts through the ice walls of the keep"},
+  {id="rimejarl", name="The Rime Jarl", g="J", col=C.cyan, hp=120, dmg={5,9}, xp=200, d={99,99}, lv=3, ai="boss", power="freeze", desc="Winter's king. Where he stamps, the ground turns to ice",
+    summon={"rimestalker","frostarcher"}, drop="frostheart", callMsg="The Jarl stamps. The ground freezes and his hunters come", fallMsg="The Jarl shatters. Something glitters in the frost"},
+  {id="sporeling", name="Sporeling", g="t", col=C.purple, hp=9, dmg={2,4}, xp=16, d={1,4}, lv=4, ai="melee", sporeproof=true, desc="A walking glowcap. Spore clouds don't trouble it"},
+  {id="glowmoth", name="Glowmoth", g="m", col=C.cyan, hp=5, dmg={1,2}, xp=9, d={1,4}, lv=4, ai="erratic", fast=true, sporeproof=true, desc="Flutters to any light, yours included"},
+  {id="mirelurker", name="Mire Lurker", g="L", col=C.moss, hp=16, dmg={3,5}, xp=22, d={3,6}, lv=4, ai="melee", sporeproof=true, desc="Lies in the mire with only its eyes showing"},
+  {id="sporespitter", name="Spore Spitter", g="p", col=C.lime, hp=10, dmg={2,4}, xp=20, d={3,7}, lv=4, ai="ranged", shot="o", slowShot=true, sporeproof=true, desc="Its spores weigh on the limbs"},
+  {id="rootwyrm", name="Root Wyrm", g="Z", col=C.dbrown, hp=36, dmg={5,8}, xp=38, d={5,8}, lv=4, ai="slow", heavy=true, sporeproof=true, desc="A root that grew hungry"},
+  {id="mycoknight", name="Mycelid Knight", g="K", col=C.purple, hp=24, dmg={4,7}, xp=30, d={6,8}, lv=4, ai="melee", sporeproof=true, desc="A knight the fungus wore home"},
+  {id="mothercap", name="The Mycelial Mother", g="M", col=C.purple, hp=110, dmg={4,8}, xp=200, d={99,99}, lv=4, ai="boss", power="mire", sporeproof=true, desc="Mother of the Warrens. She seeds the ground with mire and puffballs",
+    summon={"sporeling","glowmoth"}, drop="lanternseed", callMsg="The Mother shudders. Mire and spores spread around her", fallMsg="The Mother wilts. A seed glows among the gills"},
+  {id="emberbat", name="Ember Bat", g="b", col=C.ember, hp=5, dmg={1,3}, xp=9, d={1,4}, lv=5, ai="erratic", fast=true, lavaproof=true, desc="Roosts in chimneys. Never cools"},
+  {id="ashghoul", name="Ash Ghoul", g="g", col=C.grey, hp=14, dmg={2,5}, xp=16, d={1,4}, lv=5, ai="melee", undead=true, desc="What the fire left, still walking"},
+  {id="forgehand", name="Forgehand", g="h", col=C.orange, hp=12, dmg={3,5}, xp=22, d={3,7}, lv=5, ai="ranged", shot="*", fire=true, lavaproof=true, desc="Flings white-hot rivets"},
+  {id="slaggolem", name="Slag Golem", g="G", col=C.ember, hp=30, dmg={4,7}, xp=36, d={3,8}, lv=5, ai="slow", heavy=true, lavaproof=true, desc="Cooled iron that never quite cooled"},
+  {id="lavaslug", name="Magma Slug", g="S", col=C.ember, hp=26, dmg={4,6}, xp=30, d={5,8}, lv=5, ai="slow", lavaproof=true, trail=true, desc="Leaves fire where it crawls"},
+  {id="flamewraith", name="Flame Wraith", g="W", col=C.orange, hp=16, dmg={3,6}, xp=30, d={6,8}, lv=5, ai="phase", undead=true, lavaproof=true, desc="Passes through basalt like smoke"},
+  {id="bellowsking", name="The Bellows King", g="K", col=C.ember, hp=130, dmg={5,10}, xp=200, d={99,99}, lv=5, ai="boss", power="vents", fire=true, desc="An iron furnace on legs. When he pumps his bellows, every vent erupts",
+    summon={"slaggolem","forgehand"}, drop="forgeheart", callMsg="The King pumps his bellows. Every vent roars", fallMsg="The King's fire goes out. A heart-coal still burns"},
   -- placed by game.lua, never in a floor's spawns: the night pack on the Thornwood's surface,
   -- and the Revenant of the hero who last fell on a floor (it takes that hero's way of fighting)
   {id="wolf",     name="Wolf",      g="d", col=C.grey,   hp=7,  dmg={1,3}, xp=9,  d={99,99}, ai="melee", special=true, desc="Hunts at night, by scent. Water breaks the trail"},
@@ -290,37 +312,82 @@ D.levels = {
     winTitle = "NOON RETURNS", winLine = "You carried the Sun Disk up into the light" },
 }
 
--- Levels III-V (previews): one biome each, two floors and the boss's lair.
--- gen= on a depth overrides the biome's generator; pool= is the lair's hazard tile
+-- Levels III-V: one land each, eight depths and a biome boss. gen= on a depth overrides
+-- the biome's generator (lair: the boss hall), pool= is the lair's hazard, torches= its light
 D.frostDepths = {
-  {biome="frost", names={"Rimefrost Reach","The White Waste","Pinefall"}},
-  {biome="frost", names={"Hoarfrost Hollow","The Frozen Mere","Wolfsteeth Ridge"}},
-  {biome="frost", gen="lair", pool="ice", names={"Hall of the Rime Jarl"}},
+  {biome="frost",     names={"Rimefrost Reach","The White Waste","Pinefall"}},
+  {biome="frost",     names={"Hoarfrost Hollow","The Frozen Mere","Wolfsteeth Ridge"}},
+  {biome="icecave",   names={"The Blue Throat","Glass Caverns","Icicle Gallery"}},
+  {biome="icecave",   names={"The Singing Ice","Frozen Falls","Hall of Rime"}},
+  {biome="icecave",   names={"The Deep Freeze","Crystal Sink","Where the Light Stops"}},
+  {biome="frostkeep", names={"The Jarl's Gate","Hall of Shields","The Cold Barracks"}},
+  {biome="frostkeep", names={"The Long Hall","Hearth Without Fire","Throne Stair"}},
+  {biome="frostkeep", gen="lair", pool="ice", names={"Hall of the Rime Jarl"}},
 }
 D.fungalDepths = {
-  {biome="fungal", names={"The Glowcap Warrens","Sporefall","The Soft Dark"}},
-  {biome="fungal", names={"The Mire Galleries","Gillwood","The Breathing Cave"}},
+  {biome="fungal",   names={"The Glowcap Warrens","Sporefall","The Soft Dark"}},
+  {biome="fungal",   names={"Gillwood","The Breathing Cave","Lantern Hollow"}},
+  {biome="mirebog",  names={"The Sucking Mire","Bogglow","The Drowned Garden"}},
+  {biome="mirebog",  names={"Reedmouth","The Still Water","Mudlight Marsh"}},
+  {biome="rootdeep", names={"The Root Halls","Under the Mycelium","Taproot Way"}},
+  {biome="rootdeep", names={"The Knotted Dark","Heartwood Tunnels","The Old Growth"}},
+  {biome="fungal",   names={"The Gill Cathedral","Spore Nave","The Choir of Caps"}},
   {biome="fungal", gen="lair", pool="mire", torches=14, names={"The Mother's Bed"}},
 }
 D.forgeDepths = {
-  {biome="forge", names={"The Cinder Forge","Bellows Row","The Slag Halls"}},
-  {biome="forge", names={"The Quench Pits","Anvil Deep","The Smelting Floor"}},
+  {biome="ashwaste",  names={"The Ash Waste","Cinderfield","The Burnt Road"}},
+  {biome="ashwaste",  names={"Smoke Hills","The Charred Wood","Glassplain"}},
+  {biome="forge",     names={"The Cinder Forge","Bellows Row","The Slag Halls"}},
+  {biome="forge",     names={"The Quench Pits","Anvil Deep","The Smelting Floor"}},
+  {biome="forge",     names={"The Rivet Works","Hammerfall","The Coal Stores"}},
+  {biome="magmadeep", names={"The Magma Deep","Red Throat","The Boiling Dark"}},
+  {biome="magmadeep", names={"Under the Furnace","The Molten Road","Heart of Slag"}},
   {biome="forge", gen="lair", pool="lava", names={"Throne of the Bellows King"}},
 }
-D.frostLore = { "Carved in the ice: KEEP OFF THE BLACK ICE. IT DOES NOT LET GO", "A frozen hand still holds a torch",
-  "The runes read: THE JARL STOLE WINTER'S HEART AND WEARS IT", "Scratched deep: stalkers hunt by breath. Breathe slow" }
-D.fungalLore = { "A note pinned with a thorn: DON'T KICK THE PUFFBALLS. OR DO, NEAR THEM", "The walls breathe here",
-  "Scrawled in glowing dust: THE MOTHER SEEDS THE MIRE", "A boot, stuck fast in the mud. No foot in it" }
-D.forgeLore = { "Stamped in iron: THE VENTS BREATHE ON THE KING'S COUNT", "A tally of hammer strikes, thousands long",
-  "The plate reads: HE BURNS THE COAL OF THE FIRST FIRE", "Soot letters: count the vents. Step after they roar" }
-D.levels[3] = { name = "Rimefrost", short = "III", desc = "Snowfields, black ice and the Rime Jarl. Preview",
-  depths = D.frostDepths, lore = D.frostLore, boss = "rimejarl", guards = { "rimestalker" },
+D.frostLore = {
+  "Carved in the ice: KEEP OFF THE BLACK ICE. IT DOES NOT LET GO",
+  "A frozen hand still holds a torch",
+  "The runes read: THE JARL STOLE WINTER'S HEART AND WEARS IT",
+  "Scratched deep: stalkers hunt by breath. Breathe slow",
+  "A tally of nights, each a little shakier",
+  "The runes read: SLIDE INTO THEM. THE ICE HITS HARDER THAN YOU",
+  "A mural of a giant crowned in icicles",
+  "Carved in haste: the archers never sleep. They never wake either",
+  "The runes read: EIGHT HALLS DOWN SITS THE KING WHO STOPPED SPRING",
+  "A frozen pack, half full of food. The owner is not here",
+}
+D.fungalLore = {
+  "A note pinned with a thorn: DON'T KICK THE PUFFBALLS. OR DO, NEAR THEM",
+  "The walls breathe here",
+  "Scrawled in glowing dust: THE MOTHER SEEDS THE MIRE",
+  "A boot, stuck fast in the mud. No foot in it",
+  "A diagram of a spore cloud, with little stick figures asleep inside",
+  "Scratched into a cap: the moths come to light. Put yours out",
+  "Glowing letters: EVERYTHING DOWN HERE IS ONE THING, UNDERNEATH",
+  "A knight's oath carved in a shield, half eaten by mould",
+  "Scrawled: the spitters slow you. Close in fast or not at all",
+  "A child's drawing of a mushroom with a smiling face. Someone crossed out the smile",
+}
+D.forgeLore = {
+  "Stamped in iron: THE VENTS BREATHE ON THE KING'S COUNT",
+  "A tally of hammer strikes, thousands long",
+  "The plate reads: HE BURNS THE COAL OF THE FIRST FIRE",
+  "Soot letters: count the vents. Step after they roar",
+  "A melted helmet. The face inside it was made of iron too",
+  "Stamped in iron: QUOTA. QUOTA. QUOTA",
+  "Scratched in ash: the slugs leave fire. Don't follow them close",
+  "A smith's mark: a hammer and a heart",
+  "The plate reads: WHEN THE BELLOWS FILL, EVERY VENT SPEAKS",
+  "Written in soot: water would put him out. There is no water here",
+}
+D.levels[3] = { name = "Rimefrost", short = "III", desc = "Snowfields, ice caverns and the Jarl's frozen keep. Eight depths",
+  depths = D.frostDepths, lore = D.frostLore, boss = "rimejarl", guards = { "frostarcher", "yeti" },
   winTitle = "WINTER BREAKS", winLine = "You carried the Frost Heart out of the snow" }
-D.levels[4] = { name = "The Glowcap Warrens", short = "IV", desc = "Glowing fungus, sucking mire and the Mycelial Mother. Preview",
-  depths = D.fungalDepths, lore = D.fungalLore, boss = "mothercap", guards = { "sporeling" },
+D.levels[4] = { name = "The Glowcap Warrens", short = "IV", desc = "Glowing fungus, sucking mire and root-choked tunnels. Eight depths",
+  depths = D.fungalDepths, lore = D.fungalLore, boss = "mothercap", guards = { "sporeling", "rootwyrm" },
   winTitle = "THE DARK BLOOMS", winLine = "You carried the Lantern Seed up into the air" }
-D.levels[5] = { name = "The Cinder Forge", short = "V", desc = "Lava, fire vents and the Bellows King. Preview",
-  depths = D.forgeDepths, lore = D.forgeLore, boss = "bellowsking", guards = { "slaggolem" },
+D.levels[5] = { name = "The Cinder Forge", short = "V", desc = "Ash wastes, a fire-vent forge and the magma deep. Eight depths",
+  depths = D.forgeDepths, lore = D.forgeLore, boss = "bellowsking", guards = { "forgehand", "slaggolem" },
   winTitle = "THE FORGE GOES COLD", winLine = "You carried the Forge Heart out of the fire" }
 
 -- OMENS ----------------------------------------------------------------

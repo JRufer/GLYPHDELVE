@@ -64,6 +64,12 @@ is its own eight-depth run:
   cut off your view and pyramids, obelisks, sphinxes and a ruined temple dot the dunes. The great
   pyramid's door leads down into painted sandstone tombs, a necropolis of sarcophagi and carved
   caverns, ending at the Sun Throne of the Hollow Pharaoh.
+- **III. Rimefrost**: snowfields of pines and black ice that sends you sliding, blue ice caverns
+  and the frozen keep of the Rime Jarl, who turns the floor to ice around him.
+- **IV. The Glowcap Warrens**: glowing fungal caves, an underground swamp of sucking mire, root
+  tunnels, and puffballs that burst into dazing spore clouds. The Mycelial Mother waits at the bottom.
+- **V. The Cinder Forge**: an ash waste of charred trees and lava pools, a forge of fire vents that
+  erupt on a count, and the magma deep. The Bellows King makes every vent roar at once.
 
 Death is permanent, but every run earns **embers** that buy permanent Legacy upgrades from the
 title screen.

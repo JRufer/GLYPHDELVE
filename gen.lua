@@ -261,6 +261,47 @@ local function genForge(m)   -- halls of basalt with lava channels, anvils and c
     end
   end
 end
+local function scatter(m, tile, chance, on)
+  for y = 3, m.h - 2 do for x = 3, m.w - 2 do
+    if get(m, x, y) == (on or "floor") and rnd() < chance then set(m, x, y, tile) end
+  end end
+end
+local function genIceCave(m)   -- blue caverns: ice spires, sheets of black ice, a frozen pool or two
+  cellular(m, "wall", "floor", 0.44, 4)
+  scatter(m, "rock", 0.025)
+  pools(m, "ice", 7, 2, 4)
+  pools(m, "water", 2, 1, 2)
+end
+local function genFrostKeep(m)   -- the Jarl's halls: rooms of ice brick, iced-over floors
+  genRooms(m)
+  pools(m, "ice", 6, 1, 3)
+end
+local function genMireBog(m)   -- an underground swamp: wide mire, murky pools, glowcaps
+  cellular(m, "wall", "floor", 0.40, 4)
+  pools(m, "mire", 9, 2, 4)
+  pools(m, "water", 4, 2, 3)
+  scatter(m, "mushroom", 0.03)
+  scatter(m, "puffball", 0.015)
+end
+local function genRootDeep(m)   -- tunnels through roots and soil
+  cellular(m, "wall", "floor", 0.47, 4)
+  scatter(m, "mushroom", 0.02)
+  scatter(m, "puffball", 0.02)
+  pools(m, "mire", 3, 1, 2)
+end
+local function genAshWaste(m)   -- burnt plains: charred trees, obsidian, lava pools, vents
+  genForest(m)
+  for y = 1, m.h do for x = 1, m.w do if get(m, x, y) == "grass" then set(m, x, y, "floor") end end end
+  pools(m, "lava", 4, 1, 3)
+  scatter(m, "vent", 0.008)
+end
+local function genMagmaDeep(m)   -- magma caverns: lava everywhere, vents, obsidian
+  cellular(m, "wall", "floor", 0.43, 4)
+  pools(m, "lava", 7, 2, 3)
+  scatter(m, "vent", 0.015)
+  scatter(m, "rock", 0.015)
+end
+
 -- a boss's lair: an oval hall ringed with pillars, pools of the biome's hazard, a hall in from the south
 local function genLair(m, pool)
   local cx, cy = math.floor(m.w / 2), math.floor(m.h / 2) - 2
@@ -677,7 +718,9 @@ build = function(depth, level)
   local bd = assert(D.biomes[b], "no D.biomes row for biome " .. tostring(b))
   local gens = { forest = genForest, rooms = genRooms, cave = genCave, vault = genVault, desert = genDesert,
     tomb = genTomb, sandcave = genSandCave, sunvault = genSunVault,
-    frost = genFrost, fungal = genFungal, forge = genForge, lair = genLair }
+    frost = genFrost, fungal = genFungal, forge = genForge, lair = genLair,
+    icecave = genIceCave, frostkeep = genFrostKeep, mirebog = genMireBog, rootdeep = genRootDeep,
+    ashwaste = genAshWaste, magmadeep = genMagmaDeep }
   local m = new(bd.fill)
   local gn = def.gen or bd.gen
   assert(gens[gn], "no generator " .. tostring(gn))(m, def.pool or bd.variant)

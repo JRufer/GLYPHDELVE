@@ -1240,6 +1240,18 @@ NEW_WALL = {   # block glyphs, block tints, cap, cap tint, accent glyphs, accent
                ['◓', '●', '∴', '◓'], ['#40e0c0', '#c070ff', '#9ef060'], 0.6, 0.8),
     'forge':  (['■', '■', '回', '■'], ['#2a2220', '#33282a', '#241e1e', '#3a2e2c'], '■', '#3e3230',
                ['〆', '〆', '丶', 'ノ'], ['#ff6a20', '#ffa030', '#ff4818'], 0.75, 1.0),
+    'icecave':   (['■', '岩', '■', '山'], ['#2a4458', '#34506a', '#243c50', '#3e5c76'], '岩', '#7ab0cc',
+                  ['✦', '◆', '✧'], ['#bff4ff', '#6ad0ff'], 0.45, 0.9),
+    'frostkeep': (['回', '田', '■', '回'], ['#3a5468', '#46627a', '#324c60', '#507090'], '田', '#9cc8e0',
+                  ['❄', '✦'], ['#e8fbff'], 0.25, 0.6),
+    'mirebog':   (['岩', '■', '山', '■'], ['#2e3424', '#38402a', '#283020', '#424a30'], '艹', '#5a7a3c',
+                  ['◓', '・'], ['#9ef060', '#40e0c0'], 0.4, 0.8),
+    'rootdeep':  (['根', '■', '木', '■'], ['#3e2c1e', '#4a3624', '#34261a', '#56402c'], '木', '#7a5a3a',
+                  ['◓', '・'], ['#40e0c0', '#c070ff'], 0.35, 0.8),
+    'ashwaste':  (['■', '回', '■', '田'], ['#3a3230', '#463c38', '#302a28', '#504440'], '■', '#5a4e48',
+                  ['〆', '丶'], ['#ff6a20', '#ffa030'], 0.35, 1.0),
+    'magmadeep': (['岩', '■', '山', '■'], ['#2a2020', '#342828', '#241c1c', '#3c2e2c'], '岩', '#5a403a',
+                  ['〆', 'ノ', '丶'], ['#ff4818', '#ff8a20'], 0.6, 1.0),
 }
 
 def new_wall(biome, seed):
@@ -1263,6 +1275,18 @@ NEW_FLOOR = {  # base marks, tints, ground tone (outdoor) or None, accents, acce
                ['・', '。', '✦', '', ''], ['#5af0d0', '#c070ff', '#9ef060'], 0.9),
     'forge':  (['井', '∷', '回', '⁘'], ['#4a3e3a', '#54463e', '#40363a'], None,
                ['・', '丶', '', ''], ['#ff7a20', '#ffb040'], 0.9),
+    'icecave':   (['∴', '丶', '冫', '⁘', '〃'], ['#3a4e60', '#425868', '#34465a'], None,
+                  ['✦', '・', '', ''], ['#bff4ff', '#6ad0ff'], 0.8),
+    'frostkeep': (['回', '∷', '田', '⁘'], ['#3c4a58', '#445262', '#36424e'], None,
+                  ['❄', '・', '', '', ''], ['#cfeeff'], 0.4),
+    'mirebog':   (['〃', 'ヾ', '丶', '〜', '冫'], ['#3a4630', '#44503a', '#34402a'], None,
+                  ['・', '。', '✿', '', ''], ['#9ef060', '#e0f060'], 0.6),
+    'rootdeep':  (['∴', '丶', '〃', '⁘'], ['#4a3a2a', '#54422e', '#403224'], None,
+                  ['・', '〆', '', ''], ['#c070ff', '#5af0d0'], 0.7),
+    'ashwaste':  (['〃', '丶', '∴', '冫', '〜'], ['#5a5450', '#646060', '#504a48'], ['#24201e', '#28221f', '#221e1c'],
+                  ['・', '丶', '', '', ''], ['#ff7a20', '#ffb040'], 0.9),
+    'magmadeep': (['∴', '⁘', '丶', '冫'], ['#3a2a26', '#44302a', '#342420'], None,
+                  ['・', '火', '', ''], ['#ff6a20', '#ffb040'], 1.0),
 }
 
 def new_floor(biome, seed):
@@ -1291,6 +1315,19 @@ def tree_frost(seed):  # a snow-laden pine: dark tiers with white crests
         L('∧', 1.38, '#e6f4ff', s=1.05, dx=sway * 1.5, dy=-0.08),
         L('▲', 1.72, '#33625a', s=0.85, dx=sway * 2),
         L('△', 1.95, '#f4fbff', s=0.6, dx=sway * 2),
+    ]
+
+def tree_ashwaste(seed):  # a charred dead tree, embers still in the crook
+    r = _r(seed + 47)
+    lean = r.uniform(-0.12, 0.12)
+    return [
+        L('爪', 0.05, '#2a2220', s=0.85),
+        L('丨', 0.40, '#3a302c', s=0.85, dx=lean * 0.3),
+        L('丨', 0.80, '#443834', s=0.8, dx=lean * 0.6),
+        L('丫', 1.20, '#4e403a', s=1.2, dx=lean),
+        L('个', 1.50, '#3e3430', s=1.3, dx=lean, r=r.uniform(-20, 20)),
+        L('丶', 1.55, '#ff6a20', s=0.25, dx=lean + r.uniform(-0.2, 0.2), dy=r.uniform(-0.2, 0.1), glow=1.0),
+        L('〃', 1.80, '#6a6260', s=0.4, dx=lean + 0.1, dy=-0.25),
     ]
 
 TERRAIN.update({
@@ -1427,7 +1464,7 @@ MONSTERS.update({
     L('凵', 0.28, '#b8cad8', s=1.15),
     L('大', 0.55, '#dce8f2', s=1.2),
     L('●', 0.88, '#eef6fc', s=0.62),
-    L('∧', 0.98, '#6ab8e0', s=0.62, dy=-0.18, glow=0.4),
+    L('∧', 0.98, '#6ab8e0', s=0.42, dy=-0.4, glow=0.4),
     L('‥', 1.00, '#20b8ff', s=0.36, dy=0.06, glow=1.3),
   ],
   'sporeling': [  # a walking glowcap with a lantern-yellow stare
@@ -1464,5 +1501,151 @@ ITEMS.update({
     L('■', 0.06, '#3a302c', s=0.5, r=45),
     L('●', 0.14, '#ff6a20', s=0.42, glow=1.0),
     L('火', 0.22, '#ffe060', s=0.3, glow=1.3),
+  ],
+})
+
+# ---- sub-biome versions of familiar tiles (render.lua terrainFor: <tile>_<biome>)
+TERRAIN['rock_icecave'] = TERRAIN['rock_frost']
+TERRAIN['rock_frostkeep'] = TERRAIN['rock_frost']
+TERRAIN['pillar_frostkeep'] = TERRAIN['pillar_frost']
+TERRAIN['pillar_icecave'] = TERRAIN['pillar_frost']
+TERRAIN['mushroom_mirebog'] = TERRAIN['mushroom_fungal']
+TERRAIN['mushroom_rootdeep'] = TERRAIN['mushroom_fungal']
+TERRAIN['water_rootdeep'] = TERRAIN['water_fungal']
+TERRAIN['pillar_rootdeep'] = TERRAIN['pillar_fungal']
+TERRAIN['pillar_mirebog'] = TERRAIN['pillar_fungal']
+TERRAIN['rock_magmadeep'] = TERRAIN['rock_forge']
+TERRAIN['pillar_magmadeep'] = TERRAIN['pillar_forge']
+TERRAIN.update({
+  'water_mirebog': [  # murky swamp water, a reed or two
+    L('〜', -0.9, '#1a2414', s=0.95),
+    L('～', -0.55, '#2e4024', s=0.85, dx=0.1),
+    L('〜', -0.3, '#4a6234', s=0.75),
+    L('丨', 0.0, '#6a8040', s=0.4, dx=0.22, dy=-0.18),
+    L('・', -0.22, '#e0f060', s=0.14, dx=-0.18, dy=0.12, glow=1.0),
+  ],
+  'bush_ashwaste': [  # a scorched thornbush
+    L('艹', 0.08, '#2e2622', s=0.95),
+    L('米', 0.26, '#463a34', s=0.85),
+    L('丶', 0.36, '#ff6a20', s=0.22, dx=0.15, dy=-0.1, glow=1.0),
+  ],
+  'rock_ashwaste': [  # an obsidian boulder
+    L('山', 0.06, '#1e1a1e', s=0.9),
+    L('岩', 0.30, '#2e2832', s=0.8),
+    L('◆', 0.52, '#4a4258', s=0.5, dy=-0.04),
+    L('丶', 0.56, '#a898c8', s=0.2, dx=-0.1, dy=-0.12),
+  ],
+})
+
+MONSTERS.update({
+  # ---- Level III, Rimefrost
+  'snowsprite': [  # a whirl of snow with a pair of cold eyes
+    L('〃', 0.20, '#cfeeff', s=0.6, dy=0.15),
+    L('●', 0.40, '#e8fbff', s=0.45, glow=0.6),
+    L('✦', 0.50, '#9ae8ff', s=0.6, f='sym', glow=1.0),
+    L('‥', 0.55, '#2060ff', s=0.28, glow=1.0),
+  ],
+  'icemaw': [  # an ice worm rearing out of the floor, ring of teeth
+    L('●', 0.05, '#3e6a86', s=0.5, dx=-0.3, dy=0.25),
+    L('●', 0.12, '#5a8aa8', s=0.62, dx=-0.12, dy=0.1),
+    L('●', 0.22, '#86c0dc', s=0.78),
+    L('※', 0.32, '#e8fbff', s=0.5),
+    L('・', 0.36, '#0a1a30', s=0.24),
+  ],
+  'frostarcher': [  # a frozen dead archer, bow rimed with ice
+    L('人', 0.05, '#6a8aa0', s=0.6),
+    L('目', 0.30, '#a8c8dc', s=0.6),
+    L('大', 0.55, '#cfe2ee', s=0.9),
+    L('弓', 0.75, '#7fe0ff', s=0.7, dx=-0.46, glow=0.3),
+    L('●', 0.90, '#dceef8', s=0.42),
+    L('‥', 0.94, '#40c8ff', s=0.26, glow=1.2),
+  ],
+  'yeti': [  # a shaggy white giant
+    L('人', 0.05, '#8aa0b0', s=1.2),
+    L('凵', 0.30, '#dce8f2', s=1.5),
+    L('大', 0.60, '#eef6fc', s=1.7),
+    L('●', 0.95, '#c8dce8', s=0.75),
+    L('‥', 1.00, '#1a2a40', s=0.34, dy=-0.04),
+    L('∪', 1.02, '#3a4a60', s=0.3, dy=0.16),
+  ],
+  'icewraith': [  # a shroud of frost with white eyes
+    L('〃', 0.10, '#6ab8e0', s=0.8, dy=0.25, glow=0.3),
+    L('∩', 0.40, '#9ad8f0', s=0.9, glow=0.3),
+    L('●', 0.75, '#cfeeff', s=0.5, glow=0.4),
+    L('‥', 0.80, '#ffffff', s=0.3, glow=1.3),
+  ],
+  # ---- Level IV, the Glowcap Warrens
+  'glowmoth': [  # a moth with a glowing belly
+    L('八', 0.30, '#5a2a80', s=1.0),
+    L('丷', 0.36, '#b070e0', s=0.8, glow=0.4),
+    L('丨', 0.40, '#e0d0b0', s=0.5),
+    L('●', 0.45, '#80fff0', s=0.24, dy=0.2, glow=1.3),
+  ],
+  'mirelurker': [  # a squat swamp ambusher, eyes just above the mud
+    L('凵', 0.05, '#2e3a24', s=1.1),
+    L('●', 0.25, '#4a5a30', s=0.9),
+    L('〜', 0.35, '#6a8040', s=0.7, dy=0.1),
+    L('・', 0.42, '#e0f060', s=0.24, dx=-0.2, dy=-0.2, glow=1.2),
+    L('・', 0.42, '#e0f060', s=0.24, dx=0.2, dy=-0.2, glow=1.2),
+  ],
+  'sporespitter': [  # a stalked pod that spits slowing spores
+    L('丨', 0.10, '#8a7a5c', s=0.6),
+    L('丨', 0.35, '#9a8a68', s=0.55),
+    L('●', 0.60, '#5a7a20', s=0.8),
+    L('◯', 0.65, '#c8f070', s=0.4, glow=0.6),
+    L('∴', 0.70, '#9ef060', s=0.4, f='sym', dy=-0.12, glow=1.0),
+  ],
+  'rootwyrm': [  # a great root that moves, moss on its back
+    L('乙', 0.05, '#3e2c1e', s=1.4),
+    L('乙', 0.25, '#5a4030', s=1.2, r=20),
+    L('●', 0.45, '#6a5038', s=0.8),
+    L('艹', 0.55, '#5a7a3c', s=0.7),
+    L('‥', 0.58, '#c070ff', s=0.36, dy=0.12, glow=1.3),
+  ],
+  'mycoknight': [  # a knight's corpse in rusted mail, a glowcap growing from its helm
+    L('人', 0.05, '#4a4246', s=0.8),
+    L('回', 0.30, '#6a6270', s=0.8),
+    L('大', 0.55, '#7a7080', s=1.1),
+    L('丨', 0.75, '#c8c4d0', s=0.75, dx=0.46),
+    L('●', 0.90, '#5a5260', s=0.48),
+    L('・', 0.95, '#40e0c0', s=0.22, dx=0.08, glow=1.2),
+    L('◓', 1.05, '#9a50c8', s=0.46, dy=-0.3, glow=0.4),
+  ],
+  # ---- Level V, the Cinder Forge
+  'emberbat': [  # a soot-black bat with ember eyes
+    L('八', 0.30, '#3a2a28', s=1.0),
+    L('丷', 0.34, '#ff6a20', s=0.5, dy=0.15, glow=0.6),
+    L('●', 0.40, '#5a3a30', s=0.4),
+    L('‥', 0.45, '#ffb020', s=0.28, glow=1.2),
+  ],
+  'ashghoul': [  # a grey husk trailing smoke
+    L('人', 0.05, '#4a4440', s=0.7),
+    L('彡', 0.30, '#6a6260', s=0.7),
+    L('大', 0.55, '#8a8480', s=1.0),
+    L('●', 0.85, '#9a9490', s=0.45),
+    L('‥', 0.90, '#ff6a20', s=0.28, glow=1.3),
+    L('〃', 1.00, '#5a5450', s=0.36, dx=0.2, dy=-0.42),
+  ],
+  'forgehand': [  # a squat smith in a leather apron, hammer up, goggles glowing
+    L('人', 0.05, '#3a2a20', s=0.7),
+    L('凵', 0.30, '#6a4a30', s=1.0),
+    L('大', 0.55, '#c08060', s=1.05),
+    L('丁', 0.75, '#a8a0a8', s=0.6, dx=0.46),
+    L('●', 0.90, '#d09070', s=0.44),
+    L('∨', 0.95, '#8a4a20', s=0.3, dy=0.24),
+    L('‥', 0.96, '#ffb020', s=0.3, dy=-0.04, glow=1.0),
+  ],
+  'lavaslug': [  # a crusted slug that leaves fire where it crawls
+    L('〜', 0.05, '#7a1a08', s=1.1, glow=0.4),
+    L('●', 0.20, '#3a2a24', s=0.9),
+    L('〆', 0.28, '#ff6a20', s=0.5, glow=1.0),
+    L('●', 0.35, '#4a342c', s=0.55, dy=-0.15),
+    L('‥', 0.42, '#ffe060', s=0.3, dy=-0.3, glow=1.2),
+  ],
+  'flamewraith': [  # a ghost of fire with dark eyes
+    L('〃', 0.10, '#ff4818', s=0.8, dy=0.25, glow=0.6),
+    L('火', 0.40, '#ff8a1f', s=1.0, glow=1.0),
+    L('●', 0.75, '#ffd060', s=0.45, glow=0.8),
+    L('‥', 0.80, '#2a0a04', s=0.3),
   ],
 })

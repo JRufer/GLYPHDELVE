@@ -59,7 +59,7 @@ w('}')
 w('GL.torch = ' + stack(D.torch_layers()) + '\n')
 w('GL.torchSand = ' + stack(D.torch_sand()) + '\n')
 N = 16
-WALLS = ['forest', 'ruins', 'crypt', 'cave', 'vault', 'desert', 'tomb', 'necropolis', 'sandcave', 'sunvault', 'frost', 'fungal', 'forge']
+WALLS = ['forest', 'ruins', 'crypt', 'cave', 'vault', 'desert', 'tomb', 'necropolis', 'sandcave', 'sunvault', 'frost', 'fungal', 'forge', 'icecave', 'frostkeep', 'mirebog', 'rootdeep', 'ashwaste', 'magmadeep']
 FLOORS = WALLS + ['beach']
 for kind, fn, biomes in (('wall', D.wall, WALLS), ('floor', D.floor, FLOORS)):
     w('GL.%s = {' % kind)
@@ -68,7 +68,7 @@ for kind, fn, biomes in (('wall', D.wall, WALLS), ('floor', D.floor, FLOORS)):
         for s in range(N): w('    ' + stack(fn(b, s), '      ') + ',')
         w('  },')
     w('}')
-for name, fn in (('tree', D.tree), ('dune', D.dune), ('palm', D.palm), ('tree_frost', D.tree_frost)):
+for name, fn in (('tree', D.tree), ('dune', D.dune), ('palm', D.palm), ('tree_frost', D.tree_frost), ('tree_ashwaste', D.tree_ashwaste)):
     w('GL.%s = {' % name)
     for s in range(8): w('  ' + stack(fn(s), '    ') + ',')
     w('}')
@@ -83,7 +83,7 @@ for b in WALLS:
     for s in range(N): add(D.wall(b, s))
 for b in FLOORS:
     for s in range(N): add(D.floor(b, s))
-for s in range(8): add(D.tree(s)); add(D.dune(s)); add(D.palm(s)); add(D.tree_frost(s))
+for s in range(8): add(D.tree(s)); add(D.dune(s)); add(D.palm(s)); add(D.tree_frost(s)); add(D.tree_ashwaste(s))
 w('GL.glyphs = {')
 for f, gs in sorted(used.items()): w('  %s = { %s },' % (f, ', '.join(lua_str(g) for g in sorted(gs))))
 w('}')

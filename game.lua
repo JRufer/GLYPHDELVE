@@ -898,7 +898,7 @@ local function monMove(m, nx, ny)
   end
   if G.snares[idx(nx, ny)] then springSnare(m, idx(nx, ny)) end
   if G.toxic[idx(nx, ny)] then Game.poisonMon(m) end
-  if m.affix and m.affix.burning then Game.ignite(ox, oy, Game.TRAIL_TURNS, true) end   -- a Burning elite leaves flames behind
+  if (m.affix and m.affix.burning) or m.def.trail then Game.ignite(ox, oy, Game.TRAIL_TURNS, true) end   -- a Burning elite, a Magma Slug   -- a Burning elite leaves flames behind
   local t = tile(nx, ny)
   if (t == "water" or t == "surf") and (m.burn or 0) > 0 then m.burn = nil end
 end
@@ -1063,8 +1063,10 @@ local function monAct(m)
       if p.hp < hp0 and not G.dead then p.poison = p.poison + Game.VENOM_POISON; msg("Venom burns") end
       return
     end
+    local hp0 = p.hp
     if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0), Game.monName(m), nil, m)
     else msg(Game.monName(m) .. " misses") end
+    if m.def.slowShot and p.hp < hp0 and not G.dead then p.slow = p.slow + Game.SPORE_SLOW; msg("Spores! Your limbs grow heavy") end
     return
   end
   if ai == "boss" then
@@ -1387,14 +1389,14 @@ end
 
 -- BIOME GIMMICKS (Levels III-V) ------------------------------------------------
 -- Black ice: step onto it and you slide on the way you were going until you leave
--- the ice or something stops you; a foe in the way takes ICE_SLAM and loses a turn.
+-- the ice, reach something lying on it (you catch it) or something stops you; a foe in the way takes ICE_SLAM and loses a turn.
 -- Foes slide the same way (monMove), all but the heavy ones.
 Game.SLIDE_MAX, Game.ICE_SLAM = 12, 3
 function Game.slide(dx, dy)
   local p = G.p
   local n = 0
   for _ = 1, Game.SLIDE_MAX do
-    if tile(p.x, p.y) ~= "ice" then break end
+    if tile(p.x, p.y) ~= "ice" or G.items[idx(p.x, p.y)] then break end   -- something lying on the ice: you catch it
     local sx, sy = p.x + dx, p.y + dy
     local t = tile(sx, sy)
     local o = monAt(sx, sy)
@@ -2856,7 +2858,8 @@ function Game.nightIndex()
   return math.floor((hours + 5) / 24)
 end
 local function spawnPack(n, near)
-  local id = (G.level or 1) == 2 and "jackal" or "wolf"
+  local lv = G.level or 1
+  local id = lv == 2 and "jackal" or lv == 5 and "ashghoul" or "wolf"
   local d = Gen.bfs(G.map, G.p.x, G.p.y, true)
   local cells = {}
   for _, c in ipairs(Gen.freeCells(G.map)) do
@@ -2882,7 +2885,10 @@ local function packTick()
   if Game.night() and G.packNight ~= ni then
     G.packNight = ni
     if spawnPack(Game.PACK_SIZE + (ni >= 2 and 1 or 0)) > 0 then
-      msg((G.level or 1) == 2 and "Jackals yip in the dark. They have your scent" or "Wolves howl. The pack is hunting you")
+      local lv = G.level or 1
+      msg(lv == 2 and "Jackals yip in the dark. They have your scent"
+        or lv == 5 and "Ash ghouls rise from the cinders. They smell your blood"
+        or "Wolves howl. The pack is hunting you")
     end
   end
   local t = tile(p.x, p.y)

@@ -589,6 +589,9 @@ local floorSets = {
   frost = { "~", GL.DOTS, ".", "'", GL.DOTS, "," },
   fungal = { GL.DOTS, ".", ",", GL.RUBBLE, ":", "'" },
   forge = { "#", GL.SLAB, "=", GL.DOTS, "#", "." },
+  icecave = { GL.DOTS, ".", ",", "'", ":" }, frostkeep = { GL.SLAB, "=", GL.SLAB, ".", "#" },
+  mirebog = { "~", GL.DOTS, ",", ".", "'" }, rootdeep = { GL.DOTS, ".", ",", GL.RUBBLE, ":" },
+  ashwaste = { GL.DOTS, ".", ",", "'", ":" }, magmadeep = { GL.DOTS, ".", ",", GL.RUBBLE, ":" },
 }
 local floorCol = {
   ruins = { { 0.50, 0.50, 0.52 }, { 0.46, 0.44, 0.42 }, C.stone, { 0.52, 0.42, 0.34 } }, crypt = { { 0.40, 0.42, 0.50 }, { 0.46, 0.45, 0.42 }, C.dstone },
@@ -599,10 +602,15 @@ local floorCol = {
   sandcave = { { 0.46, 0.36, 0.24 }, { 0.40, 0.32, 0.22 } }, sunvault = { { 0.48, 0.38, 0.20 }, { 0.40, 0.30, 0.18 } },
   frost = { { 0.62, 0.70, 0.78 }, { 0.54, 0.62, 0.70 } }, fungal = { { 0.34, 0.26, 0.40 }, { 0.30, 0.24, 0.34 } },
   forge = { { 0.30, 0.26, 0.24 }, { 0.36, 0.30, 0.28 } },
+  icecave = { { 0.40, 0.50, 0.60 }, { 0.34, 0.44, 0.54 } }, frostkeep = { { 0.42, 0.50, 0.58 }, { 0.36, 0.44, 0.50 } },
+  mirebog = { { 0.30, 0.36, 0.24 }, { 0.26, 0.32, 0.20 } }, rootdeep = { { 0.36, 0.28, 0.20 }, { 0.32, 0.24, 0.18 } },
+  ashwaste = { { 0.40, 0.38, 0.36 }, { 0.34, 0.32, 0.30 } }, magmadeep = { { 0.30, 0.22, 0.20 }, { 0.26, 0.18, 0.16 } },
 }
 local wallCol = { ruins = C.stone, crypt = { 0.62, 0.62, 0.70 }, cave = { 0.70, 0.60, 0.50 }, forest = C.stone, vault = { 0.66, 0.42, 0.36 },
   desert = C.sand, tomb = { 0.72, 0.58, 0.38 }, necropolis = { 0.66, 0.52, 0.36 }, sandcave = { 0.72, 0.58, 0.38 }, sunvault = { 0.80, 0.62, 0.30 },
-  frost = { 0.45, 0.65, 0.80 }, fungal = { 0.45, 0.32, 0.50 }, forge = { 0.40, 0.34, 0.32 } }
+  frost = { 0.45, 0.65, 0.80 }, fungal = { 0.45, 0.32, 0.50 }, forge = { 0.40, 0.34, 0.32 },
+  icecave = { 0.40, 0.58, 0.72 }, frostkeep = { 0.50, 0.66, 0.80 }, mirebog = { 0.36, 0.42, 0.28 },
+  rootdeep = { 0.46, 0.34, 0.24 }, ashwaste = { 0.40, 0.36, 0.34 }, magmadeep = { 0.34, 0.24, 0.22 } }
 -- underground walls: a dim solid core so they read as mass, a biome texture on
 -- top of it, and a lighter cap so the top edge of every wall stands out
 local wallTex = {
@@ -617,6 +625,9 @@ local wallTex = {
   frost = { GL.BRICK, GL.SLAB, GL.BRICK, "#" },
   fungal = { GL.RUBBLE, GL.DOTS, GL.RUBBLE, "%" },
   forge = { GL.BRICK, "#", GL.BRICK, "#" },
+  icecave = { GL.RUBBLE, GL.DOTS, GL.RUBBLE, "%" }, frostkeep = { GL.BRICK, GL.SLAB, GL.BRICK, "#" },
+  mirebog = { GL.RUBBLE, GL.DOTS, GL.RUBBLE, "%" }, rootdeep = { GL.RUBBLE, GL.DOTS, GL.RUBBLE, "%" },
+  ashwaste = { GL.BRICK, "#", GL.BRICK, "#" }, magmadeep = { GL.RUBBLE, GL.DOTS, GL.RUBBLE, "%" },
 }
 local capCache = {}
 local function capCol(c)
