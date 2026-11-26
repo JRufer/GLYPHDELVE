@@ -714,8 +714,9 @@ local function testDrive(dt)
     recN = recN + 1
     love.graphics.captureScreenshot(string.format("rec%04d.png", recN))
   end
-  -- GD_SCENE=aim|poison|shop|door (with GD_FRAMES): stage one of the newer systems for stills.
-  -- aim: three foes, an oil flask being aimed (stepped to the 2nd target); poison: a Poison Bomb
+  -- GD_SCENE=aim|shot|poison|shop|door (with GD_FRAMES): stage one of the newer systems for stills.
+  -- aim: three foes, an oil flask being aimed (stepped to the 2nd target); shot: the same, aiming the
+  -- hero's ranged attack (GD_HERO=amazon for the bow, mage for the wand); poison: a Poison Bomb
   -- among foes; shop: a Pedlar with too few coins (red prices); door: the hero shuts a door at frame 40
   local scene = os.getenv("GD_SCENE")
   if scene and state == "play" and (frame == 34 or (scene == "door" and frame == 40)) then
@@ -747,8 +748,11 @@ local function testDrive(dt)
           end
         end end end
         Game.computeFOV()
-        local it = Game.newItem(scene == "aim" and "oil" or "poison"); Game.addItem(it); Game.useItem(it)
-        if scene == "aim" then Game.aimStep(1) end
+        if scene == "shot" then Game.fire(); Game.aimStep(1)   -- the hero's own ranged attack, aimed at the 2nd foe
+        else
+          local it = Game.newItem(scene == "aim" and "oil" or "poison"); Game.addItem(it); Game.useItem(it)
+          if scene == "aim" then Game.aimStep(1) end
+        end
       end
       R.snapCam(G)
     else Game.wait() end
@@ -790,8 +794,9 @@ local function testDrive(dt)
       if a == "die" then Game.hurt(G.p.hp, Game.monName(kcPlan.foe), true, kcPlan.foe)
       elseif a == "wait" then Game.wait()   -- GD_KCACT=wait: let the foe act (a Cinder Imp spits fire)
       elseif a == "descend" then introOn = true; Game.wait()   -- GD_CLIMB: the climb down, then the next floor's intro
-      elseif a == "fire" then Game.fire() elseif a == "throw" then Game.throw()
-      elseif a == "hook" then Game.grapple()   -- GD_KCACT=hook: throw a grappling hook (any hero is given one)
+      elseif a == "fire" then Game.fire(); if Game.aiming() then Game.aimFire() end
+      elseif a == "throw" then Game.throw(); if Game.aiming() then Game.aimFire() end
+      elseif a == "hook" then Game.grapple(); if Game.aiming() then Game.aimFire() end   -- GD_KCACT=hook: throw a grappling hook (any hero is given one)
       elseif a == "oil" then if Game.useItem(kcPlan.oil) and Game.aiming() then Game.aimFire() end else Game.act(kcPlan.dx, kcPlan.dy) end
     end
     if Cine.active then
@@ -837,7 +842,7 @@ local function testDrive(dt)
         if d and d + love.math.random() * 3 < best then best, bx, by = d + love.math.random() * 3, dx, dy end
       end end
       if bx == 0 and by == 0 then Game.wait() else Game.act(bx, by) end
-    elseif r == 9 then Game.wait() else Game.fire() end
+    elseif r == 9 then Game.wait() else Game.fire(); if Game.aiming() then Game.aimFire() end end
   elseif menu and state ~= "title" and not os.getenv("GD_MENU") and not os.getenv("GD_SCENE") and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
   -- GD_FRAMES=n: n quick frames (every 4th) for an animated look at the waves, then quit
   -- GD_EDGE=poison|hurt|both|gold: hold an edge tint and take one still (edge.png)
@@ -1284,7 +1289,8 @@ local function handleKey(key, isrepeat)
       if Cine.blocking() then if not isrepeat then Cine.skip() end return end
       Cine.skip()
     end
-    -- aiming an oil flask: the game holds still; left/right picks the target, action throws, back cancels
+    -- aiming (an oil flask, or a ranged shot with several foes in range): the game holds
+    -- still; up/down (or left/right) picks the target, action or F fires, back cancels
     if Game.aiming() then
       if isrepeat then return end
       local mv = moves[key]

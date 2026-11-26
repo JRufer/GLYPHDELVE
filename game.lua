@@ -1426,15 +1426,47 @@ local function nearestFoe(range)
   return best
 end
 
+-- AIMED SHOTS: a bow, a wand, a thrown dagger or a grapple with more than one foe
+-- in range pauses the game on the nearest, highlighted (render.lua); up/down (or
+-- left/right) picks another, action or F again fires, back lowers the weapon.
+-- With one foe in range it simply fires. foesInRange: visible foes within range
+-- (and passing ok), nearest first.
+local function foesInRange(range, ok)
+  local p, list = G.p, {}
+  for _, m in ipairs(G.mons) do
+    if m.hp > 0 and G.vis[idx(m.x, m.y)] and (m.x - p.x) ^ 2 + (m.y - p.y) ^ 2 <= range * range and (not ok or ok(m)) then list[#list + 1] = m end
+  end
+  table.sort(list, function(a, b)
+    local da, db = (a.x - p.x) ^ 2 + (a.y - p.y) ^ 2, (b.x - p.x) ^ 2 + (b.y - p.y) ^ 2
+    if da ~= db then return da < db end
+    if a.y ~= b.y then return a.y < b.y end
+    return a.x < b.x
+  end)
+  return list
+end
+Game.foesInRange = foesInRange
+local aimMsg   -- below, with the oil flask
+-- the foe to shoot: the one given (picked while aiming), the only one in range, or
+-- nil while aiming starts (why = "aim") or when there is none in range (why = "none")
+local function pickTarget(target, range, label, again, ok)
+  if target then return target end
+  local list = foesInRange(range, ok)
+  if #list == 0 then return nil, "none" end
+  if #list == 1 then return list[1] end
+  G.aim = { kind = "shot", label = label, list = list, sel = 1, again = again }
+  aimMsg()
+  return nil, "aim"
+end
+
 -- F: the Mage casts with a wand, anyone with a bow shoots, the Warrior throws a dagger
-function Game.fire()
+function Game.fire(target)
   if Game.locked() then return end
   if G.dead or G.won or G.aim then return end
   local p = G.p
-  if p.wand then return Game.cast() end
-  if p.grapple then return Game.grapple(p.grapple) end
+  if p.wand then return Game.cast(target) end
+  if p.grapple then return Game.grapple(p.grapple, target) end
   if not p.bow then
-    if Game.hero().throws then return Game.throw() end
+    if Game.hero().throws then return Game.throw(target) end
     if (p.weapon and p.weapon.id == "dagger") or has("dagger") then
       msg("Only the Warrior throws daggers") return
     end
@@ -1442,8 +1474,8 @@ function Game.fire()
   end
   local a = has("arrows")
   if not a then msg("Out of arrows") return end
-  local m = nearestFoe(Game.BOW_RANGE)
-  if not m then msg("No target in sight") return end
+  local m, why = pickTarget(target, Game.BOW_RANGE, "Bow", Game.fire)
+  if not m then if why == "none" then msg("No target in sight") end return end
   a.n = a.n - 1
   if a.n <= 0 then for i, it in ipairs(p.bag) do if it == a then table.remove(p.bag, i) break end end end
   local bd = D.items.bow
@@ -1463,6 +1495,7 @@ function Game.fire()
   wearWeapon(p.bow, "bow")
   p.attacked = true
   endTurn()
+  return true
 end
 
 -- MAGIC (the Mage) ------------------------------------------------------------
@@ -1477,14 +1510,14 @@ Game.MANA_RECHARGE = 7
 Game.MANA_FOCUS = 5
 Game.CAST_RANGE = 8
 function Game.manaRecharge() return Game.relic("focus") and Game.MANA_FOCUS or Game.MANA_RECHARGE end
-function Game.cast()
+function Game.cast(target)
   if Game.locked() then return end
-  if G.dead or G.won then return end
+  if G.dead or G.won or G.aim then return end
   local p = G.p
   if not p.wand then msg("Ready a wand to cast") return end
   if p.mana < 1 then msg("No mana. It returns in a few turns") return end
-  local m = nearestFoe(Game.CAST_RANGE)
-  if not m then msg("No target in sight") return end
+  local m, why = pickTarget(target, Game.CAST_RANGE, "Wand", Game.cast)
+  if not m then if why == "none" then msg("No target in sight") end return end
   p.mana = p.mana - 1
   local d = D.items.wand
   hitCtx = { kind = "wand", weapon = "wand", dx = m.x - p.x, dy = m.y - p.y }
@@ -1498,6 +1531,7 @@ function Game.cast()
   hurtMon(m, dmg)
   enchanting = false
   endTurn()
+  return true
 end
 
 -- THROWN DAGGERS ------------------------------------------------------------
@@ -1510,9 +1544,9 @@ end
 -- that monster dies. Only the Warrior throws.
 Game.THROW_RANGE = 7
 Game.THROW_MULT = 2.25
-function Game.throw()
+function Game.throw(target)
   if Game.locked() then return end
-  if G.dead or G.won then return end
+  if G.dead or G.won or G.aim then return end
   local p = G.p
   if not Game.hero().throws then msg("Only the Warrior throws daggers") return end
   if not (p.weapon or p.bow) then msg("Equip a main weapon to throw daggers") return end
@@ -1528,8 +1562,8 @@ function Game.throw()
   local wild = Game.berserk()
   local cost = wild and 0 or d.en
   if p.en < cost then msg("Too tired to throw. Wait to catch your breath") return end
-  local m = nearestFoe(Game.THROW_RANGE)
-  if not m then msg("No target in sight") return end
+  local m, why = pickTarget(target, Game.THROW_RANGE, "Dagger", Game.throw)
+  if not m then if why == "none" then msg("No target in sight") end return end
   p.en = p.en - cost
   if (w.n or 1) > 1 then   -- off the top of a stack: the stack stays in hand
     w.n = w.n - 1
@@ -1571,6 +1605,7 @@ function Game.throw()
   end
   if Game.daggerCount() == 0 then msg("Out of daggers") end
   endTurn()
+  return true
 end
 
 -- GRAPPLING HOOK -------------------------------------------------------------
@@ -1588,18 +1623,24 @@ function Game.hookRange() return (G and G.p and Game.relic("barbline")) and Game
 Game.GRAPPLE_STUN = 2
 local HOOK_LAND_BAD = { lava = true, trap = true, web = true, door = true, surf = true }
 function Game.hookHeavy(m) return m.def.heavy or m.def.ai == "boss" end   -- heavy: a flag on the D.monsters row
-function Game.grapple(it)
+function Game.grapple(it, target)
   if Game.locked() then return false end
-  if G.dead or G.won then return false end
+  if G.dead or G.won or G.aim then return false end
   local p = G.p
   it = it or p.grapple or has("hook")
   if not it then msg("No grappling hook") return false end
   local silver = it.id == "grapple"
   local d = D.items[it.id]
   if p.en < d.en then msg("Too tired to throw. Wait to catch your breath") return false end
-  local m = nearestFoe(Game.hookRange())
-  if not m then msg("No target in sight") return false end
-  if cheb(m.x, m.y, p.x, p.y) <= 1 then msg(Game.monName(m) .. " is already within reach") return false end
+  local m, why = pickTarget(target, Game.hookRange(), silver and "Grapple" or "Hook",
+    function(t) return Game.grapple(it, t) end, function(o) return cheb(o.x, o.y, p.x, p.y) > 1 end)
+  if not m then
+    if why == "none" then
+      local n = nearestFoe(Game.hookRange())
+      if n then msg(Game.monName(n) .. " is already within reach") else msg("No target in sight") end
+    end
+    return false
+  end
   local best, bx, by = 1e9, nil, nil
   local heavy = Game.hookHeavy(m)
   local ax, ay = heavy and m.x or p.x, heavy and m.y or p.y     -- land beside this
@@ -1970,10 +2011,12 @@ function Game.oilTargets()
   end)
   return list
 end
-local function aimMsg()
+aimMsg = function()
   local a = G.aim
   local m = a.list[a.sel]
-  msg("Oil: " .. Game.monName(m) .. (#a.list > 1 and (" (" .. a.sel .. "/" .. #a.list .. ") left/right to choose") or "") .. ". Action throws")
+  local oil = a.kind ~= "shot"
+  msg((oil and "Oil" or a.label) .. ": " .. Game.monName(m) .. (#a.list > 1 and (" (" .. a.sel .. "/" .. #a.list .. ") up/down to choose") or "")
+    .. (oil and ". Action throws" or ". Action fires"))
 end
 function Game.aiming() return G and G.aim or nil end
 function Game.aimOil(it)
@@ -1989,13 +2032,14 @@ function Game.aimStep(d)
   if not a then return end
   a.sel = (a.sel - 1 + d) % #a.list + 1
   local m = a.list[a.sel]
-  a.tiles = Game.oilBlock(m.x, m.y)
+  if a.kind ~= "shot" then a.tiles = Game.oilBlock(m.x, m.y) end
   aimMsg()
 end
 function Game.aimCancel()
-  if not G.aim then return end
+  local a = G.aim
+  if not a then return end
   G.aim = nil
-  msg("You put the flask away")
+  msg(a.kind == "shot" and "You lower your " .. a.label:lower() or "You put the flask away")
 end
 local function consume(it)
   it.n = it.n - 1
@@ -2007,6 +2051,7 @@ function Game.aimFire()
   if not a then return false end
   G.aim = nil
   if G.dead or G.won then return false end
+  if a.kind == "shot" then return a.again(a.list[a.sel]) and true or false end
   local p = G.p
   local m = a.list[a.sel]
   hitCtx = { kind = "oil", weapon = "oil", dx = m.x - p.x, dy = m.y - p.y }

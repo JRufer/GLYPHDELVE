@@ -1699,6 +1699,32 @@ function R.drawWorld(G, dim)
     end
     local m = G.aim.list[G.aim.sel]
     if m then put("v", m.x, m.y, 2.1 + 0.15 * pulse, C.yellow, 1, 0.8, 0.95, 1, nil, nil, 0) end
+  elseif G.aim and G.aim.kind == "shot" then
+    -- aiming a shot: a white line from the hero to the chosen foe, which is ringed and
+    -- marked in white; the other choices carry a small pale marker
+    local pulse = 0.5 + 0.5 * math.sin(R.time * 6)
+    local p = G.p
+    local W = C.white
+    for k, o in ipairs(G.aim.list) do
+      if k ~= G.aim.sel and o.x >= x0 and o.x <= x1 and o.y >= y0 and o.y <= y1 then
+        put("cjk:囗", o.x, o.y, 0.05, W, 1, 0.9, 0.25, 0, nil, nil, 0)
+        put("v", o.x, o.y, 2.0, W, 1, 0.55, 0.4, 0, nil, nil, 0)
+      end
+    end
+    local m = G.aim.list[G.aim.sel]
+    if m then
+      local px, py, mx, my = p.rx or p.x, p.ry or p.y, m.rx or m.x, m.ry or m.y
+      local len = math.sqrt((mx - px) ^ 2 + (my - py) ^ 2)
+      local rot = math.atan2(my - py, mx - px)
+      local n = math.max(2, math.ceil(len * 4))   -- overlapping dashes read as one solid line
+      for k = 0, n do
+        local f = k / n
+        put("cjk:一", px + (mx - px) * f, py + (my - py) * f, 0.1, W, 1, 0.6, 0.85 + 0.15 * pulse, 0.5, rot, nil, 0)
+      end
+      put(GL.BLOCK, m.x, m.y, 0.04, W, 1, 1.15, 0.22 + 0.12 * pulse, 0, nil, nil, 0)
+      put("cjk:囗", m.x, m.y, 0.06, W, 1, 1.3 + 0.06 * pulse, 0.9 + 0.1 * pulse, 0.8, nil, nil, 0)
+      put("v", m.x, m.y, 2.1 + 0.15 * pulse, W, 1, 1.0, 0.95, 0.4, nil, nil, 0)
+    end
   end
   -- blood splats from kill cams, fading over DECAL_TURNS turns
   if decalMap ~= map then decals = {}; decalMap = map end
