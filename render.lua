@@ -2364,6 +2364,10 @@ local function statRows(G)
     end, drop)
   end
   for _, s in ipairs { "armor", "shield", "bow", "wand", "grapple", "weapon" } do if p[s] then item(p[s]) end end
+  if Game.fists() then   -- the Monk, bare-handed: his fists are his weapon
+    local f = "Fists " .. Game.FIST_DMG[1] .. "-" .. Game.FIST_DMG[2]
+    add(16 + #f * 8, function(x, y) R.text("*", x + 4, y, C.gold); R.text(f, x + 16, y, C.white) end)
+  end
   if p.dagger and p.dagger ~= p.weapon then
     local g, col = Game.itemGlyph(p.dagger)
     local dn = Game.daggerCount()

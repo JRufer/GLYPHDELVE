@@ -505,3 +505,5 @@ Bump a boulder (`rock`) to shove it 1 tile (2 with a Maul) for 2 energy (`Game.P
 | Huntress Knife | Amazon | Arrows never miss. |
 | Barbed Line | The Hook | The grapple reaches 8 tiles instead of 6. |
 | Reel Strike | The Hook | The critical after a pull deals triple damage. |
+| Iron Palm | Monk | A foe his fists drive into something solid takes 6 instead of 3. |
+| Crane Feather | Monk | 30% of his bare-handed punches are critical instead of 15%. |

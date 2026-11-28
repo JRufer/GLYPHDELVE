@@ -64,7 +64,7 @@ end
 
 -- the hero as play draws him: body layers with the gear slotted in (render.lua playerStack)
 -- hero: nil/"warrior", "mage" or "amazon"; gear defaults to that hero's starting kit
-local KIT = { warrior = "sword", mage = "wand,dagger", amazon = "bow,dagger", hook = "sword,grapple" }
+local KIT = { warrior = "sword", mage = "wand,dagger", amazon = "bow,dagger", hook = "sword,grapple", monk = "" }
 local function heroStack(gear, hero)
   local w, sh, bow, wand, pack, grap
   for id in (gear or KIT[hero or "warrior"]):gmatch("[^,]+") do

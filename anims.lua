@@ -938,6 +938,27 @@ A.idles = {
         },
       }) end,
   },
+  monk = {
+    function(o) local s = o.side   -- shadowboxes: a quick jab, a cross, a hop back
+      return idle("Shadowboxes", 1.9, {
+        body = { { t = 0 }, { t = 0.15, fwd = -0.03, sq = 0.97, rot = -0.08 * s, ease = "outQuad" }, { t = 0.3, fwd = 0.12, sq = 1.03, rot = 0.1 * s, ease = "outCubic" },
+          { t = 0.5, fwd = 0, rot = 0, sq = 1, ease = "inOutQuad" }, { t = 0.65, fwd = 0.14, rot = -0.14 * s, sq = 1.04, ease = "outCubic" },
+          { t = 0.9, fwd = 0, rot = 0, sq = 1, ease = "inOutQuad" }, { t = 1.1, dz = 0.16, fwd = -0.08, sq = 1.04, ease = "outQuad" },
+          { t = 1.35, dz = 0, fwd = -0.08, sq = 0.95, kneel = 0.1, ease = "inQuad" }, { t = 1.9, dz = 0, fwd = 0, sq = 1, kneel = 0, ease = "inOutSine" } },
+      }) end,
+    function(o) local s = o.side   -- sinks to a knee and meditates, a soft gold glow about him
+      return idle("Meditates", 3.2, {
+        body = { { t = 0 }, { t = 0.6, kneel = 0.55, sq = 0.97, ease = "inOutCubic" }, { t = 2.5, kneel = 0.55, sq = 0.99, ease = "inOutSine" },
+          { t = 3.0, kneel = 0, sq = 1.02, ease = "inOutCubic" }, { t = 3.2, sq = 1, ease = "outQuad" } },
+        look = { { 0, 0 }, { 0.6, 0.15 * s, "inOutSine" }, { 2.5, 0.15 * s }, { 3.0, 0, "inOutSine" } },
+        cues = { { t = 0.8, aura = { 1.6, rate = 6, col = { 1, 0.78, 0.4 }, alpha = 0.6 } } },
+      }) end,
+    function(o) local s = o.side   -- a spinning jump kick, landing light
+      return idle("Spinning kick", 1.6, {
+        body = { { t = 0 }, { t = 0.2, sq = 0.93, kneel = 0.15, ease = "outQuad" }, { t = 0.6, dz = 0.34, sq = 1.05, kneel = 0, rot = pi * s, ease = "outCubic" },
+          { t = 1.0, dz = 0, sq = 0.95, kneel = 0.12, rot = TAU * s, ease = "inQuad" }, { t = 1.35, sq = 1, kneel = 0, ease = "outQuad" }, { t = 1.6 } },
+      }) end,
+  },
 }
 
 A.sequences = { intro = A.intro, climb = A.climb, tombdoor = A.tombdoor, ending = A.ending, turnaround = A.turnaround,

@@ -64,6 +64,9 @@ return function(save)
     for _, md in ipairs(D.monsters) do
       assert(R.STK.mon[md.id], md.id .. " has no stacked-glyph art in tools/glyph_designs.py")
     end
+    -- the random walk can step onto the stairs, and logic mode never plays the climb out:
+    -- drop it, or the boss fight is locked behind it
+    require("cine").reset()
     Game.enter(#lv.depths)
     for _, m in ipairs(G.mons) do if m.def.ai == "boss" then p.x, p.y = m.x + 1, m.y end end
     Game.computeFOV()
@@ -115,7 +118,7 @@ return function(save)
     for _ = 1, 20 do p.en = 5; if #G.mons == 0 then break end; Game.act(-1, 0) end
     assert(#G.mons == 0, "foe would not die")
   end
-  assert(#D.heroes == 4)
+  assert(#D.heroes == 5)
   -- every item and monster names a colour that exists (a nil one crashes the renderer)
   for id, d in pairs(D.items) do assert(type(d.col) == "table", "item " .. id .. " has no colour") end
   for _, d in ipairs(D.monsters) do assert(type(d.col) == "table", "monster " .. d.id .. " has no colour") end
@@ -300,6 +303,52 @@ return function(save)
   G.mons, G.monAt = {}, {}
   m = foe("ogre", sx + 5, sy); m.stun = 9; p.x = sx + 6; p.en = 9
   Game.act(-1, 0); assert(m.x == sx + 5, "an ogre doesn't budge")
+  -- MONK: bare fists hit FIST_DMG and knock the foe back a square (two on a critical or a
+  -- First Strike); driven into something solid it takes FIST_SLAM (PALM_SLAM with the Iron
+  -- Palm), as does a foe it hits. Readied steel fights as usual, and daggers don't jump to hand
+  do
+    local crit0 = Game.FIST_CRIT
+    local function punch(hp0, m) p.en = 9; Game.computeFOV(); Game.act(-1, 0); return hp0 - m.hp end
+    G.mons, G.monAt = {}, {}
+    sx, sy = fresh(1, "monk")
+    assert(Game.hero().fists and not p.weapon and Game.fists(), "the Monk starts bare-handed")
+    Game.FIST_CRIT = 0
+    m = foe("rat", sx + 5, sy); m.stun = 9
+    local d = punch(m.hp, m)
+    assert(m.x == sx + 4 and m.y == sy, "a punch knocks the foe back one square")
+    assert(d >= Game.FIST_DMG[1] and d <= Game.FIST_DMG[2], "a punch rolls the Monk's fist damage")
+    Game.FIST_CRIT = 100
+    p.x = m.x + 1
+    d = punch(m.hp, m)
+    assert(m.x == sx + 2 and d >= 2 * Game.FIST_DMG[1], "a critical punch: double damage, two squares back")
+    G.mons, G.monAt = {}, {}
+    sx, sy = fresh(1, "monk"); Game.FIST_CRIT = 0
+    Gen.set(G.map, sx + 3, sy, "wall")
+    m = foe("rat", sx + 4, sy); m.stun = 0; m.stun = 9; p.x = sx + 5
+    d = punch(m.hp, m)
+    assert(m.x == sx + 4 and d >= Game.FIST_DMG[1] + Game.FIST_SLAM and d <= Game.FIST_DMG[2] + Game.FIST_SLAM, "punched into a wall: slam damage")
+    Gen.set(G.map, sx + 3, sy, "floor")
+    local o = foe("rat", sx + 3, sy); o.stun = 9; local ohp = o.hp
+    punch(m.hp, m)
+    assert(m.x == sx + 4 and o.hp == ohp - Game.FIST_SLAM, "punched into another foe: both slam")
+    assert(Game.addItem(Game.newItem("ironpalm")) and Game.fistSlam() == Game.PALM_SLAM, "Iron Palm: harder slams")
+    ohp = o.hp; punch(m.hp, m); assert(o.hp == ohp - Game.PALM_SLAM, "Iron Palm slam")
+    G.mons, G.monAt = {}, {}
+    sx, sy = fresh(1, "monk")
+    m = foe("rat", sx + 5, sy); m.stun = 9; m.awake = false
+    punch(m.hp, m); assert(m.x == sx + 3, "a First Strike counts as a critical: two squares back")
+    assert(Game.addItem(Game.newItem("dagger")) and not p.weapon, "a dagger picked up stays in the bag")
+    G.mons, G.monAt = {}, {}
+    sx, sy = fresh(1, "monk"); equip("sword")
+    m = foe("rat", sx + 5, sy); m.stun = 9
+    punch(m.hp, m); assert(m.x == sx + 5 and not Game.fists(), "with a sword readied, no knock-back")
+    m = foe("ogre", sx + 4, sy); m.stun = 9; G.mons, G.monAt = { m }, { [Gen.idx(G.map, m.x, m.y)] = m }
+    p.weapon.eq = nil; p.weapon = nil
+    punch(m.hp, m); assert(m.x == sx + 4, "an ogre doesn't budge for fists either")
+    assert(Game.addItem(Game.newItem("crane")) and Game.fistCrit() == Game.CRANE_CRIT, "Crane Feather: more criticals")
+    Game.FIST_CRIT = crit0
+    G.mons, G.monAt = {}, {}
+  end
   -- Level up: the blast knocks every foe in sight one square back from the hero
   G.mons, G.monAt = {}, {}
   sx, sy = fresh()

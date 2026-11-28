@@ -158,6 +158,25 @@ HERO_BODIES = {
     L('◓', 1.06, '#1c1f26', s=0.42),                               # close dark hood
     L('・', 1.10, '#c4ced8', s=0.1, dy=-0.14, glow=0.6),           # silver clasp on the hood
   ],
+  # Monk: shaven-headed, bare-armed, in a saffron robe slung over one shoulder,
+  # a red sash and wooden prayer beads. He fights bare-handed: his fists, wrapped
+  # in pale cloth, are part of the body; a weapon he readies goes over the right one.
+  'monk': [
+    L('人', 0.05, '#3a2418', s=0.66, dy=0.14),                     # dark wrapped legs
+    L('凵', 0.26, '#b8561a', s=0.84, dy=0.1),                      # saffron robe falling behind
+    L('大', 0.60, '#c48656', s=0.96, dy=-0.02),                    # bare, corded arms
+    L('日', 0.63, '#e07a22', s=0.46, dy=0.12),                     # the robe over his chest
+    L('ノ', 0.66, '#ffb040', s=0.78, dy=0.06, glow=0.2),           # slung over one shoulder
+    L('一', 0.68, '#b0281c', s=0.5, dy=0.26),                      # red sash
+    L('●', 0.70, '#efe6d2', s=0.22, dx=R, dy=0.16),                # right fist, cloth-wrapped
+    L('●', 0.70, '#efe6d2', s=0.22, dx=LH, dy=0.16),               # left fist
+    L('二', 0.72, '#b89a70', s=0.14, dx=R, dy=0.16),               # the wraps' bands
+    L('二', 0.72, '#b89a70', s=0.14, dx=LH, dy=0.16),
+    L('◡', 0.80, '#4a2a12', s=0.46, dy=0.14, f='sym'),             # wooden prayer beads
+    L('・', 0.82, '#f2ad33', s=0.14, dy=0.3, glow=0.6),            # the amber guru bead
+    L('●', 0.96, '#d29a6a', s=0.4),                                # shaven head
+    L('・', 1.02, '#f4d0a8', s=0.14, dx=-0.08, dy=-0.08),          # light on the bare crown
+  ],
   'amazon': [
     L('人', 0.05, '#4a2a12', s=0.8, dy=0.14),                      # leather boots
     L('川', 0.24, '#8a5428', s=0.62, dy=0.16),                     # strip skirt (pteruges)
@@ -174,7 +193,7 @@ HERO_BODIES = {
     L('一', 1.10, '#c03020', s=0.4, dy=-0.04),                     # red headband
   ],
 }
-HERO_SPLIT = {'mage': 6, 'amazon': 10, 'hook': 9}
+HERO_SPLIT = {'mage': 6, 'amazon': 10, 'hook': 9, 'monk': 10}
 
 # --------------------------------------------------------------- MONSTERS
 MONSTERS = {
@@ -494,6 +513,20 @@ FALLEN = {
     L('●', 0.96, '#7e8a84', s=0.38),                                # face
     L('◓', 1.06, '#101216', s=0.44),                                # hood
     L('‥', 1.10, GHOST, s=0.3, dy=0.1, glow=1.4),
+  ],
+  'fallen_monk': [      # the Monk: robe bleached to rags, wraps grave-stained, the beads glowing green
+    L('〜', 0.02, '#4a5a2a', s=0.9, dy=0.32, glow=0.6, shadow=0),
+    L('人', 0.05, '#221a16', s=0.66, dy=0.14),                      # legs
+    L('凵', 0.26, '#6a4a2a', s=0.92, dy=0.1),                       # the robe, faded
+    L('彡', 0.30, '#3a2a1a', s=0.5, dy=0.36),                       # tatters
+    L('大', 0.60, '#7e8a84', s=1.04, dy=-0.02),                     # ashen arms
+    L('ノ', 0.64, '#8a6a3a', s=0.62, dy=0.08),                      # the shoulder drape
+    L('●', 0.70, '#8a8a74', s=0.24, dx=R, dy=0.16),                 # stained wraps
+    L('●', 0.70, '#8a8a74', s=0.24, dx=LH, dy=0.16),
+    L('◡', 0.80, '#2a3a2a', s=0.5, dy=0.14, f='sym'),               # beads
+    L('・', 0.82, GHOST, s=0.14, dy=0.32, glow=1.2),                # the guru bead, gone green
+    L('●', 0.96, '#7e8a84', s=0.42),                                # grey shaven head
+    L('‥', 1.04, GHOST, s=0.3, dy=0.1, glow=1.4),
   ],
 }
 FALLEN['revenant'] = FALLEN['fallen_warrior']   # the codex entry (and any Revenant without a hero)
