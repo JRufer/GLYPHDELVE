@@ -17,7 +17,7 @@ local SECT = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, {
 
 -- button -> key, per screen
 local MAP = {
-  play = { a = "space", x = "i", y = "f", b = "escape", start = "escape", back = "c" },
+  play = { a = "space", b = "f", x = "ctx", y = "i", start = "escape", back = "c" },   -- ctx: hook or throw (main.lua)
   menu = { a = "return", b = "escape", x = "x", start = "escape", back = "escape" },
   title = { a = "return", start = "return" },
   over = { a = "return", start = "return", b = "return" },

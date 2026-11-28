@@ -61,6 +61,9 @@ local function build(ctx)
   local list
   if ctx.mode == "play" then
     list = { { "ACT", "space", C.yellow }, { "FIRE", "f", C.orange }, { "BAG", "i", C.cyan }, { "MENU", "escape", C.grey } }
+    -- a fifth button, only while there's something for it: HOOK (a grappling hook in the
+    -- bag) or THROW (the Warrior's daggers while a bow is readied). Above FIRE.
+    if ctx.extra then list[5] = { ctx.extra, "ctx", C.steel } end
   elseif ctx.mode == "menu" then
     list = { { "OK", "return", C.yellow }, { "BACK", "escape", C.grey } }
     if ctx.inv then list[3] = { "DROP", "x", C.red } end
@@ -75,7 +78,7 @@ local function build(ctx)
   btns[#btns + 1] = { kind = "opt", x = ww / 2, y = wh - sb - ph * 0.5 - 3, w = ph * 2.6, h = ph,
     r = ph * 0.5, label = math.floor(T.opacity * 100 + 0.5) .. "%" }
   -- primary action sits closest to the thumb
-  local spots = { { bx, by }, { bx, by - 2.15 * r }, { bx - 2.15 * r, by }, { bx - 2.15 * r, by - 2.15 * r } }
+  local spots = { { bx, by }, { bx, by - 2.15 * r }, { bx - 2.15 * r, by }, { bx - 2.15 * r, by - 2.15 * r }, { bx, by - 4.3 * r } }
   for i, b in ipairs(list) do
     btns[#btns + 1] = { kind = "btn", label = b[1], key = b[2], col = b[3], rep = b[4], x = spots[i][1], y = spots[i][2], r = r }
   end

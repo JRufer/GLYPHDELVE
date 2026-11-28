@@ -1772,6 +1772,18 @@ function Game.hookRange() return (G and G.p and Game.relic("barbline")) and Game
 Game.GRAPPLE_STUN = 2
 local HOOK_LAND_BAD = { lava = true, trap = true, web = true, door = true, surf = true }
 function Game.hookHeavy(m) return m.def.heavy or m.def.ai == "boss" end   -- heavy: a flag on the D.monsters row
+-- the context action: touch's extra button and the controller's X. "g" when a
+-- grappling hook can be thrown, "t" when the Warrior has daggers but FIRE would shoot
+-- his readied bow. withHook: count The Hook's Silver Grapple too (his FIRE already
+-- throws it, so touch doesn't repeat it). Returns key, button label, or nil.
+function Game.extraAction(withHook)
+  if not G or not G.p or G.dead or G.won then return nil end
+  local p = G.p
+  if has("hook") or (withHook and p.grapple) then return "g", "HOOK" end
+  if Game.hero().throws and p.bow and ((p.weapon and p.weapon.id == "dagger") or has("dagger")) then return "t", "THROW" end
+  return nil
+end
+
 function Game.grapple(it, target)
   if Game.locked() then return false end
   if G.dead or G.won or G.aim then return false end
