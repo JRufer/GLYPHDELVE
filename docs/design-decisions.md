@@ -85,6 +85,7 @@ This document captures the deliberate design decisions governing how **GLYPHDELV
 - **Why**: Game rules and menu navigation remain 100% input-agnostic. Furthermore, the UI dynamically switches active prompts and overlays based on the last input device used:
   - Connecting or pressing a controller button immediately hides the on-screen touch controls and updates menu footers to controller prompts (`A`, `B`, `X`, `Y`).
   - Touching the screen immediately re-enables the touch controls.
+  - **Every keyboard action has a touch and controller path.** In play the controller maps A act/wait, B fire, X hook or throw, Y bag, Start menu, Back codex. On touch, a fifth button appears above FIRE only while it has a job (`Game.extraAction`): **HOOK** while a grappling hook is in the bag, **THROW** while the Warrior has daggers but a readied bow (otherwise FIRE already throws them). Both send the virtual key `ctx`.
   - Pressing a physical keyboard key on desktop hides the touch overlay (while ignoring Android's hardware Back key, which arrives as `"escape"`).
 
 ### 4.2 Deliberate Hold-to-Walk Cadence on Touch & Controller

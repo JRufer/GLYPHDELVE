@@ -318,7 +318,7 @@ local function openPause()
     for i = #items, 1, -1 do if items[i].label == "Fullscreen" then table.remove(items, i) end end
   end
   openMenu { title = "Paused", hint = "", items = items,
-    foot = P.active and "Stick move  A act/wait  X bag  Y fire  Back codex"
+    foot = P.active and "Stick move  A act/wait  B fire  X hook/throw  Y bag  Back codex"
       or T.enabled and "Pad move  ACT interact  hold WAIT rest  BAG items"
       or "Arrows/WASD move  Space wait  E interact  I bag  F fire  T throw  G hook  C codex" }
 end
@@ -1316,6 +1316,9 @@ local function handleKey(key, isrepeat)
     elseif key == "f" then Game.fire()
     elseif key == "t" then Game.throw()
     elseif key == "g" then Game.grapple()
+    elseif key == "ctx" then   -- touch's HOOK/THROW button, the controller's X
+      local k = Game.extraAction(true) or "g"
+      if k == "t" then Game.throw() else Game.grapple() end
     elseif key == "c" then openCodex()
     elseif key == "escape" then openPause() end
   elseif state == "over" then
@@ -1359,6 +1362,10 @@ end
 
 touchCtx = function()
   if menu then return { mode = "menu", inv = menu.inv, sliders = menu.sliders } end
+  if state == "play" then
+    local k, label = Game.extraAction()
+    return { mode = state, extra = k and label or nil }
+  end
   return { mode = state }
 end
 T.press = handleKey

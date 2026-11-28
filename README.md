@@ -80,11 +80,15 @@ title screen.
 | Space / E | Wait a turn, catch your breath, brace a shield, pick up, descend stairs |
 | I | Bag (Enter use/equip, X drop) |
 | F | Fire bow at the nearest visible foe |
+| G | Throw a grappling hook |
+| T | Throw daggers (Warrior) |
 | C | Codex |
 | Esc | Pause |
 | F11 | Fullscreen |
 
-A gamepad works too (d-pad, A, B, X = bag, Y = fire).
+A gamepad works too: stick or d-pad to move, A act/wait, B fire, X grappling hook or throw daggers, Y bag, Start menu, Back codex.
+
+On touch, a **HOOK** button appears above FIRE while you carry a grappling hook, and a **THROW** button while the Warrior has daggers but a bow readied.
 
 Things worth knowing:
 

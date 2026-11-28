@@ -349,6 +349,26 @@ return function(save)
     Game.FIST_CRIT = crit0
     G.mons, G.monAt = {}, {}
   end
+  -- the context action (touch HOOK/THROW, controller X): a grappling hook in the bag,
+  -- or the Warrior's daggers while his bow is readied; The Hook's grapple only for X
+  do
+    G.mons, G.monAt = {}, {}
+    fresh(1, "warrior")
+    p.bow = nil
+    assert(Game.extraAction() == nil, "no hook, no bow: nothing for the extra button")
+    local hk = Game.newItem("hook"); p.bag[#p.bag + 1] = hk
+    local k, label = Game.extraAction()
+    assert(k == "g" and label == "HOOK", "a grappling hook in the bag: HOOK")
+    for i, it in ipairs(p.bag) do if it == hk then table.remove(p.bag, i) break end end
+    local bow = Game.newItem("bow"); p.bag[#p.bag + 1] = bow; bow.eq = true; p.bow = bow
+    assert(Game.extraAction() == nil, "a bow but no daggers: nothing")
+    p.bag[#p.bag + 1] = Game.newItem("dagger")
+    assert(Game.extraAction() == "t", "the Warrior with daggers and a readied bow: THROW")
+    G.mons, G.monAt = {}, {}
+    fresh(1, "hook")
+    assert(Game.extraAction() == nil and Game.extraAction(true) == "g", "The Hook: FIRE throws his grapple; X still does")
+    G.mons, G.monAt = {}, {}
+  end
   -- Level up: the blast knocks every foe in sight one square back from the hero
   G.mons, G.monAt = {}, {}
   sx, sy = fresh()
