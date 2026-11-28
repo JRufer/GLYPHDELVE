@@ -905,9 +905,19 @@ function NEWT.draw(G, t, x, y, b, mem, pdist, biome, h)
   elseif t == "altar" then
     baseFloor(biome, x, y, h, b)
     local cold = G.used[Gen.idx(G.map, x, y)]
-    put("T", x, y, 0.3, ALTAR_DARK, b * 0.8)
-    put("T", x, y, 0.9, cold and C.dgrey or C.red, b)
-    if not mem and not cold then put("*", x, y, 1.7 + 0.15 * math.sin(tm * 2.4), C.red, 1, 0.7, 1, 0.8) end
+    if R.detailed and STK.terrain.altar then   -- the stacked altar (tools/glyph_designs.py)
+      drawStack(STK.terrain[cold and "altar_cold" or "altar"], x, y, 0, b, (mem or cold) and nil or OPT_G)
+      if not mem and not cold then   -- faint embers drifting up off the slab
+        for i = 0, 1 do
+          local f = (tm * 0.3 + i * 0.5 + h * 0.13) % 1
+          put(".", x + 0.16 * math.sin(tm * 1.7 + i * 3 + h), y + 0.1 - 0.15 * f, 0.62 + 0.8 * f, C.ember, 1, 0.45, (1 - f) * 0.7, 0.8)
+        end
+      end
+    else
+      put("T", x, y, 0.3, ALTAR_DARK, b * 0.8)
+      put("T", x, y, 0.9, cold and C.dgrey or C.red, b)
+      if not mem and not cold then put("*", x, y, 1.7 + 0.15 * math.sin(tm * 2.4), C.red, 1, 0.7, 1, 0.8) end
+    end
   elseif t == "camp" then
     baseFloor(biome, x, y, h, b)
     stoneRing(x, y, h, math.max(b, 0.5), true)
@@ -920,8 +930,12 @@ function NEWT.draw(G, t, x, y, b, mem, pdist, biome, h)
     end
   elseif t == "grave" then
     baseFloor(biome, x, y, h, b)
-    put("_", x, y + 0.15, 0.06, C.dbrown, b, 1.1)
-    put("t", x, y - 0.1, 0.55, C.bone, b)
+    if R.detailed and STK.terrain.grave then   -- the stacked grave (tools/glyph_designs.py)
+      drawStack(STK.terrain.grave, x, y, 0, b, mem and nil or OPT_G)
+    else
+      put("_", x, y + 0.15, 0.06, C.dbrown, b, 1.1)
+      put("t", x, y - 0.1, 0.55, C.bone, b)
+    end
   elseif t == "plinth" then
     baseFloor(biome, x, y, h, b)
     put("=", x, y, 0.12, C.dsand, b * 0.8)
