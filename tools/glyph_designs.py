@@ -1115,6 +1115,46 @@ TERRAIN = {
     L('彡', 1.36, '#f5ead0', s=0.8, r=90),
     L('・', 0.30, '#ffd050', s=0.2, dx=0.3, dy=0.12, glow=0.6),
   ],
+  # Dark Altar: a black basalt slab on a two-step dais, blood pooled in a groove across
+  # it, a horned skull idol behind with burning red eyes, two bone candles, and a
+  # summoning ring smouldering on the floor. 'altar_cold' is the same once used: unlit.
+  'altar': [
+    L('◯', 0.02, '#7a0c16', s=1.3, f='sym', glow=0.7, shadow=0),   # summoning ring on the floor
+    L('◇', 0.03, '#a0141c', s=0.32, dy=0.46, f='sym', glow=0.6, shadow=0),  # a sigil at its foot
+    L('■', 0.06, '#18161a', s=1.02),                                # bottom step, obsidian
+    L('■', 0.18, '#211e24', s=0.86),                                # top step
+    L('■', 0.32, '#2a262e', s=0.72, dy=0.04),                       # the altar's block
+    L('■', 0.48, '#3c3740', s=0.8, dy=0.04),                        # the slab
+    L('●', 0.50, '#7a0a14', s=0.3, dx=0.1, dy=0.14, glow=0.4),      # blood pooled on the slab
+    L('●', 0.50, '#7a0a14', s=0.18, dx=-0.1, dy=0.04, glow=0.4),
+    L('●', 0.50, '#7a0a14', s=0.1, dx=-0.22, dy=0.2, glow=0.4),     # a spatter
+    L('・', 0.51, '#e8303a', s=0.14, dx=0.06, dy=0.1, glow=0.8),     # its wet shine
+    L('｜', 0.60, '#d8d0b8', s=0.3, dx=-0.4, dy=-0.16),             # bone candles
+    L('｜', 0.60, '#d8d0b8', s=0.3, dx=0.4, dy=-0.16),
+    L('●', 0.74, '#ff3a24', s=0.17, dx=-0.4, dy=-0.28, glow=1.3),   # their red flames
+    L('●', 0.74, '#ff3a24', s=0.17, dx=0.4, dy=-0.28, glow=1.3),
+    L('の', 0.78, '#6a5a4c', s=0.3, dx=-0.24, dy=-0.3, flip=True),  # ram horns, curling
+    L('の', 0.78, '#6a5a4c', s=0.3, dx=0.24, dy=-0.3),
+    L('●', 0.84, '#d8cfb6', s=0.32, dy=-0.26),                      # the skull
+    L('▼', 0.86, '#d8cfb6', s=0.26, dy=-0.14, f='sym'),             # its long jaw
+    L('‥', 0.90, '#ff2020', s=0.3, dy=-0.27, glow=1.4),             # its burning eyes
+  ],
+  'altar_cold': [
+    L('■', 0.06, '#18161a', s=1.02),
+    L('■', 0.18, '#211e24', s=0.86),
+    L('■', 0.32, '#2a262e', s=0.72, dy=0.04),
+    L('■', 0.48, '#3c3740', s=0.8, dy=0.04),
+    L('●', 0.50, '#3a1a16', s=0.3, dx=0.1, dy=0.14),                # dried blood
+    L('●', 0.50, '#3a1a16', s=0.18, dx=-0.1, dy=0.04),
+    L('●', 0.50, '#3a1a16', s=0.1, dx=-0.22, dy=0.2),
+    L('｜', 0.60, '#8a8478', s=0.3, dx=-0.4, dy=-0.16),             # snuffed candles
+    L('｜', 0.60, '#8a8478', s=0.3, dx=0.4, dy=-0.16),
+    L('の', 0.78, '#3e3632', s=0.3, dx=-0.24, dy=-0.3, flip=True),
+    L('の', 0.78, '#3e3632', s=0.3, dx=0.24, dy=-0.3),
+    L('●', 0.84, '#8a8478', s=0.32, dy=-0.26),
+    L('▼', 0.86, '#8a8478', s=0.26, dy=-0.14, f='sym'),
+    L('‥', 0.90, '#1a1416', s=0.3, dy=-0.27),                       # dead eyes
+  ],
   'tablet': [
     L('口', 0.06, '#5a5860', s=0.7),
     L('口', 0.40, '#6c6a72', s=0.66),
