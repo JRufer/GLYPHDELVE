@@ -930,8 +930,12 @@ function NEWT.draw(G, t, x, y, b, mem, pdist, biome, h)
     end
   elseif t == "grave" then
     baseFloor(biome, x, y, h, b)
-    put("_", x, y + 0.15, 0.06, C.dbrown, b, 1.1)
-    put("t", x, y - 0.1, 0.55, C.bone, b)
+    if R.detailed and STK.terrain.grave then   -- the stacked grave (tools/glyph_designs.py)
+      drawStack(STK.terrain.grave, x, y, 0, b, mem and nil or OPT_G)
+    else
+      put("_", x, y + 0.15, 0.06, C.dbrown, b, 1.1)
+      put("t", x, y - 0.1, 0.55, C.bone, b)
+    end
   elseif t == "plinth" then
     baseFloor(biome, x, y, h, b)
     put("=", x, y, 0.12, C.dsand, b * 0.8)

@@ -1155,6 +1155,25 @@ TERRAIN = {
     L('▼', 0.86, '#8a8478', s=0.26, dy=-0.14, f='sym'),
     L('‥', 0.90, '#1a1416', s=0.3, dy=-0.27),                       # dead eyes
   ],
+  # Grave: where a fallen hero lies (game.lua FALLEN). A heaped mound of dug earth,
+  # a weathered round-topped headstone carved with a cross, the dead hero's sword
+  # driven into the mound, and a sick green mist seeping from the soil.
+  'grave': [
+    L('〜', 0.03, GHOST, s=0.46, dx=-0.18, dy=0.36, glow=0.8, shadow=0),  # grave-mist seeping out
+    L('〜', 0.03, GHOST, s=0.36, dx=0.26, dy=0.3, glow=0.8, shadow=0),
+    L('●', 0.06, '#2e2216', s=0.56, dy=0.26),                       # the mound, heaped long
+    L('●', 0.08, '#3a2a1c', s=0.56, dy=0.08),
+    L('■', 0.18, '#4e4c56', s=0.42, dy=-0.3),                       # the headstone
+    L('■', 0.38, '#5c5a64', s=0.42, dy=-0.3),
+    L('■', 0.56, '#6a6872', s=0.42, dy=-0.3),
+    L('●', 0.66, '#76747e', s=0.42, dy=-0.38),                      # its rounded top
+    L('十', 0.70, '#34323a', s=0.2, dy=-0.34),                      # the carved cross
+    L('・', 0.71, '#5a8a4a', s=0.14, dx=-0.15, dy=-0.2),            # moss
+    L('・', 0.71, '#4a7a3a', s=0.1, dx=0.14, dy=-0.44),
+    L('丨', 0.28, '#9a9aa2', s=0.4, dx=0.28, dy=0.16, r=20),        # the dead hero's sword, driven in
+    L('一', 0.44, '#7a5a30', s=0.22, dx=0.31, dy=0.1, r=20),        # its crossguard
+    L('●', 0.52, '#c8a040', s=0.09, dx=0.32, dy=0.06, glow=0.3),    # pommel
+  ],
   'tablet': [
     L('口', 0.06, '#5a5860', s=0.7),
     L('口', 0.40, '#6c6a72', s=0.66),
