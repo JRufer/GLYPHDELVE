@@ -109,6 +109,8 @@ D.items = {
   bandolier = {name="Bandolier",     g="=", col=C.brown,  kind="relic", hero="warrior", desc="Thrown daggers stoke your Fury, and a dagger thrown while Berserk pins the foe for {PIN_TURNS} turns"},
   barbline  = {name="Barbed Line",   g="J", col=C.steel,  kind="relic", hero="hook",    desc="The grapple reaches {BARB_RANGE} tiles instead of {HOOK_RANGE}"},
   reel      = {name="Reel Strike",   g="!", col=C.steel,  kind="relic", hero="hook",    desc="The critical after a pull deals triple damage instead of double"},
+  ironpalm  = {name="Iron Palm",     g="=", col=C.gold,   kind="relic", hero="monk",    desc="A foe your fists drive into something solid takes {PALM_SLAM} instead of {FIST_SLAM}"},
+  crane     = {name="Crane Feather", g="~", col=C.cream,  kind="relic", hero="monk",    desc="{CRANE_CRIT}% of your bare-handed blows are critical instead of {FIST_CRIT}%"},
   -- enchantments: rare. Taken on pickup (no bag slot) and kept for the run. Each imbues
   -- whatever you strike with (blade, arrows, wand bolts, thrown daggers, the grapple) with
   -- its element: a foe it touches takes damage every turn after. Hold any number of
@@ -156,7 +158,7 @@ D.loot = {
   {"mace",2,4},{"bow",3,1},{"wand",2,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
   {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
   -- relics (each hero only rolls its own; all but the Mana Vessel once per run)
-  {"focus",2,2},{"vessel",3,2},{"huntknife",3,2},{"bandolier",3,2},{"barbline",2,2},{"reel",2,2},
+  {"focus",2,2},{"vessel",3,2},{"huntknife",3,2},{"bandolier",3,2},{"barbline",2,2},{"reel",2,2},{"ironpalm",3,2},{"crane",2,2},
   -- enchantments: rare (and never one you already hold). The Pedlar sometimes has one too
   {"ench_fire",1,2},{"ench_poison",1,2},{"ench_shock",1,3},
 }
@@ -174,6 +176,10 @@ D.heroes = {
     desc = "Strong and quick to shoot. Starts with a +1 bow and 6 arrows" },
   { id = "hook", name = "The Hook", hp = 16, en = 3, kit = { "sword", "grapple" }, main = "sword", grapple = true,
     desc = "Lean, with forged silver arms. His grapple stuns and drags foes onto his sword for a critical" },
+  -- fists: bare-handed (no weapon readied) he hits for FIST_DMG, may land a critical,
+  -- and every blow knocks the foe back a square (two on a critical). See game.lua FISTS
+  { id = "monk", name = "Monk", hp = 18, en = 3, kit = {}, fists = true,
+    desc = "Fights bare-handed. Every blow drives foes back a square, two on a critical, and slams them into walls" },
 }
 D.heroById = {}
 for _, h in ipairs(D.heroes) do D.heroById[h.id] = h end

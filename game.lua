@@ -188,7 +188,7 @@ local function addItem(it)
   if #p.bag >= Game.bagCap() then return false end
   p.bag[#p.bag + 1] = it
   G.save.codex[it.id] = true
-  if it.id == "dagger" then
+  if it.id == "dagger" and not Game.hero().fists then   -- the Monk keeps his hands free
     if not p.dagger then it.eq = true; p.dagger = it end
     if not p.weapon then it.eq = true; p.weapon = it end
   end
@@ -441,7 +441,7 @@ end
 
 function Game.hero() return D.heroById[G.hero or "warrior"] end
 
--- hero: "warrior" (default), "mage", "amazon" or "hook" (D.heroes)
+-- hero: "warrior" (default), "mage", "amazon", "hook" or "monk" (D.heroes)
 function Game.newRun(save, level, hero)
   local lg = save.legacy
   local h = D.heroById[hero or "warrior"] or D.heroes[1]
@@ -646,6 +646,20 @@ Game.springSnare = springSnare
 -- damage (to both monsters) and a 1-turn stun. Landing on lava sears it, a web
 -- tangles it, a trap or a set snare springs on it. Heavy foes don't budge.
 Game.KNOCK, Game.KNOCK_SLAM = 2, 3
+-- FISTS: the Monk, bare-handed. A punch rolls FIST_DMG (plus half his level), costs 1
+-- energy, and FIST_CRIT in a hundred land as a critical (double damage, CRITICAL, a
+-- critical for the kill cam; CRANE_CRIT with the Crane Feather). Every punch that
+-- doesn't kill knocks the foe back FIST_KNOCK tile, FIST_KNOCK_CRIT on a critical (or
+-- a First Strike on an unaware foe). Driven into a wall, a pillar, a shut door or
+-- another foe it stops dead: FIST_SLAM damage (PALM_SLAM with the Iron Palm), to both
+-- foes, and a 1-turn stun. Heavy foes and bosses are not moved.
+Game.FIST_DMG = { 3, 5 }
+Game.FIST_CRIT, Game.CRANE_CRIT = 15, 30
+Game.FIST_KNOCK, Game.FIST_KNOCK_CRIT = 1, 2
+Game.FIST_SLAM, Game.PALM_SLAM = 3, 6
+function Game.fists() return G and G.p and Game.hero().fists and not G.p.weapon or false end
+function Game.fistCrit() return Game.relic("crane") and Game.CRANE_CRIT or Game.FIST_CRIT end
+function Game.fistSlam() return Game.relic("ironpalm") and Game.PALM_SLAM or Game.FIST_SLAM end
 Game.STUN_CHANCE, Game.STUN_TURNS = 0.35, 2            -- a stunning weapon's hit
 -- what foes do to the hero
 Game.MON_SHOT_HIT = 0.7                                -- chance a foe's ranged shot lands
@@ -656,10 +670,12 @@ Game.SPORE_SLOW = 4                                    -- turns slowed by spores
 Game.FOOD_FILLS, Game.MEDICINE_HEAL, Game.DEW_TURNS = 750, 14, 20   -- hunger removed, health restored, turns of regeneration
 Game.LUNGE_T = 0.12   -- seconds an attack lunge lasts (render.lua draws it from the same figure)
 Game.LOW_DUR = 8      -- durability at which gear warns and the HUD marks it
-local function knockBack(m, dx, dy)
+-- dist tiles (Game.KNOCK), slam damage on a collision (Game.KNOCK_SLAM)
+local function knockBack(m, dx, dy, dist, slam)
   if Game.hookHeavy(m) then Game.fx.float(m.x, m.y - 0.6, "UNMOVED", C.grey) return end
   local p = G.p
-  for _ = 1, Game.KNOCK do
+  slam = slam or Game.KNOCK_SLAM
+  for _ = 1, dist or Game.KNOCK do
     local nx, ny = m.x + dx, m.y + dy
     local t = tile(nx, ny)
     local o = monAt(nx, ny)
@@ -667,8 +683,8 @@ local function knockBack(m, dx, dy)
       if t == "crack" then Game.breakCrack(nx, ny) end   -- a hollow wall gives way under the slam
       Game.fx.float(m.x, m.y - 0.6, "SLAM", C.orange)
       Game.fx.shake(3)
-      local dead = hurtMon(m, Game.KNOCK_SLAM, true)
-      if o and o.hp > 0 then hurtMon(o, Game.KNOCK_SLAM, true) end
+      local dead = hurtMon(m, slam, true)
+      if o and o.hp > 0 then hurtMon(o, slam, true) end
       if not dead then m.stun = math.max(m.stun, 1) end
       return
     end
@@ -722,18 +738,24 @@ local function attack(m, dx, dy, crit)
   local wd = w and D.items[w.id]
   local cost = (crit or Game.berserk()) and 0 or (wd and wd.en or 1)
   local fierce = Game.berserk() and Game.BERSERK_DMG or 0
+  local fists = not w and Game.hero().fists   -- the Monk, bare-handed
+  -- a critical punch: rolled once, on the foe struck (not on The Hook's follow-through)
+  local fistCrit = fists and not crit and m.awake and rnd(100) <= Game.fistCrit()
+  local unaware = not m.awake
   p.lunge = { dx = dx, dy = dy, t = Game.LUNGE_T }
-  hitCtx = { kind = "melee", weapon = w and w.id, dx = dx, dy = dy }
+  hitCtx = { kind = "melee", weapon = w and w.id or (fists and "fists"), dx = dx, dy = dy }
   local tired = p.en < cost
   if tired then msg("Too tired to strike well. Wait to catch your breath") else p.en = p.en - cost end
   p.attacked = true
   p.sneak = false -- steel on bone is not quiet
   local function roll(target)
-    local dmg = wd and rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) or rnd(1, 2)
+    local dmg = wd and rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) or (fists and rnd(Game.FIST_DMG[1], Game.FIST_DMG[2])) or rnd(1, 2)
     dmg = dmg + math.floor((p.lv - 1) / 2) + (Game.hero().melee or 0) + fierce
     if tired then dmg = math.max(1, math.floor(dmg / 2)) end
     if crit and target == m then
       dmg = dmg * (Game.relic("reel") and 3 or 2); Game.fx.float(target.x, target.y - 0.9, "CRITICAL", C.gold)
+    elseif fistCrit and target == m then
+      dmg = dmg * 2; Game.fx.float(target.x, target.y - 0.9, "CRITICAL", C.gold)
     elseif not target.awake then
       if wd and w.id == "dagger" then dmg = dmg * 3; Game.fx.float(target.x, target.y - 0.6, "SNEAK", C.yellow)
       else dmg = dmg * 2; Game.fx.float(target.x, target.y - 0.6, "FIRST STRIKE", C.yellow) end
@@ -752,9 +774,13 @@ local function attack(m, dx, dy, crit)
       if o then hurtMon(o, roll(o)) end
     end end
   else
-    critHit = crit or false
+    critHit = crit or fistCrit or false
     local dead = hurtMon(m, roll(m))
     critHit = false
+    -- the Monk's fists drive the foe back: a square, two on a critical
+    if not dead and fists then
+      knockBack(m, dx, dy, (fistCrit or unaware) and Game.FIST_KNOCK_CRIT or Game.FIST_KNOCK, Game.fistSlam())
+    end
     if not dead and wd and wd.stun and rnd() < Game.STUN_CHANCE then m.stun = Game.STUN_TURNS; Game.fx.float(m.x, m.y - 0.6, "STUN", C.cyan) end
     if not dead and wd and wd.knock then knockBack(m, dx, dy) end
     if wd and wd.reach then
@@ -2856,7 +2882,7 @@ function Game.recordEcho()
     item = best and { id = best.id, plus = best.plus or 0, n = (D.items[best.id].stack and best.n) or 1 } or nil }
 end
 local ECHO_WAY = { mage = { ai = "ranged", shot = "*" }, amazon = { ai = "ranged", shot = "-" },
-  warrior = { ai = "ranged", shot = "!" }, hook = { ai = "melee", fast = true } }
+  warrior = { ai = "ranged", shot = "!" }, hook = { ai = "melee", fast = true }, monk = { ai = "melee", fast = true } }
 function Game.setupEcho(nextFree)
   local e = G.save.echo and G.save.echo[G.level or 1]
   if not e or e.depth ~= G.depth then return end

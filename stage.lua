@@ -31,6 +31,7 @@ local GEAR0 = {                          -- the companions' kit (the winner wear
   mage = { hero = "mage", weapon = { id = "dagger" }, wand = { id = "wand" } },
   amazon = { hero = "amazon", weapon = { id = "dagger" }, bow = { id = "bow" } },
   hook = { hero = "hook", weapon = { id = "sword" }, grapple = { id = "grapple" } },
+  monk = { hero = "monk" },
 }
 
 local sdf, idx, rows
@@ -510,16 +511,16 @@ function sets.campfire(spec, G)
   set.lights = { fireLight }
 
   -- the hero who won wears what they finished with; the others their usual kit.
-  -- The Mage and The Hook sit across the fire from the camera, the other two either side
+  -- The Mage, The Hook and the Monk sit across the fire from the camera, the other two either side
   local winner = G and G.p and G.p.hero or "warrior"
   local seats = { amazon = { FX - 1.55, FY + 0.2 }, mage = { FX - 0.55, FY - 1.15 }, hook = { FX + 0.85, FY - 1.05 },
-    warrior = { FX + 1.55, FY + 0.25 } }
-  local hero, order = {}, { "amazon", "mage", "hook", "warrior" }
+    warrior = { FX + 1.55, FY + 0.25 }, monk = { FX + 0.15, FY - 1.55 } }
+  local hero, order = {}, { "amazon", "mage", "hook", "warrior", "monk" }
   for i, id in ipairs(order) do
     local s = seats[id]
     local p = (id == winner and G and G.p) or GEAR0[id]
-    hero[id] = newActor(heroLayers(p), s[1], s[2], { phase = ({ 0.4, 2.1, 3.1, 4.0 })[i], face = -1 })
-    if id ~= "mage" and id ~= "hook" then newActor(log(0.85), s[1], s[2] + 0.3, { phase = 0 }) end   -- the fire screens the Mage
+    hero[id] = newActor(heroLayers(p), s[1], s[2], { phase = ({ 0.4, 2.1, 3.1, 4.0, 5.2 })[i], face = -1 })
+    if id ~= "mage" and id ~= "hook" and id ~= "monk" then newActor(log(0.85), s[1], s[2] + 0.3, { phase = 0 }) end   -- the fire screens the Mage
   end
   local embers = {}
   for i = 1, 7 do
@@ -528,7 +529,7 @@ function sets.campfire(spec, G)
   local talk = newActor({ L_("‥", 0.1, hex "#f4e4c8", 0, 0, 0.5, 0, 0) }, FX, FY, { phase = 0, shadow = false })
 
   local SUNX, SUNY = -1e3, -2e3
-  local listenTo = { warrior = "mage", mage = "warrior", amazon = "mage", hook = "warrior" }
+  local listenTo = { warrior = "mage", mage = "warrior", amazon = "mage", hook = "warrior", monk = "hook" }
   local sunDir = norm { -0.5, 0.03, -1 }
   local function target(tg)
     local a = tg[1]

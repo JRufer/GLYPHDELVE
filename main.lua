@@ -450,10 +450,16 @@ local function heroStatLines(h)
     end
   end
   if h.arrows then kit[#kit + 1] = h.arrows .. " Arrows" end
+  local melee = string.format("%s %d-%d%s", wd.name, mMin, mMax, mBon > 0 and (" (+" .. mBon .. ")") or "")
+  if h.fists then   -- the Monk: bare hands, knock-back
+    melee = string.format("Fists %d-%d (%d%% crit, knock-back)", Game.FIST_DMG[1], Game.FIST_DMG[2], Game.FIST_CRIT)
+    ranged = "None"
+    if #kit == 0 then kit[1] = "Bare hands" end
+  end
   return {
     { "Health", tostring(hp) .. ((lg.vigor or 0) > 0 and string.format(" (%d+%d)", h.hp, 4 * lg.vigor) or ""), C.red },
     { "Energy", tostring(en), C.yellow },
-    { "Melee",  string.format("%s %d-%d%s", wd.name, mMin, mMax, mBon > 0 and (" (+" .. mBon .. ")") or ""), C.white },
+    { "Melee",  melee, C.white },
     { "Ranged", ranged, C.cyan },
     { "Kit",    table.concat(kit, ", "), C.grey },
   }
@@ -536,7 +542,7 @@ function love.load()
       end
       return
     end
-    startRun(tonumber(os.getenv("GD_LEVEL") or "") or 1, os.getenv("GD_HERO")) -- GD_HERO=warrior|mage|amazon|hook
+    startRun(tonumber(os.getenv("GD_LEVEL") or "") or 1, os.getenv("GD_HERO")) -- GD_HERO=warrior|mage|amazon|hook|monk
     local dd = tonumber(os.getenv("GD_DEPTH") or "")
     if dd then Game.enter(dd); R.snapCam(G) end
     if os.getenv("GD_MANA") then G.p.mana = tonumber(os.getenv("GD_MANA")) end -- GD_MANA=n: charges left (Mage)

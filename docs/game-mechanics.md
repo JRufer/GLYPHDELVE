@@ -1,6 +1,6 @@
 # GLYPHDELVE: Game Mechanics — Heroes
 
-How the four playable heroes differ: what they start with, what only they can do, and the power-ups (relics) that grow their signature ability. Everything not listed here (hunger, energy, sneaking, shrines, the dungeon itself) works the same for all four and is covered in [gameplay-systems.md](gameplay-systems.md).
+How the five playable heroes differ: what they start with, what only they can do, and the power-ups (relics) that grow their signature ability. Everything not listed here (hunger, energy, sneaking, shrines, the dungeon itself) works the same for all five and is covered in [gameplay-systems.md](gameplay-systems.md).
 
 Data lives in `D.heroes` and `D.items` ([`data.lua`](../data.lua)); the rules are in [`game.lua`](../game.lua). The self-test ([`selftest.lua`](../selftest.lua)) checks every number in the "signature" and "relic" rows below.
 
@@ -16,19 +16,19 @@ Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max hea
 
 ## 2. At a glance
 
-| | **Warrior** | **Mage** | **Amazon** | **The Hook** |
-| :--- | :--- | :--- | :--- | :--- |
-| Max health | 20 | 12 | 24 | 16 |
-| Max energy | 3 | 3 | 3 | 3 |
-| Starting kit | Sword (main hand), Dagger (thrown) | Wand (off hand), Dagger (main hand) | Bow +1, 6 Arrows, Dagger | Sword (main hand), Silver Grapple (off hand, always) |
-| Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
-| Melee bonus | none | none | +1 damage on every melee hit | none (but a free critical after each pull) |
-| **F** does | Throws a dagger from the bag | Casts a magic bolt | Looses an arrow | Throws the grapple (so does **G**) |
-| Ranged damage (base) | 5–9 (`2.25x` dagger roll, always hits) | 3–6 (wand roll, always hits) | 4–7 (+1 bow roll, 85% hit chance) | none itself: stuns 2 turns, then a critical (2x) main-weapon hit on a foe it drags in |
-| Ranged resource | Daggers in bag (or solo dagger in hand) | Mana charges (3, 1 every 7 turns) | Arrows (starts with 6) | 1 energy per throw; the grapple never wears out |
-| Innate projectile recovery | **100%** of thrown daggers drop on kill | N/A (mana recharges over time) | **90%** chance per arrow shot to drop on kill | N/A (the grapple comes back on its line) |
-| Signature relic(s) | **Bandolier**: thrown daggers build Fury, and pin while Berserk | **Focus Crystal**: 1 charge every 5 turns; **Mana Vessel**: +1 max charge | **Huntress Knife**: arrows never miss | **Barbed Line**: grapple range 8; **Reel Strike**: triple-damage critical |
-| Main weapon upgrades (`main=`) | Sword +1 / +2 | **Wand +1 / +2** (adds to every bolt) | Bow +1 / +2 | Sword +1 / +2 |
+| | **Warrior** | **Mage** | **Amazon** | **The Hook** | **Monk** |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Max health | 20 | 12 | 24 | 16 | 18 |
+| Max energy | 3 | 3 | 3 | 3 | 3 |
+| Starting kit | Sword (main hand), Dagger (thrown) | Wand (off hand), Dagger (main hand) | Bow +1, 6 Arrows, Dagger | Sword (main hand), Silver Grapple (off hand, always) | Bare hands (no weapon) |
+| Also starts with | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine | 2 Food, 1 Medicine |
+| Melee bonus | none | none | +1 damage on every melee hit | none (but a free critical after each pull) | Fists 3–5, 15% critical; every punch knocks back 1 tile (2 on a critical) |
+| **F** does | Throws a dagger from the bag | Casts a magic bolt | Looses an arrow | Throws the grapple (so does **G**) | Nothing of his own (a found bow works) |
+| Ranged damage (base) | 5–9 (`2.25x` dagger roll, always hits) | 3–6 (wand roll, always hits) | 4–7 (+1 bow roll, 85% hit chance) | none itself: stuns 2 turns, then a critical (2x) main-weapon hit on a foe it drags in | none |
+| Ranged resource | Daggers in bag (or solo dagger in hand) | Mana charges (3, 1 every 7 turns) | Arrows (starts with 6) | 1 energy per throw; the grapple never wears out | none |
+| Innate projectile recovery | **100%** of thrown daggers drop on kill | N/A (mana recharges over time) | **90%** chance per arrow shot to drop on kill | N/A (the grapple comes back on its line) | N/A |
+| Signature relic(s) | **Bandolier**: thrown daggers build Fury, and pin while Berserk | **Focus Crystal**: 1 charge every 5 turns; **Mana Vessel**: +1 max charge | **Huntress Knife**: arrows never miss | **Barbed Line**: grapple range 8; **Reel Strike**: triple-damage critical | **Iron Palm**: slams hit for 6; **Crane Feather**: 30% critical |
+| Main weapon upgrades (`main=`) | Sword +1 / +2 | **Wand +1 / +2** (adds to every bolt) | Bow +1 / +2 | Sword +1 / +2 | none (his fists; the Pedlar has no main weapon for him) |
 
 Every hero's main weapon comes in **+1** and **+2** versions; the plus adds to every hit. Each Pedlar always stocks a **+1** of the hero's own main weapon (a **Wand +1** for the Mage), and one time in ten a **+2** instead, at a very high price. In the wild +2s are very rare (3%, 8% from gilded chests). Only the Mage ever finds a wand, and a found one is always at least +1. Details in [gameplay-systems.md](gameplay-systems.md).
 
@@ -52,7 +52,7 @@ Fights with a main weapon in close combat while hurling daggers from his bag as 
 | Stat | Value |
 | :--- | :--- |
 | Max health / energy | 20 / 3 |
-| Starting kit | Sword (readied, main hand), Dagger (in bag, projectile), 2 Food, 1 Medicine |
+| Starting kit | Sword (readied, main hand), Dagger (in bag, projectile), 2 Food, 1 Medicine | Bare hands (no weapon) |
 | `D.heroes` flags | `throws = true` |
 
 ### Signature: thrown daggers & main-weapon pairing
@@ -90,7 +90,7 @@ Frail, with a ranged attack that costs nothing to carry but has to recharge.
 | Max health / energy | 12 / 3 |
 | Mana charges | 3 (`mana = 3`) |
 | Recharge | 1 charge every 7 turns (`Game.MANA_RECHARGE = 7`) |
-| Starting kit | Wand (readied, off hand), Dagger (readied, main hand), 2 Food, 1 Medicine |
+| Starting kit | Wand (readied, off hand), Dagger (readied, main hand), 2 Food, 1 Medicine | Bare hands (no weapon) |
 
 ### Two hands
 - The **Wand** is held in the off hand (slot `wand`), her melee weapon in the main hand (slot `weapon`). Any melee weapon works alongside it: dagger, sword, axe, spear, mace.
@@ -119,8 +119,8 @@ The toughest hero, strongest in melee, and an archer from the first turn.
 | Stat | Value |
 | :--- | :--- |
 | Max health / energy | 24 / 3 |
-| Melee bonus | +1 damage on every melee hit (`melee = 1`) |
-| Starting kit | Bow +1 (readied), 6 Arrows, Dagger (readied), 2 Food, 1 Medicine |
+| Melee bonus | +1 damage on every melee hit (`melee = 1`) | Fists 3–5, 15% critical; every punch knocks back 1 tile (2 on a critical) |
+| Starting kit | Bow +1 (readied), 6 Arrows, Dagger (readied), 2 Food, 1 Medicine | Bare hands (no weapon) |
 
 The Dagger is there so she has a melee weapon; she cannot throw it.
 
@@ -139,7 +139,7 @@ A lean delver with forged silver arms, who fights by dragging foes onto his swor
 | Stat | Value |
 | :--- | :--- |
 | Max health / energy | 16 / 3 |
-| Starting kit | Sword (readied, main hand), Silver Grapple (off hand, always), 2 Food, 1 Medicine |
+| Starting kit | Sword (readied, main hand), Silver Grapple (off hand, always), 2 Food, 1 Medicine | Bare hands (no weapon) |
 | `D.heroes` flags | `grapple = true` |
 
 ### Signature: the Silver Grapple
@@ -150,6 +150,32 @@ A lean delver with forged silver arms, who fights by dragging foes onto his swor
 - **The follow-through**: a foe dragged into reach is struck at once with his main weapon for a **critical**: double damage, no energy cost, "CRITICAL" over the foe. It counts as a critical for the kill cam (like a First Strike), so it can roll a slow-motion kill.
 - **Heavy foes** (Ogres, Colossi) and **bosses** can't be moved: as with the plain hook, he is hauled to them instead. They are only staggered for **1 turn** (so a boss can't be stun-locked), but he still lands the free **critical** follow-through with his sword the moment he arrives beside them.
 - He never finds the plain **Grappling Hook** in loot (`nothero = "hook"` on that item); his own is better.
+
+---
+
+## 7b. Monk
+
+A shaven-headed fighter in a saffron robe who needs no weapon: his fists drive foes back into the walls.
+
+| Stat | Value |
+| :--- | :--- |
+| Max health / energy | 18 / 3 |
+| Starting kit | none: bare hands, 2 Food, 1 Medicine |
+| `D.heroes` flags | `fists = true` |
+
+### Signature: bare-knuckle fighting (`Game.fists()`, FISTS in `game.lua`)
+- **Only bare-handed.** With no weapon readied (`p.weapon == nil`) a punch rolls **3–5** (`Game.FIST_DMG`) plus half his level, for 1 energy (any other hero's bare hands hit 1–2). He can still ready any weapon he finds; then he fights like anyone else, with no knock-back. Picked-up daggers don't jump to his hand the way they do for the others.
+- **Criticals.** **15%** of punches on a foe that sees him coming (`Game.FIST_CRIT`) are **critical**: double damage, CRITICAL over the foe, and a critical for the kill cam. A First Strike on an unaware foe (already double) counts as a critical too.
+- **Knock-back.** Every punch that doesn't kill drives the foe **1 tile** straight back along the blow (`Game.FIST_KNOCK`), **2 tiles** on a critical (`Game.FIST_KNOCK_CRIT`). It uses the Maul's knock-back, so landing on lava sears, a web tangles, and a trap or a set snare springs.
+- **Slams.** If a wall, a pillar, a boulder, a shut door or another foe is in the way, the foe stops there and takes **3** extra damage (`Game.FIST_SLAM`) and is stunned 1 turn; a foe it is driven into takes the same 3. A cracked wall gives way.
+- **Heavy foes** (Ogres, Colossi) and **bosses** don't budge ("UNMOVED"), but still take the punch.
+- The HUD shows **Fists 3-5** in the equipment list while his hands are free.
+
+### Relics
+| Relic | Effect | Limit |
+| :--- | :--- | :--- |
+| **Iron Palm** | Slams deal **6** instead of 3 (`Game.PALM_SLAM`). | One per run |
+| **Crane Feather** | **30%** of bare-handed punches are critical instead of 15% (`Game.CRANE_CRIT`). | One per run |
 
 ---
 
@@ -171,11 +197,13 @@ Relics are items of `kind = "relic"`:
 | Huntress Knife | Amazon (arrows never miss) | 3 | 2 |
 | Barbed Line | The Hook (grapple range 8) | 2 | 2 |
 | Reel Strike | The Hook (the pull's critical is triple damage) | 2 | 2 |
+| Iron Palm | Monk (slams deal 6) | 3 | 2 |
+| Crane Feather | Monk (30% critical punches) | 2 | 2 |
 
 (For comparison: Food has weight 10, a Sword 3, each charm 1.)
 
 ### Enchantments (every hero)
-Not relics: any hero can find or buy them, they use no slot, and one of each element can be held. They ride on each hero's own attack: the Warrior's blade and thrown daggers (and his rage), the Mage's bolts, the Amazon's arrows, The Hook's sword and grapple. Full rules in *Enchantments* in [gameplay-systems.md](gameplay-systems.md).
+Not relics: any hero can find or buy them, they use no slot, and one of each element can be held. They ride on each hero's own attack: the Warrior's blade and thrown daggers (and his rage), the Mage's bolts, the Amazon's arrows, The Hook's sword and grapple, the Monk's fists. Full rules in *Enchantments* in [gameplay-systems.md](gameplay-systems.md).
 
 ## 9. Technical reference
 
@@ -186,11 +214,12 @@ Not relics: any hero can find or buy them, they use no slot, and one of each ele
 | Run setup from a hero | `Game.newRun(save, level, hero)`; `Game.hero()` returns the current definition |
 | F key dispatch, bolts, arrows, throwing, the grapple | `Game.fire`, `Game.cast`, `Game.throw`, `Game.grapple` |
 | Mana recharge | `endTurn` (`p.mana`, `p.maxMana`, `p.manaTick`), `Game.manaRecharge()` |
+| Monk's fists, knock-back and slams | `attack` (`fists`, `fistCrit`), `knockBack(m, dx, dy, dist, slam)`, `Game.fists()`, `Game.fistCrit()`, `Game.fistSlam()` |
 | Recovery on death | `killMon` (`m.stuck` daggers, `m.arrows` count) |
 | Equipment slots | `Game.slotOf(item)`: `weapon`, `bow`, `shield`, `armor`, `wand`, `lantern`, `grapple` |
 | Hero art | `PLAYER_BODY`, `HERO_BODIES`, `HERO_SPLIT`, `GEAR` in `tools/glyph_designs.py`; `playerStack` in `render.lua` |
 | Hero select & stats toggle | `openHeroes(level)`, `heroStatLines(h)`, `SHOW_HERO_STATS` in `main.lua` |
-| Test hooks | `GD_HERO=warrior\|mage\|amazon\|hook` (with `GD_TEST`), `GD_TITLE=heroes` |
+| Test hooks | `GD_HERO=warrior\|mage\|amazon\|hook\|monk` (with `GD_TEST`), `GD_TITLE=heroes` |
 
 ### Adding a hero
 1. Add a row to `D.heroes` (id, name, hp, en, kit, any flags, a one-line `desc`).
