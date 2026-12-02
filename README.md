@@ -55,7 +55,7 @@ Play as one of four heroes, chosen at the start of a run: the **Warrior** (throw
 **The Hook** (a silver-armed fighter whose grapple stuns foes and drags them onto his sword). See
 [docs/game-mechanics.md](docs/game-mechanics.md).
 
-Pick a level from **Level select** on the title screen (**Start** begins Level I). Each level
+Press **Start**, choose your hero, then pick a level. Each level
 is its own eight-depth run:
 
 - **I. The Thornwood**: forest verge, sunken ruins, crypts, fungal caverns and the Ember Vault,

@@ -8,7 +8,7 @@ Data lives in `D.heroes` and `D.items` ([`data.lua`](../data.lua)); the rules ar
 
 ## 1. Choosing a hero
 
-**Start** (or **Level select**, then a level) opens **Choose your hero**. The last hero played is preselected (`save.hero`). The choice lasts the run: `Game.newRun(save, level, hero)` stores it as `G.hero` / `G.p.hero`.
+**Start** opens **Choose your hero**, then **Choose a level** (Back returns to the heroes). The last hero and level played are preselected (`save.hero`, `save.level`). The choice lasts the run: `Game.newRun(save, level, hero)` stores it as `G.hero` / `G.p.hero`.
 
 When `SHOW_HERO_STATS = true` in [`main.lua`](../main.lua), the **Choose your hero** screen displays each hero's starting HP on their row and renders a live stat block below the hero list (**Health**, **Energy**, **Melee** damage range, **Ranged** damage/resource/recovery, and **Starting Kit**, including any active Legacy bonuses). Set `SHOW_HERO_STATS = false` in [`main.lua`](../main.lua) to disable the stat readout.
 

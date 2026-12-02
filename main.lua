@@ -324,8 +324,8 @@ local function openPause()
 end
 
 local titleSel = 1
-local titleItems = T.mobile and { "Start", "Level select", "Legacy", "Codex", "Settings", "Quit" }
-  or { "Start", "Level select", "Legacy", "Codex", "Settings", "Fullscreen", "Quit" }
+local titleItems = T.mobile and { "Start", "Legacy", "Codex", "Settings", "Quit" }
+  or { "Start", "Legacy", "Codex", "Settings", "Fullscreen", "Quit" }
 
 local function startRun(level, hero)
   R.clearFx(); Cine.reset(); Edge.reset()
@@ -399,8 +399,9 @@ toTitle = function()
   state = "title"
 end
 
--- each level is its own run; Start begins at level 1
--- Choose a hero, then the run begins. The last hero played is preselected.
+-- Start: choose a hero, then a level (each level is its own run), then the run
+-- begins. The last hero and level played are preselected; going back from the
+-- level select returns to the hero select.
 -- Set SHOW_HERO_STATS = false to hide the character stats breakdown on the hero select screen.
 local SHOW_HERO_STATS = true
 
@@ -465,7 +466,8 @@ local function heroStatLines(h)
   }
 end
 
-local function openHeroes(level)
+local openLevels
+local function openHeroes()
   local items, sel = {}, 1
   for i, h in ipairs(D.heroes) do
     if h.id == save.hero then sel = i end
@@ -475,18 +477,23 @@ local function openHeroes(level)
       right = SHOW_HERO_STATS and ("hp " .. (h.hp + 4 * ((save.legacy and save.legacy.vigor) or 0))) or nil,
       stats = SHOW_HERO_STATS and heroStatLines(h) or nil,
       portrait = "hero:" .. h.id,
-      act = function() save.hero = h.id; saveGame(); startRun(level, h.id) end,
+      act = function() save.hero = h.id; saveGame(); openLevels(h.id) end,
     }
   end
-  openMenu { title = "Choose your hero", hint = D.levels[level].name, items = items, sel = sel, portraits = true }
+  openMenu { title = "Choose your hero", hint = "", items = items, sel = sel, portraits = true }
 end
 
-local function openLevels()
-  local items = {}
+openLevels = function(hero)
+  local items, sel = {}, 1
   for i, lv in ipairs(D.levels) do
-    items[#items + 1] = { label = lv.short .. string.rep(" ", 4 - #lv.short) .. lv.name, desc = lv.desc, act = function() openHeroes(i) end }
+    if i == save.level then sel = i end
+    items[#items + 1] = { label = lv.short .. string.rep(" ", 4 - #lv.short) .. lv.name, desc = lv.desc,
+      act = function() save.level = i; saveGame(); startRun(i, hero) end }
   end
-  openMenu { title = "Level select", hint = "", items = items, foot = "Each level is a separate run" }
+  local h
+  for _, x in ipairs(D.heroes) do if x.id == hero then h = x end end
+  openMenu { title = "Choose a level", hint = h and h.name or "", items = items, sel = sel,
+    foot = "Each level is a separate run", back = openHeroes }
 end
 
 local function finishRun(won)
@@ -536,9 +543,9 @@ function love.load()
     love.math.setRandomSeed(tonumber(test) or 1)
     if os.getenv("GD_HOUR") then Game.START_HOUR = tonumber(os.getenv("GD_HOUR")) end
     if os.getenv("GD_TITLE") then
-      if os.getenv("GD_TITLE") == "levels" then openLevels() end -- GD_TITLE=levels: show the level select
+      if os.getenv("GD_TITLE") == "levels" then openLevels(os.getenv("GD_HERO") or save.hero) end -- GD_TITLE=levels: the level select (after the hero)
       if os.getenv("GD_TITLE") == "heroes" then               -- GD_TITLE=heroes: the hero select (GD_SEL picks the row)
-        openHeroes(1); menu.sel = tonumber(os.getenv("GD_SEL") or "") or menu.sel
+        openHeroes(); menu.sel = tonumber(os.getenv("GD_SEL") or "") or menu.sel
       end
       return
     end
@@ -1249,7 +1256,9 @@ local function menuKey(key)
   elseif key == "x" and menu.inv then
     local it = menu.items[menu.sel].it
     if it then local s = menu.sel; Game.dropItem(it); openInventory(s) end
-  elseif key == "escape" or key == "i" or key == "c" or key == "backspace" then closeMenu() end
+  elseif key == "escape" or key == "i" or key == "c" or key == "backspace" then
+    if menu.back then menu.back() else closeMenu() end   -- the level select steps back to the hero select
+  end
 end
 
 -- IDLE: leave the controls alone for IDLE_WAIT seconds in play and the hero
@@ -1280,8 +1289,7 @@ local function handleKey(key, isrepeat)
     elseif key == "down" or key == "s" then titleSel = titleSel % #titleItems + 1; S.play("select")
     elseif key == "return" or key == "kpenter" or key == "space" then
       local n = titleItems[titleSel]
-      if n == "Start" then openHeroes(1)
-      elseif n == "Level select" then openLevels()
+      if n == "Start" then openHeroes()
       elseif n == "Legacy" then openLegacy()
       elseif n == "Codex" then openCodex()
       elseif n == "Fullscreen" then toggleFullscreen()
