@@ -7,7 +7,7 @@ This document details every gameplay system currently implemented in **GLYPHDELV
 ## 1. Core Run Structure & Victory Condition
 
 - **Heroes** (`D.heroes`): after choosing Start or a level you pick the **Warrior**, **Mage**, **Amazon** or **The Hook**. Their stats, signature abilities and power-up relics are documented in [game-mechanics.md](game-mechanics.md).
-- **Levels** (`D.levels` in [`data.lua`](../data.lua)): the title screen's **Level select** starts a run in either level; **Start** begins Level I. Each level is a separate eight-depth run with its own monsters, boss and prize (see [section 10](#10-level-ii-the-isle-of-sands)).
+- **Levels** (`D.levels` in [`data.lua`](../data.lua)): **Start** on the title screen opens the hero select, then the level select; each level starts its own run. Each level is a separate eight-depth run with its own monsters, boss and prize (see [section 10](#10-level-ii-the-isle-of-sands)).
 - **Goal (Level I)**: Descend through **8 depths** (`D.MAXDEPTH = 8`), defeat the **Vault Warden** in **The Ember Vault** (Depth 8), and walk over the dropped **Sunstone** (`sunstone`) to carry stolen daylight back to the surface.
 - **The ending**: picking up the prize plays the ending (the three heroes round a campfire on a hilltop at sunset, about 36 s; any key or a tap skips it), then the victory screen shows over its last shot. See [animation-system.md](animation-system.md#the-ending-aendingsetcampfire).
 - **Permadeath & Meta-Progression**: Death ends the current run (`G.dead = true`). Both victories and deaths award **Embers**, which are spent on permanent **Legacy** upgrades from the Title screen.
@@ -377,7 +377,7 @@ Purchased from the Title screen (`Legacy` menu) using **Embers** (`save.embers`)
 
 ## 10. Level II: The Isle of Sands
 
-A separate run, started from **Level select** on the title screen (`Game.newRun(save, 2)`). Same rules, stats, items and Legacy upgrades as Level I; the world, monsters and boss are its own (`D.sandDepths`, monsters with `lv = 2`).
+A separate run, chosen in the level select after the hero (`Game.newRun(save, 2)`). Same rules, stats, items and Legacy upgrades as Level I; the world, monsters and boss are its own (`D.sandDepths`, monsters with `lv = 2`).
 
 | Depth | Biome | Algorithm | Outdoor? | Floor Names |
 | :---: | :--- | :--- | :---: | :--- |
@@ -417,7 +417,7 @@ Sarcophagi use the coffin rules, but what climbs out is a **Mummy** (70%) or a *
 
 ## 10b. Levels III-V: Rimefrost, the Glowcap Warrens, the Cinder Forge
 
-Each is its own eight-depth run from **Level select**, with its own foes (`lv = 3..5`), lore, prize and boss. Depth 8 is the boss's lair (`gen = "lair"`): an oval hall ringed with pillars and pooled with the land's hazard.
+Each is its own eight-depth run from the level select, with its own foes (`lv = 3..5`), lore, prize and boss. Depth 8 is the boss's lair (`gen = "lair"`): an oval hall ringed with pillars and pooled with the land's hazard.
 
 | Level | Depths | Gimmick | Foes | Boss (its power, used as it calls its servants) | Prize |
 | :--- | :--- | :--- | :--- | :--- | :--- |

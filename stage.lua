@@ -62,11 +62,12 @@ vec4 position(mat4 tp, vec4 vp) {
 vec4 effect(vec4 col, Image tex, vec2 uv, vec2 sc) {
   float sd = Texel(tex, uv).r;
   float mode = vX.x;
-  bool backing = mode > 1.5 && mode < 2.5, shadow = mode > 2.5;
+  bool backing = mode > 1.5 && mode < 2.5, shadow = mode > 2.5 && mode < 3.5, soft = mode > 3.5;
   float th = backing ? 0.38 : (shadow ? 0.3 : 0.5);   // the paper backing is cut a little wider
   float fw = clamp(fwidth(sd) * 0.7, 1e-4, 0.08);         // grazing angles: keep the edge, not a smear
   float a = smoothstep(th - fw, th + fw, sd);
   if (shadow) a *= 0.55;
+  if (soft) a = smoothstep(0.3, 0.98, sd) * vX.w;         // smoke: a soft-edged, see-through puff
   if (a < 0.02) discard;
   vec3 c = pow(col.rgb, vec3(2.2));                     // light in linear space
   float d = length(vW.xz - uFocus.xz);
@@ -78,6 +79,7 @@ vec4 effect(vec4 col, Image tex, vec2 uv, vec2 sc) {
   float seen = 1.0 - smoothstep(uSight, uSight + 3.5, d);
   vec3 o = c * light * vX.y * seen + c * vX.z * 0.55 * seen;
   if (backing) o = mix(o, vec3(0.70, 0.60, 0.43) * (0.2 + 0.6 * seen) * clamp(light.r, 0.3, 1.0), 0.85);
+  if (soft) o = c * (light * 0.5 + 0.3);                // pale smoke, faintly warmed by the firelight
   if (shadow) o = vec3(0.0);
   return vec4(o, a);
 }
@@ -256,7 +258,7 @@ Stage.glyphIndex = function(key) load(); return idx and idx[key] end
 -- Append one glyph quad (two triangles) to list `v`. c = centre, X/Y = world
 -- axes for the glyph's image right and image down, s = size, r = rotation
 -- (rad), face = +1/-1 paper flip, col = colour, x = { mode, shade, glow }.
-local function quad(v, key, c, X, Y, s, r, flip, face, col, mode, shade, glow)
+local function quad(v, key, c, X, Y, s, r, flip, face, col, mode, shade, glow, alpha)
   local gi = idx[key]
   if not gi then return end
   local u0, v0 = (gi % COLS) / COLS, math.floor(gi / COLS) / rows
@@ -270,7 +272,7 @@ local function quad(v, key, c, X, Y, s, r, flip, face, col, mode, shade, glow)
     px, py = cr * px - sr * py, sr * px + cr * py
     px = px * face
     cw[k] = { c[1] + px * X[1] + py * Y[1], c[2] + px * X[2] + py * Y[2], c[3] + px * X[3] + py * Y[3],
-      u0 + uv[1] * du, v0 + uv[2] * dv, col[1], col[2], col[3], 1, mode, shade, glow or 0, 0 }
+      u0 + uv[1] * du, v0 + uv[2] * dv, col[1], col[2], col[3], 1, mode, shade, glow or 0, alpha or 0 }
   end
   local n = #v
   v[n + 1], v[n + 2], v[n + 3], v[n + 4], v[n + 5], v[n + 6] = cw[1], cw[2], cw[3], cw[1], cw[3], cw[4]
@@ -468,9 +470,34 @@ local function scalar(keys, t)   -- { { t, v }, ... } linear
   return keys[#keys][2]
 end
 
--- The campfire on the hilltop at the forest's edge (the ending): the four heroes
--- on logs round a fire, the open side toward the sunrise. spec.beats say who
--- talks when, spec.shots frame it, spec.sun sets the sun's height over time.
+-- The campfire on the hilltop at the forest's edge (the ending): the five heroes
+-- on logs in a wide arc round a fire, a rat roasting on a spit over the flames.
+-- The hero who won sits in the middle, across the fire from the camera, and is
+-- the only one who talks: the others turn to them and nod along. At spec.turn
+-- they all turn, one after another, to watch the sun come up as the stars go.
+-- spec.beats say when the winner talks, spec.shots frame it, spec.sun sets the
+-- sun's height over time.
+local SEAT_R = 2.9                                   -- how far from the fire everyone sits
+local SEAT_A = { -80, -40, 0, 40, 80 }               -- seat angles (deg): 0 is across the fire, 90 the east side
+-- the rat on the spit: its own design, browned by the fire, eyes shut
+local function roastLayers()
+  local lay = {}
+  local brown = { 0.42, 0.24, 0.12 }
+  for _, L in ipairs(STK.mon.rat) do
+    local c = { L.c[1] * 0.45 + brown[1] * 0.55, L.c[2] * 0.45 + brown[2] * 0.55, L.c[3] * 0.45 + brown[3] * 0.55 }
+    local g = L.g
+    if L.glow then c = { 0.12, 0.07, 0.04 } end      -- the eye
+    lay[#lay + 1] = { g = g, z = L.z, c = c, dx = L.dx, dy = L.dy, s = L.s, r = L.r, flip = L.flip }
+  end
+  return lay
+end
+-- something drawn by its own push (the spit and the rat on it, a smoke puff): sorted with the actors by px, py
+local function newProp(x, y, push)
+  local p = { px = x, py = y, visible = true, push = push }
+  set.actors[#set.actors + 1] = p
+  return p
+end
+
 function sets.campfire(spec, G)
   local MW, MH, FX, FY = 40, 34, 20, 22
   local tiles = {}
@@ -480,15 +507,15 @@ function sets.campfire(spec, G)
       local dx, dy = x - FX, y - FY
       local h = (x * 73 + y * 151) % 97
       local t = "grass"
-      if dy < -5 - (math.abs(dx) > 6 and 1 or 0) + ((x * 7) % 3 == 0 and 1 or 0) then t = "void"   -- the hill's crest
-      elseif math.abs(dx) > 7 and dy > 0 and dy < 3 and h % 3 == 0 then t = "tree"
-      elseif math.abs(dx) > 5 and h % 5 == 0 then t = "bush" end
+      if dy < -6 - (math.abs(dx) > 7 and 1 or 0) + ((x * 7) % 3 == 0 and 1 or 0) then t = "void"   -- the hill's crest
+      elseif math.abs(dx) > 8 and dy > 0 and dy < 3 and h % 3 == 0 then t = "tree"
+      elseif math.abs(dx) > 6 and h % 5 == 0 then t = "bush" end
       tiles[y][x] = t
     end
   end
-  buildTerrain({ w = MW, h = MH, biome = "forest", tiles = tiles }, FX, FY, 14)
+  buildTerrain({ w = MW, h = MH, biome = "forest", tiles = tiles }, FX, FY, 15)
   set.focus = { FX, FY }
-  set.sight = 9
+  set.sight = 10
 
   local log = function(len)
     return { L_("一", 0.05, hex "#4a2c18", 0, 0.04, 0.95 * len), L_("一", 0.08, hex "#7a4c2a", 0, 0, 0.9 * len),
@@ -507,21 +534,71 @@ function sets.campfire(spec, G)
     }
   end
   local fire = newActor(fireLay { 0, 0, 0 }, FX, FY + 0.15, { phase = 0 })
-  local fireLight = { FX, 0.9, FY, 7.5, 1.7, 0.85, 0.36 }
+  local fireLight = { FX, 0.9, FY, 8.5, 1.7, 0.85, 0.36 }
   set.lights = { fireLight }
 
-  -- the hero who won wears what they finished with; the others their usual kit.
-  -- The Mage, The Hook and the Monk sit across the fire from the camera, the other two either side
-  local winner = G and G.p and G.p.hero or "warrior"
-  local seats = { amazon = { FX - 1.55, FY + 0.2 }, mage = { FX - 0.55, FY - 1.15 }, hook = { FX + 0.85, FY - 1.05 },
-    warrior = { FX + 1.55, FY + 0.25 }, monk = { FX + 0.15, FY - 1.55 } }
-  local hero, order = {}, { "amazon", "mage", "hook", "warrior", "monk" }
-  for i, id in ipairs(order) do
-    local s = seats[id]
-    local p = (id == winner and G and G.p) or GEAR0[id]
-    hero[id] = newActor(heroLayers(p), s[1], s[2], { phase = ({ 0.4, 2.1, 3.1, 4.0, 5.2 })[i], face = -1 })
-    if id ~= "mage" and id ~= "hook" and id ~= "monk" then newActor(log(0.85), s[1], s[2] + 0.3, { phase = 0 }) end   -- the fire screens the Mage
+  -- the spit: a forked stick either side of the fire, a rod across, the rat turning on it
+  local SPY, SPX = 0.98, 0.95                         -- the rod's height, half its span
+  local WOOD, WOOD2 = hex "#6b4226", hex "#3e2614"
+  newActor({ L_("丫", 0.55, WOOD, 0, 0, 0.62), L_("丨", 0.25, WOOD2, 0, 0, 0.7) }, FX - SPX, FY + 0.15, { phase = 0 })
+  newActor({ L_("丫", 0.55, WOOD, 0, 0, 0.62), L_("丨", 0.25, WOOD2, 0, 0, 0.7) }, FX + SPX, FY + 0.15, { phase = 0, face = -1 })
+  local rat = { lay = roastLayers(), phi = 0 }
+  rat.st = standLayout(rat.lay)
+  local mid = 0
+  for _, st in ipairs(rat.st) do mid = mid + st[2] end
+  mid = mid / #rat.st
+  local RK = 0.62                                     -- the rat's size on the spit
+  local X1 = { 1, 0, 0 }
+  newProp(FX, FY + 0.16, function(self, v, t)
+    -- the rod: a row of round beads, always face on, so it reads as a rod from any angle
+    local Rv, Yd = set.right, { 0, -1, 0 }
+    for i = -18, 18 do
+      quad(v, "cjk:●", { FX + i * SPX * 1.08 / 18, SPY, FY + 0.15 }, Rv, Yd, 0.05, 0, false, 1, WOOD, 1, 1, 0)
+    end
+    -- the rat, turning slowly about the rod (its length runs along it): a real roll in 3D
+    local cp, sp = math.cos(rat.phi), math.sin(rat.phi)
+    local U, N = { 0, cp, sp }, { 0, -sp, cp }
+    local Y = { 0, -cp, -sp }
+    -- two-sided, like a real body: the design glued outward on both faces, so it is a rat from every side
+    local n = #rat.lay
+    for side = -1, 1, 2 do
+      for i, L in ipairs(rat.lay) do
+        local st = rat.st[i]
+        local ox, up = st[1] * RK, (st[2] - mid) * RK
+        local dz = side * (0.012 + (i - 1) / n * 0.1) * RK
+        local c = { FX + ox, SPY + up * U[2] + dz * N[2], FY + 0.15 + up * U[3] + dz * N[3] }
+        quad(v, L.g, c, X1, Y, (L.s or 1) * RK, L.r or 0, L.flip, 1, L.c, 1, 1, 0)
+      end
+    end
+  end)
+  -- light smoke off the roast, drifting up and a little toward the dawn
+  local puffs = {}
+  for i = 1, 12 do
+    puffs[i] = newProp(FX, FY, function(self, v)
+      if self.a > 0.004 then quad(v, "cjk:●", { self.px, self.y, self.py }, set.right, { 0, -1, 0 }, self.s, 0, false, 1, self.c, 4, 1, 0, self.a) end
+    end)
+    puffs[i].y, puffs[i].s, puffs[i].a, puffs[i].c = 0, 0.3, 0, { 0.78, 0.75, 0.72 }
   end
+
+  -- the seats: the winner in the middle across the fire, the others either side, all on logs
+  local winner = G and G.p and G.p.hero or "warrior"
+  if not GEAR0[winner] then winner = "warrior" end
+  local order, seatOf = {}, {}
+  for _, id in ipairs { "amazon", "mage", "hook", "warrior", "monk" } do if id ~= winner then order[#order + 1] = id end end
+  table.insert(order, 3, winner)                     -- order[i] sits at SEAT_A[i]
+  local hero = {}
+  for i, id in ipairs(order) do
+    local a = math.rad(SEAT_A[i])
+    local x, y = FX + SEAT_R * math.sin(a), FY - SEAT_R * math.cos(a)
+    local p = (id == winner and G and G.p) or GEAR0[id]
+    hero[id] = newActor(heroLayers(p), x, y, { phase = i * 1.3, face = SEAT_A[i] > 0 and -1 or 1 })
+    hero[id].ang = a
+    seatOf["s" .. i] = id
+    newActor(log(0.85), x, y + 0.3, { phase = 0 })
+  end
+  seatOf.winner = winner
+  local listeners = {}
+  for _, id in ipairs(order) do if id ~= winner then listeners[#listeners + 1] = id end end
   local embers = {}
   for i = 1, 7 do
     embers[i] = newActor({ L_("・", 0.1, i % 2 == 1 and hex "#ffb040" or hex "#ff7020", 0, 0, 0.16, 0, 1.6) }, FX, FY, { phase = i, shadow = false })
@@ -529,13 +606,14 @@ function sets.campfire(spec, G)
   local talk = newActor({ L_("‥", 0.1, hex "#f4e4c8", 0, 0, 0.5, 0, 0) }, FX, FY, { phase = 0, shadow = false })
 
   local SUNX, SUNY = -1e3, -2e3
-  local listenTo = { warrior = "mage", mage = "warrior", amazon = "mage", hook = "warrior", monk = "hook" }
   local sunDir = norm { -0.5, 0.03, -1 }
+  -- tg = { "fire" | "rat" | "winner" | "s1".."s5" (seats, west to east) | hero id, dx, height, dz }
+  local function who(name) return hero[seatOf[name] or name] end
   local function target(tg)
-    local a = tg[1]
-    local x, y = FX, FY
-    if hero[a] then x, y = hero[a].px, hero[a].py end
-    return { x + (tg[2] or 0), tg[3] or 0.8, y + (tg[4] or 0) }
+    local x, y, h = FX, FY, who(tg[1])
+    if h then x, y = h.px, h.py end
+    if tg[1] == "rat" then y = FY + 0.15 end
+    return { x + (tg[2] or 0), tg[3] or (tg[1] == "rat" and SPY or 0.8), y + (tg[4] or 0) }, h
   end
   local function shotAt(t)
     local i = 1
@@ -544,11 +622,18 @@ function sets.campfire(spec, G)
   end
   local lastShot
 
-  local function faceFor(id, speaker)
-    if speaker and speaker ~= id then return hero[speaker].px, hero[speaker].py end
-    if speaker == id then return hero[listenTo[id]].px, hero[listenTo[id]].py end
-    return SUNX, SUNY
+  -- who each one looks at: the winner, while the winner talks to each of them in turn; the sunrise after the turn
+  local function faceFor(id, t, bi)
+    local turn = spec.turn + (hero[id].turnLag or 0)
+    if t >= turn then return SUNX, SUNY end
+    if id ~= winner then return hero[winner].px, hero[winner].py end
+    local l = hero[listeners[((bi or 1) - 1) % #listeners + 1]]
+    return l.px, l.py
   end
+  -- the listeners turn to the sun one after another, then the winner last
+  for i, id in ipairs(listeners) do hero[id].turnLag = ({ 0.15, 0.55, 0.3, 0.8 })[i] or 0 end
+  hero[winner].turnLag = 1.15
+  local lastBeat = 1
 
   return function(t, dt)
     -- the sun and the light it leaves
@@ -556,16 +641,19 @@ function sets.campfire(spec, G)
     local k = math.max(0, math.min(1, (se + 0.06) / 0.12))
     local sd = norm { sunDir[1], se, sunDir[3] }
     set.sun, set.sunK, set.ambient = sd, k, { 0.16 + 0.34 * k, 0.15 + 0.17 * k, 0.26 + 0.08 * k }
-    -- the camera: cuts between shots, a slow move within each
+    -- the camera: cuts between shots, a slow move within each. rel: the azimuth is
+    -- taken from the targeted hero's seat (0 = looking at them from the fire's side)
     local si = shotAt(t)
     local sh = spec.shots[si]
     local nx = spec.shots[si + 1]
     local u = (t - sh.t) / ((nx and nx.t or spec.length) - sh.t)
     u = math.max(0, math.min(1, u))
     if sh.ease then u = u * u * (3 - 2 * u) end
-    local ta, tb = target(sh.a.tg), target(sh.b.tg)
+    local ta, ha = target(sh.a.tg)
+    local tb = target(sh.b.tg)
     local c = {}
     for j = 1, 3 do c[j] = sh.a.c[j] + (sh.b.c[j] - sh.a.c[j]) * u end
+    if sh.rel and ha then c[2] = c[2] - ha.ang end
     Stage.camera({ ta[1] + (tb[1] - ta[1]) * u, ta[2] + (tb[2] - ta[2]) * u, ta[3] + (tb[3] - ta[3]) * u }, c[1], c[2], c[3], sh.fov or 44)
     -- the fire
     local fl = { math.sin(t * 9.7), math.sin(t * 13.9 + 1), math.sin(t * 7.6 + 2) }
@@ -579,40 +667,51 @@ function sets.campfire(spec, G)
       e.scale = 1 - w * 0.8
       e.visible = w < 0.85
     end
-    -- who is talking, and everyone's turn toward them (or the sunrise)
-    local beat
-    for _, b in ipairs(spec.beats) do if t >= b[1] and t < b[2] then beat = b end end
-    local speaker = beat and beat[3]
+    -- the roast turns (a slow, steady crank) and smokes
+    rat.phi = t * 0.9
+    for i, p in ipairs(puffs) do
+      local w = (t / 3.6 + i / #puffs) % 1
+      local sx = math.sin(i * 2.4) * 0.28
+      p.px = FX + sx * RK + w * -0.35 + 0.06 * math.sin(t * 1.3 + i)
+      p.py = FY + 0.15 + w * -0.25
+      p.y = SPY + 0.12 + w * 1.6
+      p.s = 0.12 + w * 0.42
+      p.a = 0.2 * math.min(1, (w - 0.04) / 0.15) * (1 - w) ^ 1.6
+    end
+    -- the winner talks; the others turn to them and nod along
+    local beat, bi
+    for i, b in ipairs(spec.beats) do if t >= b[1] and t < b[2] then beat, bi = b, i end end
+    if bi then lastBeat = bi end
     for oi, id in ipairs(order) do
       local h = hero[id]
-      h:lookAt(faceFor(id, speaker))
+      h:lookAt(faceFor(id, t, beat and bi or lastBeat))
       h:ease(dt)
       local lift, tilt = -0.02, 0
-      if speaker == id then
+      if id == winner and beat then
         local env = math.min(1, (t - beat[1]) / 0.3, (beat[2] - t) / 0.3)
         lift = lift + env * 0.045 * math.abs(math.sin(t * 9.5 + oi)) * (0.6 + 0.4 * math.sin(t * 2.7))
         tilt = env * h.face * -(4 + 3 * math.sin(t * 1.9))
-      elseif speaker then
-        local nod = math.max(0, math.sin((t - beat[1]) * 2.6 + oi * 1.7)) ^ 6
-        tilt = -h.face * 3 * nod
-        lift = lift - 0.02 * nod
-      end
-      for _, lg in ipairs(spec.laughs or {}) do
-        if lg[3] == id and t > lg[1] and t < lg[2] then lift = lift + (lg[4] or 0.06) * math.abs(math.sin((t - lg[1]) * 12)) end
+      elseif id ~= winner and t < spec.turn then
+        -- a nod now and then (two quick dips), each listener on their own rhythm
+        local ph = (t * (0.36 + 0.05 * oi) + oi * 0.29) % 1
+        local nod = ph < 0.22 and math.abs(math.sin(ph / 0.22 * 2 * math.pi)) or 0
+        if not beat then nod = nod * 0.4 end
+        tilt = -h.face * 6 * nod
+        lift = lift - 0.035 * nod
       end
       h.lift, h.tilt = lift, tilt
     end
     talk.visible = false
-    if speaker then
-      local h = hero[speaker]
+    if beat then
+      local h = hero[winner]
       local env = math.min(1, (t - beat[1]) / 0.4, (beat[2] - t) / 0.4)
       talk.visible = env > 0.05 and math.sin(t * 3.1) > -0.4   -- pauses between phrases
-      talk.px, talk.py = h.px + 0.5 * h.faceT, h.py - 0.05
+      talk.px, talk.py = h.px + 0.5 * h.faceT, h.py + 0.05
       talk.lift = 1.0 + 0.04 * math.sin(t * 6)
       talk.scale = env * (0.9 + 0.15 * math.abs(math.sin(t * 9.5)))
     end
     if si ~= lastShot then   -- a cut: the paper figures already face their way
-      for _, id in ipairs(order) do local h = hero[id]; h:lookAt(faceFor(id, speaker)); h:snap() end
+      for _, id in ipairs(order) do local h = hero[id]; h:lookAt(faceFor(id, t, beat and bi or lastBeat)); h:snap() end
       lastShot = si
     end
   end
@@ -647,7 +746,7 @@ function sets.turnaround(spec, G)
   end
 end
 Stage.sets = sets
-Stage.PROPS = { "一", "◯", "●", "〆", "ノ", "火", "灬", "・", "‥" }   -- the campfire's own glyphs (checked by the self-test)
+Stage.PROPS = { "一", "◯", "●", "〆", "ノ", "火", "灬", "・", "‥", "丫", "丨" }   -- the campfire's own glyphs (checked by the self-test)
 
 -- the self-test: the SDF atlas must match glyphs.lua (re-run tools/export_sdf.py
 -- after tools/export_glyphs.py adds a glyph), and the props' glyphs must be in it
@@ -735,7 +834,7 @@ function Stage.draw(bright)
   local e = set.eye
   table.sort(set.actors, function(a, b) return (a.px - e[1]) ^ 2 + (a.py - e[3]) ^ 2 > (b.px - e[1]) ^ 2 + (b.py - e[3]) ^ 2 end)
   local v = {}
-  for _, a in ipairs(set.actors) do a:push(v, set.time) end
+  for _, a in ipairs(set.actors) do a:push(v, set.time) end   -- props carry their own push
   local nv = math.min(#v, ACTOR_MAX)
   if nv > 0 then actorMesh:setVertices(v, 1, nv); actorMesh:setDrawRange(1, nv) end
 

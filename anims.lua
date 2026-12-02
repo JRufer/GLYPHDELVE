@@ -588,16 +588,21 @@ end
 
 -- named sequences for Cine.play
 -- THE ENDING ---------------------------------------------------------------
--- After the run is won: the four heroes round a campfire on a hilltop at the
--- forest's edge, talking as the night ends and the sun rises behind the ridges. It plays on the
--- stage (stage.lua, a real 3D view with a sky) rather than the play camera, in
--- seven shots. The stage holds its last shot behind the victory screen.
--- stage.shots: { t, a, b, ease } a slow move from framing a to b, cut at the next
--- shot. tg = { "fire" | hero, dx, height, dz } is what the camera looks at;
--- c = { polar, azimuth, distance }. beats: { from, to, speaker }; between them
--- everyone watches the sun. sun: { t, height } (the sine of its elevation).
+-- After the run is won: the five heroes in a wide arc round a campfire on a
+-- hilltop at the forest's edge, a rat roasting on a spit over the flames. The
+-- hero you played sits in the middle and is the only one who talks; the others
+-- listen and nod. Then they all turn to watch the sun come up as the stars fade.
+-- It plays on the stage (stage.lua, a real 3D view with a sky) rather than the
+-- play camera, in eight shots, and holds its last shot behind the victory screen.
+-- stage.shots: { t, a, b, ease, rel } a slow move from framing a to b, cut at the
+-- next shot. tg = { "fire" | "rat" | "winner" | "s1".."s5" (seats west to east;
+-- s3 is the winner) | hero, dx, height, dz } is what the camera looks at;
+-- c = { polar, azimuth, distance }; rel: the azimuth is measured from the
+-- targeted hero's seat (0 = from the fire's side, looking at them).
+-- beats: { from, to } when the winner talks (to each listener in turn).
+-- turn: when everyone turns to the sunrise. sun: { t, height } (the sine of its elevation).
 function A.ending()
-  local L = 41
+  local L = 44
   return {
     name = "Ending", pre = 0, post = L, unlock = L, skipTo = L - 2.5,
     cam = { { t = 0, w = 0 } },
@@ -607,19 +612,20 @@ function A.ending()
     stage = {
       set = "campfire", length = L, hold = true,
       shots = {
-        { t = 0, a = { tg = { "fire", 0, 0.9, -0.5 }, c = { 1.33, 0.05, 8.6 } }, b = { tg = { "fire", 0, 0.88, -0.3 }, c = { 1.36, 0.12, 6.6 } } },   -- wide: the camp under the stars
-        { t = 6, a = { tg = { "warrior" }, c = { 1.38, -0.5, 3.3 } }, b = { tg = { "warrior" }, c = { 1.38, -0.38, 2.8 } } },                          -- the Warrior speaks
-        { t = 11, a = { tg = { "mage", 0, 0.75, 0.2 }, c = { 1.39, 0.14, 3.3 } }, b = { tg = { "mage", 0, 0.75, 0.2 }, c = { 1.39, 0.04, 3.0 } } },   -- the Mage, over the fire
-        { t = 16, a = { tg = { "amazon" }, c = { 1.37, -0.05, 3.0 } }, b = { tg = { "amazon" }, c = { 1.37, -0.2, 2.7 } } },                            -- the Amazon's story
-        { t = 21, a = { tg = { "hook", 0, 0.75, 0.2 }, c = { 1.32, -0.34, 3.2 } }, b = { tg = { "hook", 0, 0.75, 0.2 }, c = { 1.32, -0.26, 2.8 } } },  -- The Hook, over the fire
-        { t = 26, a = { tg = { "fire", -0.3, 0.75, -0.6 }, c = { 1.47, 0.36, 5.4 } }, b = { tg = { "fire", -0.3, 0.7, -0.6 }, c = { 1.47, 0.3, 4.7 } } }, -- low: the sun comes up
-        { t = 32, ease = true, a = { tg = { "fire", 0, 0.85, -0.3 }, c = { 1.41, 0.32, 4.6 } }, b = { tg = { "fire", 0, 0.9, -0.5 }, c = { 1.33, 0.05, 8.6 } } }, -- crane out into the dawn
+        { t = 0, a = { tg = { "fire", 0, 1.5, -1.2 }, c = { 1.24, 0.05, 9.4 } }, b = { tg = { "fire", 0, 1.4, -1.1 }, c = { 1.27, 0.1, 8.0 } } },   -- wide: the camp under the stars
+        { t = 6, rel = true, a = { tg = { "winner" }, c = { 1.3, 0.3, 2.9 } }, b = { tg = { "winner" }, c = { 1.32, 0.22, 2.6 } } },     -- the winner starts to talk
+        { t = 11.5, a = { tg = { "fire", 2.1, 0.8, -0.9 }, c = { 1.36, -1.95, 3.7 } }, b = { tg = { "fire", 2.1, 0.8, -0.9 }, c = { 1.36, -2.05, 3.4 } } },  -- over the winner's shoulder: two listen and nod
+        { t = 15.5, a = { tg = { "rat", 0, 1.0 }, c = { 1.36, 0.5, 2.2 } }, b = { tg = { "rat", 0, 1.0 }, c = { 1.36, 0.3, 1.9 } } },  -- the rat on the spit, smoking
+        { t = 20, rel = true, a = { tg = { "winner" }, c = { 1.3, -0.3, 2.9 } }, b = { tg = { "winner" }, c = { 1.32, -0.22, 2.6 } } },   -- the winner, from the other side
+        { t = 24, a = { tg = { "fire", -2.1, 0.8, -0.9 }, c = { 1.36, 1.95, 3.7 } }, b = { tg = { "fire", -2.1, 0.8, -0.9 }, c = { 1.36, 2.05, 3.4 } } }, -- the other two
+        { t = 28, a = { tg = { "fire", 0, 0.9, -1.5 }, c = { 1.44, 0.3, 7.0 } }, b = { tg = { "fire", 0, 0.9, -1.5 }, c = { 1.44, 0.26, 6.4 } } }, -- they turn to the dawn
+        { t = 35, ease = true, a = { tg = { "fire", 0, 0.9, -1.5 }, c = { 1.43, 0.26, 6.4 } }, b = { tg = { "fire", 0, 1.0, -1.4 }, c = { 1.28, 0.1, 12.0 } } }, -- crane out into the sunrise
       },
-      beats = { { 6.4, 10.8, "warrior" }, { 11.3, 15.8, "mage" }, { 16.3, 20.6, "amazon" }, { 21.4, 25.6, "hook" }, { 33.0, 35.6, "warrior" } },
-      laughs = { { 19.6, 20.6, "amazon", 0.06 }, { 20.0, 20.8, "warrior", 0.03 }, { 24.6, 25.6, "mage", 0.04 }, { 24.9, 25.8, "amazon", 0.05 } },
-      -- a sunrise: it opens in the dark under the stars (the sun well below the ridges), the sky
-      -- pales, the sun clears the horizon at about 23 s and climbs slowly through the last shots
-      sun = { { 0, -0.085 }, { 6, -0.07 }, { 23, 0.0 }, { 41, 0.07 } },
+      beats = { { 6.4, 10.9 }, { 11.7, 15.0 }, { 15.9, 19.3 }, { 20.3, 23.6 }, { 24.3, 27.3 } },
+      turn = 28.6,
+      -- a sunrise: dark under the stars while the winner talks, the sky pales and the stars go
+      -- as they turn to watch, the sun clears the ridges at about 34 s and climbs through the last shot
+      sun = { { 0, -0.09 }, { 24, -0.078 }, { 28.6, -0.066 }, { 34, 0.0 }, { 44, 0.07 } },
     },
   }
 end

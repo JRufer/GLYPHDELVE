@@ -1013,7 +1013,8 @@ function Cine.selfCheck()
   assert(ending.unlock == ending.post and ending.skipTo < ending.post and st.length == ending.post, "ending: timing")
   for i = 2, #st.shots do assert(st.shots[i].t > st.shots[i - 1].t, "ending: shots out of order") end
   assert(st.shots[1].t == 0 and st.shots[#st.shots].t < st.length, "ending: shots cover the film")
-  for _, b in ipairs(st.beats) do assert(b[1] < b[2] and b[2] <= st.length, "ending: a beat outside the film") end
+  for _, b in ipairs(st.beats) do assert(b[1] < b[2] and b[2] <= st.length and not b[3], "ending: a beat outside the film (only the winner talks)") end
+  assert(st.turn and st.turn > st.beats[#st.beats][2] and st.turn < st.length, "ending: everyone turns to the sunrise after the talk")
   assert(st.sun[1][2] < -0.06 and st.sun[#st.sun][2] > 0.03, "ending: it must open in the dark and the sun must rise")
   for i = 2, #st.sun do assert(st.sun[i][2] >= st.sun[i - 1][2] and st.sun[i][1] > st.sun[i - 1][1], "ending: the sun only climbs") end
   Stage.check()
