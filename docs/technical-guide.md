@@ -330,6 +330,21 @@ The codebase includes several built-in environment variable hooks in [`main.lua`
 - **Automated Releases ([`./release.sh`](../release.sh))**:
   - Every push to `main` publishes a GitHub Release tagged `v0.1-build.<N>` (marked as `latest`) with `glyphdelve-android.apk`, `glyphdelve-windows.zip`, `glyphdelve-linux.tar.gz`, and `glyphdelve.love` attached.
 
+## 7. Auto Update ([`updater.lua`](../updater.lua))
+
+The game's code and assets are one archive, `glyphdelve.love`, which every GitHub release carries. Release builds keep themselves current with it; the runtime around it (LÖVE, the Android app and its icon) is not replaced and still needs a fresh install when it changes.
+
+1. **Check** (`Up.start`, from `love.load`): a `love.thread` asks `api.github.com/repos/JRufer/GLYPHDELVE/releases/latest` for the newest tag (`v0.1-build.N`) and the size of its `glyphdelve.love`. The repository must be public for this to work.
+2. **Download**: a newer build's archive goes to `update/glyphdelve.love` in the save directory. It must match the release's size, open as an archive and hold a `main.lua`; only then is `update/build.txt` written with its number. The title screen shows `downloading build N`, then `build N ready`.
+3. **Apply**: from the bare title screen the game restarts into it after a moment (`love.event.quit("restart")`); in a menu or a run it waits for the next launch. `Up.boot()`, the first thing `main.lua` does, mounts the archive over the built-in files and runs its `main.lua` instead.
+4. **Safety**: `update/trying` is written before an update boots and removed after five seconds of running or a clean quit. If it is still there on the next launch the update crashed and is thrown away; an update whose `main.lua` fails to load is thrown away at once. An install newer than the downloaded update discards it too.
+
+HTTPS: LÖVE 11.5 has none of its own, so the thread uses the `https` module where the runtime has one, else the system's `curl` (Windows 10+, nearly every Linux, recent Android). Without either the game simply stays on its build.
+
+Only builds stamped `build N` (CI releases) update: a run from source, a local build (`local <commit>`) and the test modes (`GD_LOGIC`, `GD_TEST`, `GD_PORTRAIT`) never do. **Settings → Auto update** turns it off (`save.autoUpdate`).
+
+Test hooks: `GD_UPDATE_API` and `GD_UPDATE_URL` point the check and the download elsewhere (`file://` URLs work with curl), and `GD_UPDATE_BUILD=<n>` overrides the running build's number.
+
 ## Adding content without touching the rules
 
 Monster quirks, biome behaviour and quoted rule numbers are data, so new content should not need `if id == ...` in the code.
