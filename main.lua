@@ -900,6 +900,10 @@ local waterMap, waterList, waterAt, waterNear = nil, nil, nil, 0
 local function musicFor()
   if state == "title" or Cine.stage() then return "forest" end   -- the ending sits at the forest's edge
   if state ~= "play" or not G or not G.map then return nil end
+  -- a boss fight: once a boss with its own theme is awake, its theme takes over until it falls
+  for _, m in ipairs(G.mons) do
+    if m.def.ai == "boss" and m.awake and m.hp > 0 and S.bossTrack(m.def.id) then return S.bossTrack(m.def.id) end
+  end
   local up = D.outdoor[G.map.biome]
   local lv = G.level or 1
   if lv == 1 then return up and "forest" or "dungeon" end

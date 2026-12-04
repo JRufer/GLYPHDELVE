@@ -11,6 +11,10 @@ The game needs two themes per level and one boss theme per level: **15 tracks**.
 - **About 3 minutes, looping seamlessly.** The end should lead straight back into the start.
 - **Keep each level's two themes clearly apart in tempo** (at least ~10 bpm), so the switch between them is easy to feel.
 
+## How boss themes play
+
+A boss theme takes over as soon as its boss wakes up and plays until it falls; then the level's theme fades back in. Name the file `boss_<monster id>.ogg` (`warden`, `pharaoh`, `rimejarl`, `mothercap`, `bellowsking`).
+
 ## Tracks you already have
 
 | # | Track | Where it plays | Tempo |
@@ -21,6 +25,7 @@ The game needs two themes per level and one boss theme per level: **15 tracks**.
 | 4 | Dungeon theme 1 (`caves.ogg`) | Level II, sandstone caves | 108 bpm |
 | 5 | Icy Arpeggio (`snowfields.ogg`) | Level III, Rimefrost snowfields | 123 bpm |
 | 6 | Icicle Arpeggio (`icecaverns.ogg`) | Level III, ice caverns and the Frozen Keep | 103 bpm |
+| 7 | Frozen Tyrant Stomp (`boss_rimejarl.ogg`) | Boss: The Rime Jarl | 144 bpm |
 
 ---
 
@@ -40,7 +45,7 @@ The game needs two themes per level and one boss theme per level: **15 tracks**.
 - **Rhythm:** Heavy, half-time feel over a steady kick on every beat; snare on 2 and 4 with a short echo; sparse hats.
 - **Instruments:** Soft 50% square lead with an echo (delayed repeat of every note); deep triangle bass holding long notes; a high, thin arpeggio like dripping icicles; noise drums with a short, dry "crack" snare.
 
-### 7. Boss — The Rime Jarl
+### 7. Boss — The Rime Jarl — ✅ done: "Frozen Tyrant Stomp"
 
 - **Tempo:** 140 bpm
 - **Sound:** Dark, cold and brutal. A frozen king stomping the ground into ice. Minor key, heavy and grinding.

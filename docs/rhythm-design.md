@@ -57,6 +57,7 @@ Detected so far:
 | `caves.ogg` | Isle of Sands caves, Glowcap Warrens | 108 bpm | 320 | 12 ms |
 | `snowfields.ogg` ("Icy Arpeggio") | Rimefrost surface | 123 bpm | 201 | 12 ms |
 | `icecaverns.ogg` ("Icicle Arpeggio") | Rimefrost underground | 103 bpm | 200 | 11 ms |
+| `boss_rimejarl.ogg` ("Frozen Tyrant Stomp") | The Rime Jarl's fight | 144 bpm | 291 | 13 ms |
 
 All four have a steady pulse (jitter well inside the ±120 ms window). The beat times still need a by-ear check in game with the metronome tick turned on (see §8).
 
