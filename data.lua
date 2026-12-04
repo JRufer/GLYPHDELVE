@@ -76,13 +76,13 @@ local C, G = D.C, D.G
 -- A {NAME} in a desc is filled in from Game.NAME when game.lua loads, so the text follows the rule.
 D.items = {
   -- weapons: dmg range, energy cost, durability
-  dagger = {name="Dagger", g="!", col=C.cream, kind="weapon", dmg={2,4}, en=1, dur=70, desc="Light. Triple damage on unaware foes"},
-  sword  = {name="Sword",  g="/", col=C.white, kind="weapon", dmg={3,6}, en=1, dur=60, desc="Reliable blade"},
-  axe    = {name="Axe",    g="P", col=C.gold,  kind="weapon", dmg={4,7}, en=2, dur=50, cleave=true, desc="Cleaves every adjacent foe"},
-  spear  = {name="Spear",  g="|", col=C.brown, kind="weapon", dmg={3,5}, en=1, dur=55, reach=true, desc="Strikes two tiles in a line"},
-  maul   = {name="Maul",   g="Y", col=C.stone, kind="weapon", dmg={4,8}, en=2, dur=55, knock=true, desc="Heavy. Knocks foes back into walls and worse"},
-  mace   = {name="Mace",   g="T", col=C.grey,  kind="weapon", dmg={5,9}, en=2, dur=65, stun=true, desc="Heavy. May stun"},
-  bow    = {name="Bow",    g=")", col=C.brown, kind="bow", dmg={3,6}, dur=45, desc="Press F to loose an arrow"},
+  dagger = {name="Dagger", g="!", col=C.cream, kind="weapon", dmg={2,4}, crit=18, en=1, dur=70, desc="Light. Triple damage on unaware foes"},
+  sword  = {name="Sword",  g="/", col=C.white, kind="weapon", dmg={3,6}, crit=12, en=1, dur=60, desc="Reliable blade"},
+  axe    = {name="Axe",    g="P", col=C.gold,  kind="weapon", dmg={4,7}, crit=8, en=2, dur=50, cleave=true, desc="Cleaves every adjacent foe"},
+  spear  = {name="Spear",  g="|", col=C.brown, kind="weapon", dmg={3,5}, crit=10, en=1, dur=55, reach=true, desc="Strikes two tiles in a line"},
+  maul   = {name="Maul",   g="Y", col=C.stone, kind="weapon", dmg={4,8}, crit=6, en=2, dur=55, knock=true, desc="Heavy. Knocks foes back into walls and worse"},
+  mace   = {name="Mace",   g="T", col=C.grey,  kind="weapon", dmg={5,9}, crit=8, en=2, dur=65, stun=true, desc="Heavy. May stun"},
+  bow    = {name="Bow",    g=")", col=C.brown, kind="bow", dmg={3,6}, crit=12, dur=45, desc="Press F to loose an arrow"},
   arrows = {name="Arrows", g="-", col=C.cream, kind="ammo", stack=true, desc="Ammunition for a bow"},
   shield = {name="Shield", g="]", col=C.brown, kind="shield", dur=40, block=0.25, brace=0.8, desc="Blocks blows. Waiting braces it"},
   -- Level 2 only (lv=2): a polished bronze disc. Braced, it sends shots back
@@ -90,7 +90,7 @@ D.items = {
   -- the off hand: open for light, shut for stealth; set it down to light a room
   lantern = {name="Hooded Lantern", g="q", col=C.ember, kind="lantern", desc="Use to open or shut the hood. Open: +{LANTERN_OPEN} light, foes wake easier. Shut: quieter. Drop it to light a room"},
   -- the Mage's wand: held in the off hand (instead of a shield), fires magic bolts
-  wand   = {name="Wand",   g="/", col=C.cyan, kind="wand", dmg={3,6}, hero="mage", desc="Press F to cast a bolt. One mana charge each"},
+  wand   = {name="Wand",   g="/", col=C.cyan, kind="wand", dmg={3,6}, crit=10, hero="mage", desc="Press F to cast a bolt. One mana charge each"},
   cloak  = {name="Cloak",  g="n", col=C.orange, kind="armor", armor=1, desc="Armor 1"},
   mail   = {name="Mail",   g="H", col=C.grey,   kind="armor", armor=2, desc="Armor 2"},
   -- charms: passive while carried

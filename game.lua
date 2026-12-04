@@ -587,18 +587,31 @@ local NO_CRIT_KIND = { fire = true, boulder = true, shock = true }   -- the worl
 -- harder. Game.beat() judges the action now: true on the beat, false off, nil when
 -- there is no beat (rhythm off, no beat map, a cinematic). main.lua wires it to rhythm.lua.
 Game.ON_BEAT_DMG = 1.5
-Game.BEAT_CRIT = 10   -- in a hundred: an on-beat blow or shot may land as a critical (double damage)
+Game.BEAT_CRIT = 10   -- in a hundred: added to the weapon's critical chance on the beat
+-- CRITICALS: every weapon has its own chance in a hundred (D.items[id].crit) that a
+-- blow or shot lands as a critical: double damage, CRITICAL over the foe, and it
+-- counts as a critical for the kill cam. Each +1 on the weapon adds PLUS_CRIT more.
+-- The Monk's fists keep their own roll (FIST_CRIT); The Hook's follow-through is always one.
+Game.PLUS_CRIT, Game.BARE_CRIT = 5, 4
+function Game.critChance(item, onBeat)
+  local base = item and D.items[item.id] and D.items[item.id].crit or Game.BARE_CRIT
+  return base + Game.PLUS_CRIT * (item and item.plus or 0) + (onBeat and Game.BEAT_CRIT or 0)
+end
 Game.beat = function() return nil end
 local inWorld = false   -- the world's turn (endTurn): its burns and poisons are never on-beat blows
 local function hurtMon(m, dmg, quiet)
   local kind = hitCtx and hitCtx.kind
   local beatCrit = false
-  if not inWorld and (kind == "melee" or RANGED_KIND[kind]) and Game.beat() then
-    dmg = math.ceil(dmg * Game.ON_BEAT_DMG)
-    -- and a chance of a critical, unless this blow is one already (a Monk's, The Hook's)
-    beatCrit = not critHit and rnd(100) <= Game.BEAT_CRIT
-    if beatCrit then dmg = dmg * 2 end
-    Game.fx.float(m.x, m.y - 0.9, beatCrit and "ON BEAT  CRITICAL" or "ON BEAT", C.gold)
+  local struck = not inWorld and (kind == "bow" or kind == "wand" or kind == "throw" or (kind == "melee" and hitCtx.weapon ~= "fists"))
+  local onBeat = not inWorld and (kind == "melee" or RANGED_KIND[kind]) and Game.beat()
+  if onBeat then dmg = math.ceil(dmg * Game.ON_BEAT_DMG) end
+  -- the weapon's critical roll (the Monk's fists and The Hook's follow-through have their own)
+  if struck and not critHit and m.awake and rnd(100) <= Game.critChance(hitCtx.item, onBeat) then
+    beatCrit = true
+    dmg = dmg * 2
+  end
+  if onBeat or beatCrit then
+    Game.fx.float(m.x, m.y - 0.9, (onBeat and beatCrit) and "ON BEAT  CRITICAL" or onBeat and "ON BEAT" or "CRITICAL", C.gold)
   end
   if m.affix then
     if m.affix.burning and kind == "fire" then return false end
@@ -765,7 +778,7 @@ local function attack(m, dx, dy, crit)
   local fistCrit = fists and not crit and m.awake and rnd(100) <= Game.fistCrit() + (Game.beat() and Game.BEAT_CRIT or 0)
   local unaware = not m.awake
   p.lunge = { dx = dx, dy = dy, t = Game.LUNGE_T }
-  hitCtx = { kind = "melee", weapon = w and w.id or (fists and "fists"), dx = dx, dy = dy }
+  hitCtx = { kind = "melee", weapon = w and w.id or (fists and "fists"), item = w, dx = dx, dy = dy }
   local tired = p.en < cost
   if tired then msg("Too tired to strike well. Wait to catch your breath") else p.en = p.en - cost end
   p.attacked = true
@@ -1679,7 +1692,7 @@ function Game.fire(target)
   a.n = a.n - 1
   if a.n <= 0 then for i, it in ipairs(p.bag) do if it == a then table.remove(p.bag, i) break end end end
   local bd = D.items.bow
-  hitCtx = { kind = "bow", weapon = "bow", dx = m.x - p.x, dy = m.y - p.y }
+  hitCtx = { kind = "bow", weapon = "bow", item = p.bow, dx = m.x - p.x, dy = m.y - p.y }
   Game.fx.shot(p.x, p.y, m.x, m.y, "-", Game.enchColor() or C.cream)
   Game.fx.sfx("bow")
   p.sneak = false   -- a bowstring is not quiet either
@@ -1720,7 +1733,7 @@ function Game.cast(target)
   if not m then if why == "none" then msg("No target in sight") end return end
   p.mana = p.mana - 1
   local d = D.items.wand
-  hitCtx = { kind = "wand", weapon = "wand", dx = m.x - p.x, dy = m.y - p.y }
+  hitCtx = { kind = "wand", weapon = "wand", item = p.wand, dx = m.x - p.x, dy = m.y - p.y }
   Game.fx.shot(p.x, p.y, m.x, m.y, "*", C.cyan, "bolt")
   Game.fx.sfx("bow")
   local dmg = rnd(d.dmg[1], d.dmg[2]) + (p.wand.plus or 0) + math.floor((p.lv - 1) / 2)
@@ -1781,7 +1794,7 @@ function Game.throw(target)
       p.weapon = p.dagger
     end
   end
-  hitCtx = { kind = "throw", weapon = "dagger", dx = m.x - p.x, dy = m.y - p.y }
+  hitCtx = { kind = "throw", weapon = "dagger", item = w, dx = m.x - p.x, dy = m.y - p.y }
   Game.fx.shot(p.x, p.y, m.x, m.y, d.g, Game.enchColor() or d.col)
   Game.fx.sfx("swing")
   local dmg = rnd(d.dmg[1], d.dmg[2]) + (w.plus or 0) + math.floor((p.lv - 1) / 2)

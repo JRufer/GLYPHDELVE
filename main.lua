@@ -122,7 +122,9 @@ openInventory = function(sel)
     local d = D.items[it.id]
     local right = ""
     if it.n > 1 then right = "x" .. it.n elseif it.dur then right = math.ceil(100 * it.dur / d.dur) .. "%" end
-    items[#items + 1] = { label = Game.itemName(it), glyph = g, col = col, right = right, desc = d.desc, mark = it.eq, it = it,
+    local desc = d.desc
+    if d.crit then desc = string.format("%s. %d%% critical", (desc:gsub("%.$", "")), Game.critChance(it)) end   -- a weapon's critical chance, its +s counted
+    items[#items + 1] = { label = Game.itemName(it), glyph = g, col = col, right = right, desc = desc, mark = it.eq, it = it,
       portrait = "item:" .. it.id,
       act = function()
         local used = Game.useItem(it)
@@ -459,7 +461,8 @@ local function heroStatLines(h)
     end
   end
   if h.arrows then kit[#kit + 1] = h.arrows .. " Arrows" end
-  local melee = string.format("%s %d-%d%s", wd.name, mMin, mMax, mBon > 0 and (" (+" .. mBon .. ")") or "")
+  local melee = string.format("%s %d-%d%s, %d%% crit", wd.name, mMin, mMax, mBon > 0 and (" (+" .. mBon .. ")") or "",
+    Game.critChance({ id = wId, plus = wPlus }))
   if h.fists then   -- the Monk: bare hands, knock-back
     melee = string.format("Fists %d-%d (%d%% crit, knock-back)", Game.FIST_DMG[1], Game.FIST_DMG[2], Game.FIST_CRIT)
     ranged = "None"

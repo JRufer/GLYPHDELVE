@@ -104,6 +104,13 @@ return function(save)
       assert(G.won, "could not win level " .. level)
     end
   end
+  -- CRITICALS: each weapon its own chance; every +1 adds to it, and so does the beat
+  assert(Game.critChance(Game.newItem("dagger")) > Game.critChance(Game.newItem("maul")), "a dagger crits more often than a maul")
+  do
+    local s0, s2 = Game.newItem("sword"), Game.newItem("sword"); s2.plus = 2
+    assert(Game.critChance(s2) == Game.critChance(s0) + 2 * Game.PLUS_CRIT, "+2 sharpens the critical chance")
+    assert(Game.critChance(s0, true) == Game.critChance(s0) + Game.BEAT_CRIT, "the beat adds to it")
+  end
   -- PROGRESSION: the same foe is tougher in a later level
   do
     local def = D.monById.goblin or D.monsters[1]
