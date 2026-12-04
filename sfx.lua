@@ -118,6 +118,7 @@ end
 local TRACKS = {
   forest = "music/forest.ogg", dungeon = "music/dungeon.ogg",   -- level 1: the Thornwood and below
   desert = "music/desert.ogg", caves = "music/caves.ogg",       -- level 2: the Isle of Sands and its caves
+  snowfields = "music/snowfields.ogg",                          -- level 3: Rimefrost's snowfields ("Icy Arpeggio")
 }
 local tracks = {}          -- name -> { src = Source, v = 0..1 fade }
 local want                 -- the track that should be playing (nil = none)

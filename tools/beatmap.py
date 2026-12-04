@@ -35,7 +35,15 @@ def analyse(path):
                          check=True, capture_output=True).stdout
     y = np.frombuffer(raw, dtype=np.float32)
     onset = librosa.onset.onset_strength(y=y, sr=SR)
-    tempo, beats = librosa.beat.beat_track(onset_envelope=onset, sr=SR, units="time", tightness=200)
+    # trim=False: librosa's default drops the beats at either end where the drums are
+    # quieter than the middle, which loses whole sections (a softer outro, say)
+    tempo, beats = librosa.beat.beat_track(onset_envelope=onset, sr=SR, units="time",
+                                           tightness=200, trim=False)
+    # but no beats in silence: keep a beat only if the music around it is audible
+    rms = librosa.feature.rms(y=y)[0]
+    loud = rms > rms.max() * 0.03
+    frames = np.minimum(librosa.time_to_frames(beats, sr=SR), len(loud) - 1)
+    beats = beats[loud[frames]]
     if len(beats) < 8:
         return None
     gaps = np.diff(beats)

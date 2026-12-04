@@ -19,12 +19,13 @@ The game needs two themes per level and one boss theme per level: **15 tracks**.
 | 2 | Dungeon theme (`dungeon.ogg`) | Level I, below ground | 112 bpm |
 | 3 | Dungeon theme 2 (`desert.ogg`) | Level II, Isle of Sands surface | 136 bpm |
 | 4 | Dungeon theme 1 (`caves.ogg`) | Level II, sandstone caves | 108 bpm |
+| 5 | Icy Arpeggio (`snowfields.ogg`) | Level III, Rimefrost snowfields | 123 bpm |
 
 ---
 
 ## Level III — Rimefrost
 
-### 5. Rimefrost — Snowfields (surface)
+### 5. Rimefrost — Snowfields (surface) — ✅ done: "Icy Arpeggio"
 
 - **Tempo:** 124 bpm
 - **Sound:** Bright and crisp, like a clear cold morning. Hopeful adventure with a hint of loneliness: wide open snow under a pale sky. Major key with the odd minor chord for chill.
