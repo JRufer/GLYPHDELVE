@@ -13,7 +13,7 @@ The game needs two themes per level and one boss theme per level: **15 tracks**.
 
 ## How boss themes play
 
-A boss theme takes over as soon as its boss wakes up and plays until it falls; then the level's theme fades back in. Name the file `boss_<monster id>.ogg` (`warden`, `pharaoh`, `rimejarl`, `mothercap`, `bellowsking`).
+A boss theme plays for the whole of the level's last depth, from the moment you arrive there. Name the file `boss_<monster id>.ogg` (`warden`, `pharaoh`, `rimejarl`, `mothercap`, `bellowsking`).
 
 ## Tracks you already have
 
@@ -26,6 +26,9 @@ A boss theme takes over as soon as its boss wakes up and plays until it falls; t
 | 5 | Icy Arpeggio (`snowfields.ogg`) | Level III, Rimefrost snowfields | 123 bpm |
 | 6 | Icicle Arpeggio (`icecaverns.ogg`) | Level III, ice caverns and the Frozen Keep | 103 bpm |
 | 7 | Frozen Tyrant Stomp (`boss_rimejarl.ogg`) | Boss: The Rime Jarl | 144 bpm |
+| 8 | Spore Bounce (`warrens.ogg`) | Level IV, the glowing warrens (fungal depths and the lair) | 117 bpm |
+| 9 | Sucking Mire (`mire.ogg`) | Level IV, the mire and root tunnels | 99 bpm |
+| 10 | Ancient Horror Chiptune (`boss_mothercap.ogg`) | Boss: The Mycelial Mother | 129 bpm |
 
 ---
 
@@ -56,21 +59,21 @@ A boss theme takes over as soon as its boss wakes up and plays until it falls; t
 
 ## Level IV — The Glowcap Warrens
 
-### 8. Glowcap Warrens — Upper Warrens
+### 8. Glowcap Warrens — Upper Warrens — ✅ done: "Spore Bounce"
 
 - **Tempo:** 116 bpm
 - **Sound:** Strange, glowing and playful. Bioluminescent mushrooms everywhere, a little magical and mischievous. Upbeat but slightly off-kilter, with a few odd, wobbly notes.
 - **Rhythm:** Bouncy swung-feeling groove with a straight kick on every beat (keep the kick straight, swing only the melody); snare on 2 and 4; hand-percussion-like noise ticks.
 - **Instruments:** Wobbly pulse lead with heavy vibrato; bubbly triangle bass that bounces between octaves; a squelchy, plucky square arpeggio like popping spores; soft noise drums.
 
-### 9. Glowcap Warrens — Root Tunnels and the Mire (deep)
+### 9. Glowcap Warrens — Root Tunnels and the Mire (deep) — ✅ done: "Sucking Mire"
 
 - **Tempo:** 100 bpm
 - **Sound:** Thick, damp and closer to danger. The mushrooms are bigger, the tunnels tighter, the mire sucks at your feet. Minor key, still adventurous, with a creeping groove.
 - **Rhythm:** Slow, heavy, steady kick on every beat; snare on 2 and 4 with a squelchy tail; sparse hats; a low tom-like roll every few bars.
 - **Instruments:** Murky, filtered square lead; fat triangle bass sliding between notes; a low pulse drone underneath; muffled, damp-sounding noise drums.
 
-### 10. Boss — The Mycelial Mother
+### 10. Boss — The Mycelial Mother — ✅ done: "Ancient Horror Chiptune"
 
 - **Tempo:** 132 bpm
 - **Sound:** Dark, creepy and grimy. Something huge and ancient growing out of the walls. Minor key with unsettling bent notes. Rocky and dirty, but a bit eerie.

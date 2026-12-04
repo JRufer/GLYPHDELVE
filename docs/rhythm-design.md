@@ -54,10 +54,13 @@ Detected so far:
 | `forest.ogg` | Thornwood surface, title screen | 129 bpm | 382 | 11 ms |
 | `dungeon.ogg` | Thornwood and Cinder Forge underground | 112 bpm | 331 | 13 ms |
 | `desert.ogg` | Isle of Sands and Cinder Forge surfaces | 136 bpm | 404 | 11 ms |
-| `caves.ogg` | Isle of Sands caves, Glowcap Warrens | 108 bpm | 320 | 12 ms |
+| `caves.ogg` | Isle of Sands caves | 108 bpm | 320 | 12 ms |
 | `snowfields.ogg` ("Icy Arpeggio") | Rimefrost surface | 123 bpm | 201 | 12 ms |
 | `icecaverns.ogg` ("Icicle Arpeggio") | Rimefrost underground | 103 bpm | 200 | 11 ms |
 | `boss_rimejarl.ogg` ("Frozen Tyrant Stomp") | The Rime Jarl's fight | 144 bpm | 291 | 13 ms |
+| `warrens.ogg` ("Spore Bounce") | Glowcap Warrens, fungal depths | 117 bpm | 122 | 12 ms |
+| `mire.ogg` ("Sucking Mire") | Glowcap Warrens, mire and root depths | 99 bpm | 226 | 14 ms |
+| `boss_mothercap.ogg` ("Ancient Horror Chiptune") | The Mycelial Mother's fight | 129 bpm | 271 | 13 ms |
 
 All four have a steady pulse (jitter well inside the ±120 ms window). The beat times still need a by-ear check in game with the metronome tick turned on (see §8).
 

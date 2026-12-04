@@ -121,6 +121,8 @@ local TRACKS = {
   snowfields = "music/snowfields.ogg",                          -- level 3: Rimefrost's snowfields ("Icy Arpeggio")
   icecaverns = "music/icecaverns.ogg",                          --          and its ice caverns ("Icicle Arpeggio")
   boss_rimejarl = "music/boss_rimejarl.ogg",                    -- the Rime Jarl's fight ("Frozen Tyrant Stomp")
+  warrens = "music/warrens.ogg", mire = "music/mire.ogg",       -- level 4: the Glowcap Warrens ("Spore Bounce") and the mire and roots below ("Sucking Mire")
+  boss_mothercap = "music/boss_mothercap.ogg",                  -- the Mycelial Mother's fight ("Ancient Horror Chiptune")
 }
 -- a boss's own fight theme, by monster id: music/boss_<id>.ogg, nil if it has none yet
 function S.bossTrack(id) local k = "boss_" .. id; return TRACKS[k] and k or nil end
