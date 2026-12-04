@@ -612,6 +612,7 @@ return function(save)
   end
   -- a foe felled by an arrow stays standing until the arrow lands, then bursts
   do
+    R.clearShots()   -- no arrows left in flight by the runs above (one near 9,9 delays that burst)
     local n0 = #R.slain
     R.shot(1, 1, 5, 1, "-", D.C.cream)
     R.burst(5, 1, "g", D.C.lime, nil, { id = "goblin", rx = 5, ry = 1 })
