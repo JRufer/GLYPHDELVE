@@ -118,7 +118,14 @@ end
 local TRACKS = {
   forest = "music/forest.ogg", dungeon = "music/dungeon.ogg",   -- level 1: the Thornwood and below
   desert = "music/desert.ogg", caves = "music/caves.ogg",       -- level 2: the Isle of Sands and its caves
+  snowfields = "music/snowfields.ogg",                          -- level 3: Rimefrost's snowfields ("Icy Arpeggio")
+  icecaverns = "music/icecaverns.ogg",                          --          and its ice caverns ("Icicle Arpeggio")
+  boss_rimejarl = "music/boss_rimejarl.ogg",                    -- the Rime Jarl's fight ("Frozen Tyrant Stomp")
+  warrens = "music/warrens.ogg", mire = "music/mire.ogg",       -- level 4: the Glowcap Warrens ("Spore Bounce") and the mire and roots below ("Sucking Mire")
+  boss_mothercap = "music/boss_mothercap.ogg",                  -- the Mycelial Mother's fight ("Ancient Horror Chiptune")
 }
+-- a boss's own fight theme, by monster id: music/boss_<id>.ogg, nil if it has none yet
+function S.bossTrack(id) local k = "boss_" .. id; return TRACKS[k] and k or nil end
 local tracks = {}          -- name -> { src = Source, v = 0..1 fade }
 local want                 -- the track that should be playing (nil = none)
 local duck = 1             -- slow motion pulls the music back (1 = full)

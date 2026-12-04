@@ -900,10 +900,17 @@ local waterMap, waterList, waterAt, waterNear = nil, nil, nil, 0
 local function musicFor()
   if state == "title" or Cine.stage() then return "forest" end   -- the ending sits at the forest's edge
   if state ~= "play" or not G or not G.map then return nil end
+  -- the boss's own theme plays from the moment you step into its depth, the level's last
+  local L = Game.level()
+  if G.depth == #L.depths and L.boss and S.bossTrack(L.boss) then return S.bossTrack(L.boss) end
   local up = D.outdoor[G.map.biome]
   local lv = G.level or 1
-  if lv == 1 or lv == 3 then return up and "forest" or "dungeon" end   -- Rimefrost borrows Level I's themes
-  if lv == 4 then return "caves" end
+  if lv == 1 then return up and "forest" or "dungeon" end
+  if lv == 3 then return up and "snowfields" or "icecaverns" end
+  if lv == 4 then   -- all underground: the glowing warrens, then the mire and the root tunnels below
+    local b = G.map.biome
+    return (b == "mirebog" or b == "rootdeep") and "mire" or "warrens"
+  end
   if lv == 5 then return up and "desert" or "dungeon" end
   return up and "desert" or "caves"
 end
