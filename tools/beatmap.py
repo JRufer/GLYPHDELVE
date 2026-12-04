@@ -39,11 +39,11 @@ def analyse(path):
     # quieter than the middle, which loses whole sections (a softer outro, say)
     tempo, beats = librosa.beat.beat_track(onset_envelope=onset, sr=SR, units="time",
                                            tightness=200, trim=False)
-    # but no beats in silence: keep a beat only if the music around it is audible
+    # but no beats in the silence before the music starts or after it ends
     rms = librosa.feature.rms(y=y)[0]
-    loud = rms > rms.max() * 0.03
-    frames = np.minimum(librosa.time_to_frames(beats, sr=SR), len(loud) - 1)
-    beats = beats[loud[frames]]
+    loud = np.flatnonzero(rms > rms.max() * 0.03)
+    t0, t1 = librosa.frames_to_time([loud[0], loud[-1]], sr=SR)
+    beats = beats[(beats >= t0 - 0.05) & (beats <= t1 + 0.05)]
     if len(beats) < 8:
         return None
     gaps = np.diff(beats)

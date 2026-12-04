@@ -903,7 +903,7 @@ local function musicFor()
   local up = D.outdoor[G.map.biome]
   local lv = G.level or 1
   if lv == 1 then return up and "forest" or "dungeon" end
-  if lv == 3 then return up and "snowfields" or "dungeon" end   -- Rimefrost's caverns still borrow Level I's dungeon theme
+  if lv == 3 then return up and "snowfields" or "icecaverns" end
   if lv == 4 then return "caves" end
   if lv == 5 then return up and "desert" or "dungeon" end
   return up and "desert" or "caves"

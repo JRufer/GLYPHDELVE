@@ -20,6 +20,7 @@ The game needs two themes per level and one boss theme per level: **15 tracks**.
 | 3 | Dungeon theme 2 (`desert.ogg`) | Level II, Isle of Sands surface | 136 bpm |
 | 4 | Dungeon theme 1 (`caves.ogg`) | Level II, sandstone caves | 108 bpm |
 | 5 | Icy Arpeggio (`snowfields.ogg`) | Level III, Rimefrost snowfields | 123 bpm |
+| 6 | Icicle Arpeggio (`icecaverns.ogg`) | Level III, ice caverns and the Frozen Keep | 103 bpm |
 
 ---
 
@@ -32,7 +33,7 @@ The game needs two themes per level and one boss theme per level: **15 tracks**.
 - **Rhythm:** Steady four-on-the-floor kick, light snare on 2 and 4, fast ticking hi-hats on the 16ths like ice crystals. Bouncy, mid-pace walking groove.
 - **Instruments:** Sparkly 12.5% pulse-wave lead with fast arpeggios; triangle-wave bass walking in eighths; bell-like high square chimes doubling the melody an octave up; noise-channel hats and a soft noise snare.
 
-### 6. Rimefrost — Ice Caverns and the Frozen Keep (below ground)
+### 6. Rimefrost — Ice Caverns and the Frozen Keep (below ground) — ✅ done: "Icicle Arpeggio"
 
 - **Tempo:** 104 bpm
 - **Sound:** Cold, echoing and a little uneasy, but still adventurous. Minor key. A slow, glassy melody over a patient groove, like walking carefully on thin ice.
