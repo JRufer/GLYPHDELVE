@@ -1,4 +1,8 @@
 -- GLYPHDELVE: a rogue-lite dungeon crawler drawn in 3D text.
+-- AUTO UPDATE (updater.lua): if a newer build was downloaded on an earlier launch,
+-- it is mounted over the built-in files and its main.lua runs in place of this one.
+local Up = require "updater"
+if not GD_BOOTED then GD_BOOTED = true; if Up.boot() then return end end
 local D = require "data"
 local Game = require "game"
 local R = require "render"
@@ -273,6 +277,10 @@ local function openSettings()
       slider = { key = "musicVolume", min = 0, max = 1, step = 0.05, def = 0.5, fmt = volPct } },
     { label = "Sound FX volume", desc = "Effects, footsteps, ambience and birdsong",
       slider = { key = "sfxVolume", min = 0, max = 1, step = 0.05, def = 1, fmt = volPct } },
+    { label = "Auto update", right = save.autoUpdate ~= false and "on" or "off",
+      desc = "On launch, download the newest build in the background and start from it (about 20 MB)",
+      act = function(it) save.autoUpdate = not (save.autoUpdate ~= false); it.right = save.autoUpdate and "on" or "off"; saveGame()
+        Up.start(save.autoUpdate) end },
   }
   if not T.mobile then
     table.insert(items, 7, { label = "Resolution", right = resLabel(),
@@ -534,6 +542,7 @@ function love.load()
   end
   love.keyboard.setKeyRepeat(true)
   loadSave()
+  Up.start(save.autoUpdate ~= false)   -- look for a newer build in the background
   Tilt.init()
   applyResolution()
   R.load()
@@ -958,8 +967,16 @@ local function ambience()
 end
 
 local updateIdle   -- the idle-animation timer (defined with the input handlers below)
+local readyT = 0   -- how long a downloaded update has been waiting on the title screen
 function love.update(dt)
   dt = rec and 1 / 30 or math.min(dt, 0.05)
+  Up.update(dt)
+  -- a downloaded update starts at once from the bare title screen (a moment to read the
+  -- note first); in a menu or a run it waits for the next launch
+  if Up.ready() and state == "title" and not menu then
+    readyT = readyT + dt
+    if readyT > 1.5 then Up.restart(); readyT = -1e9 end
+  else readyT = math.max(0, readyT) end
   Tilt.update(dt)
   if test then testDrive(dt) end
   T.update(dt, touchCtx())
@@ -1198,6 +1215,8 @@ local function drawTitle()
     end
   end
   R.text(VERSION_LINE, x, y + 6 * T_.rowH, C.dgrey)
+  local us = Up.status()   -- "downloading build 201", "build 201 ready"
+  if us then R.text(us .. (Up.ready() and ": restarting" or ""), x, y + 7 * T_.rowH, Up.ready() and C.gold or C.dgrey) end
 end
 
 -- END SCREEN: centred in the room there is; a smaller headline on short screens.
@@ -1463,3 +1482,5 @@ function love.joystickremoved()
     if T.mobile then T.enabled = true end
   end
 end
+
+function love.quit() Up.settle() end   -- a clean exit: the running update has proved itself
