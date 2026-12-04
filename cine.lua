@@ -859,6 +859,17 @@ function Cine.draw()
 end
 
 -- HEADLESS CHECK (selftest.lua) ---------------------------------------------
+-- the value each field holds at the end of a key track. One field at a time, on
+-- purpose: LÖVE 11.5's LuaJIT miscompiles the nested form (for each key, for each
+-- field, v[f] = k[f]) once it is hot, and drops a key's 0, so a kneel ending at 0
+-- read as still kneeling and failed the self-test at random
+local function lastKeys(keys, fields)
+  local v = {}
+  for _, f in ipairs(fields) do
+    for _, k in ipairs(keys) do if k[f] ~= nil then v[f] = k[f] end end
+  end
+  return v
+end
 -- Every strike x style composes and its tracks are well formed.
 function Cine.selfCheck()
   local n = 0
@@ -971,19 +982,14 @@ function Cine.selfCheck()
       assert(seq.body or seq.parts or seq.look, nm .. ": something must move")
       local function rest(v, turn) return math.abs(turn and (v % (2 * math.pi)) or v) < 1e-6 or (turn and math.abs((v % (2 * math.pi)) - 2 * math.pi) < 1e-6) end
       if seq.body then
-        local v = {}
-        for _, k in ipairs(seq.body) do
-          assert(k.t >= 0 and k.t <= seq.post, nm .. ": body key outside")
-          for _, f in ipairs { "fwd", "side", "dz", "rot", "kneel", "fall" } do if k[f] ~= nil then v[f] = k[f] end end
-          if k.sq ~= nil then v.sq = k.sq end
-        end
+        for _, k in ipairs(seq.body) do assert(k.t >= 0 and k.t <= seq.post, nm .. ": body key outside") end
+        local v = lastKeys(seq.body, { "fwd", "side", "dz", "rot", "kneel", "fall", "sq" })
         for _, f in ipairs { "fwd", "side", "dz", "kneel", "fall" } do assert(rest(v[f] or 0), nm .. ": body " .. f .. " must end at rest") end
         assert(rest(v.rot or 0, true) and (v.sq or 1) == 1, nm .. ": body must end upright")
       end
       for part, keys in pairs(seq.parts or {}) do
         assert(part == "weapon" or part == "wand" or part == "shield" or part == "bow", nm .. ": unknown part " .. part)
-        local v = {}
-        for _, k in ipairs(keys) do for _, f in ipairs { "rot", "dx", "dy", "dz" } do if k[f] ~= nil then v[f] = k[f] end end end
+        local v = lastKeys(keys, { "rot", "dx", "dy", "dz" })
         assert(rest(v.rot or 0, true) and rest(v.dx or 0) and rest(v.dy or 0) and rest(v.dz or 0), nm .. ": " .. part .. " must end at rest")
       end
       if seq.look then assert(seq.look[#seq.look][2] == 0, nm .. ": the head must end facing front") end
@@ -997,8 +1003,7 @@ function Cine.selfCheck()
   -- the dungeon intro: the hero drops in, lands and stands before the look round; same hand-back as the intro
   do
     local seq, plain = A.sequences.introdrop(), A.sequences.intro()
-    local last, v = seq.body[#seq.body], {}
-    for _, k in ipairs(seq.body) do for _, f in ipairs { "dz", "kneel", "sq" } do if k[f] ~= nil then v[f] = k[f] end end end
+    local last, v = seq.body[#seq.body], lastKeys(seq.body, { "dz", "kneel", "sq" })
     assert(seq.body[1].dz > 1 and v.dz == 0 and v.kneel == 0 and v.sq == 1, "introdrop: falls in, ends standing")
     assert(seq.look[2][1] >= last.t - 0.31 and seq.skipTo >= last.t and seq.unlock == seq.skipTo and seq.hud == "hold", "introdrop: looks round once landed")
     assert(seq.post > plain.post and seq.cam[#seq.cam].w == 0 and seq.grade[1].bright == 0, "introdrop: up out of black, back to play")
