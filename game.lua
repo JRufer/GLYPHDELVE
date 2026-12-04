@@ -587,13 +587,18 @@ local NO_CRIT_KIND = { fire = true, boulder = true, shock = true }   -- the worl
 -- harder. Game.beat() judges the action now: true on the beat, false off, nil when
 -- there is no beat (rhythm off, no beat map, a cinematic). main.lua wires it to rhythm.lua.
 Game.ON_BEAT_DMG = 1.5
+Game.BEAT_CRIT = 10   -- in a hundred: an on-beat blow or shot may land as a critical (double damage)
 Game.beat = function() return nil end
 local inWorld = false   -- the world's turn (endTurn): its burns and poisons are never on-beat blows
 local function hurtMon(m, dmg, quiet)
   local kind = hitCtx and hitCtx.kind
+  local beatCrit = false
   if not inWorld and (kind == "melee" or RANGED_KIND[kind]) and Game.beat() then
     dmg = math.ceil(dmg * Game.ON_BEAT_DMG)
-    Game.fx.float(m.x, m.y - 0.9, "ON BEAT", C.gold)
+    -- and a chance of a critical, unless this blow is one already (a Monk's, The Hook's)
+    beatCrit = not critHit and rnd(100) <= Game.BEAT_CRIT
+    if beatCrit then dmg = dmg * 2 end
+    Game.fx.float(m.x, m.y - 0.9, beatCrit and "ON BEAT  CRITICAL" or "ON BEAT", C.gold)
   end
   if m.affix then
     if m.affix.burning and kind == "fire" then return false end
@@ -609,7 +614,7 @@ local function hurtMon(m, dmg, quiet)
     if m.affix.warded and RANGED_KIND[kind] then dmg = math.max(1, math.floor(dmg / 2)) end
   end
   if G.p.curses.glass and kind ~= "poison" and kind ~= "fire" and kind ~= "shock" then dmg = math.ceil(dmg * Game.GLASS) end
-  m.lastDmg, m.lastSneak = dmg, (not m.awake or critHit) and not NO_CRIT_KIND[kind]
+  m.lastDmg, m.lastSneak = dmg, (not m.awake or critHit or beatCrit) and not NO_CRIT_KIND[kind]
   m.hp = m.hp - dmg
   m.flash = 0.18
   m.awake, m.forgot = true, nil
@@ -757,7 +762,7 @@ local function attack(m, dx, dy, crit)
   local fierce = Game.berserk() and Game.BERSERK_DMG or 0
   local fists = not w and Game.hero().fists   -- the Monk, bare-handed
   -- a critical punch: rolled once, on the foe struck (not on The Hook's follow-through)
-  local fistCrit = fists and not crit and m.awake and rnd(100) <= Game.fistCrit()
+  local fistCrit = fists and not crit and m.awake and rnd(100) <= Game.fistCrit() + (Game.beat() and Game.BEAT_CRIT or 0)
   local unaware = not m.awake
   p.lunge = { dx = dx, dy = dy, t = Game.LUNGE_T }
   hitCtx = { kind = "melee", weapon = w and w.id or (fists and "fists"), dx = dx, dy = dy }

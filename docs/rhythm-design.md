@@ -12,6 +12,7 @@ The game is not a strict rhythm game: missing a beat never fails you, and standi
 | **Who goes first** | You, then the monsters take their turn right on that beat | Monsters next to you that were about to attack hit you **first**, then your action resolves |
 | **Energy** | Normal cost | +1 energy (moves cost 1 instead of 0; attacks cost their weapon cost + 1) |
 | **Damage** | +50% (melee, ranged, wand, thrown) and an `ON BEAT` float | Normal |
+| **Criticals** | 10% chance of a critical (double damage, counts for the kill cam); the Monk's fist crit chance +10 | Normal |
 | **Rest of the monster turn** | Happens now, on this beat | Happens on the next beat |
 
 **Speed cap.** You can act at most four times per beat (one every quarter beat). Input faster than that is buffered by one action, then dropped.
