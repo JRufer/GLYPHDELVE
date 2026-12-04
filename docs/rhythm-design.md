@@ -52,7 +52,7 @@ Detected so far:
 | Track | Used for | Tempo | Beats | Beat-to-beat jitter |
 |---|---|---|---|---|
 | `forest.ogg` | Thornwood surface, title screen | 129 bpm | 382 | 11 ms |
-| `dungeon.ogg` | Thornwood, Rimefrost and Cinder Forge underground | 112 bpm | 331 | 13 ms |
+| `dungeon.ogg` | Thornwood and Cinder Forge underground | 112 bpm | 331 | 13 ms |
 | `desert.ogg` | Isle of Sands and Cinder Forge surfaces | 136 bpm | 404 | 11 ms |
 | `caves.ogg` | Isle of Sands caves, Glowcap Warrens | 108 bpm | 320 | 12 ms |
 | `snowfields.ogg` ("Icy Arpeggio") | Rimefrost surface | 123 bpm | 201 | 12 ms |
