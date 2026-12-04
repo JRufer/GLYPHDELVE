@@ -50,6 +50,7 @@ R.cam = { x = 0, y = 0 }
 -- the tilt lean are unchanged). R.zoom is the live value; the Zoom setting
 -- (cfg.zoom) is where it rests. ZTS is the zoomed tile pitch used by put().
 R.zoom = 1
+R.beatZoom = 1   -- the rhythm's camera bump on each beat (main.lua sets it from rhythm.lua)
 local ZTS = TS
 -- Tilt parallax: tipping the phone slides the eye up to LEAN tiles, so tall
 -- glyph stacks lean the other way, like looking into the screen from an angle.
@@ -1288,7 +1289,7 @@ local function updateZoom(dt, p, G)
   local target = (cfg.zoom or 1) * updateIdle(dt, p) * lanternK
   -- the Zoom slider glides rather than jumps (a cinematic's rig zooms on top of this)
   R.zoom = math.exp(math.log(R.zoom) + (math.log(target) - math.log(R.zoom)) * math.min(1, dt * 10))
-  ZTS = TS * R.zoom
+  ZTS = TS * R.zoom * R.beatZoom
 end
 
 -- Desert dust: on level 2's open sand (an outdoor sandy biome) the wind now and
@@ -1628,7 +1629,7 @@ function R.drawWorld(G, dim)
   local rig = R.rig
   local origX, origY, origLx, origLy = R.cam.x, R.cam.y, R.lean.x, R.lean.y
   local camx0, camy0 = R.cam.x, R.cam.y
-  local swayK, zoomK = 1, R.zoom
+  local swayK, zoomK = 1, R.zoom * R.beatZoom
   camH, tsz = CAMH, ZTS
   if rig then
     camx0, camy0 = rig.x, rig.y

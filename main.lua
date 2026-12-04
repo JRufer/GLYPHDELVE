@@ -58,7 +58,15 @@ local function openMenu(m) m.sel = math.min(m.sel or (menu and m.keep and menu.s
 local function closeMenu() menu = nil end
 Game.ui.menu, Game.ui.close = openMenu, closeMenu
 Game.fx.float, Game.fx.burst, Game.fx.shake, Game.fx.shot = R.float, R.burst, R.shake, R.shot
-Game.fx.sfx = S.play
+-- RHYTHM (rhythm.lua, docs/rhythm-design.md): the beat clock judges each action, and
+-- the sounds of blows and shots are held back a hair to land on the music's grid
+local Rh = require "rhythm"
+Game.beat = Rh.judge
+Game.fx.beat = Rh.mark
+local ON_GRID = { swing = true, hit = true, bow = true, thud = true, whoosh = true, block = true, fire = true, ["break"] = true }
+Game.fx.sfx = function(name, vol)
+  if ON_GRID[name] then S.playAt(name, vol, Rh.untilGrid(4)) else S.play(name, vol) end
+end
 Game.fx.door = R.doorSwing   -- a door swinging open or shut, or shaking under a foe's blows (render.lua)
 Game.fx.levelup = function() Edge.pulse() end   -- screen edges pulse gold (edge.lua)
 -- kill cam (cine.lua): some kills replay in slow motion; never under the headless self-test
@@ -961,6 +969,11 @@ function love.update(dt)
   Edge.update(dt, G, state == "play")
   if state ~= "over" then S.setMusic(musicFor()) end   -- the end screen keeps the run's tune
   S.update(dt, ambience())
+  do   -- the beat clock follows the music; nothing is judged under a menu or a blocking cinematic
+    local name, src = S.musicNow()
+    Rh.update(dt, name, src, state ~= "play" or menu ~= nil or Cine.blocking() or not G or G.dead)
+    R.beatZoom = (state == "play" and not menu) and Rh.zoomBump() or 1
+  end
   if G then
     if G.msgT > 0 and not menu then G.msgT = G.msgT - dt end
     if G.areaT > 0 and not Cine.blocking() then G.areaT = G.areaT - dt end
@@ -1204,6 +1217,40 @@ local function drawOver()
   if endT > 0.8 then R.textC(P.active and "Press A" or T.enabled and "Tap to continue" or "Press Enter", cx, y + 32, C.dgrey) end
 end
 
+-- The beat marker, bottom centre: a ring closes in on a dot and meets it on the
+-- beat (the bar's dot a touch bigger); the last action's verdict flashes it gold
+-- (on the beat) or grey (off).
+local function drawBeat()
+  if not Rh.active() then return end
+  local u = R.ui
+  R.flushHud()
+  local lg = love.graphics
+  local cx, cy = u.W / 2, u.H - u.m - u.safe.b - 60   -- above the area name
+  local ph = Rh.phase()
+  local since = love.timer.getTime() - Rh.beatT
+  local pulse = math.max(0, 1 - since / 0.18)
+  local bar = Rh.count % 4 == 0
+  local dot = (bar and 5 or 4) + 3 * pulse
+  local fl = Rh.flash and (love.timer.getTime() - Rh.flash.t) or 9
+  local fk = math.max(0, 1 - fl / 0.35)
+  local col = (fk > 0 and Rh.flash.on) and { 1, 0.82, 0.3 } or (fk > 0 and { 0.55, 0.55, 0.58 }) or { 0.95, 0.9, 0.8 }
+  lg.setLineWidth(2)
+  -- the closing ring: wide just after a beat, tight on the next
+  local r = dot + 3 + 22 * (1 - ph)
+  lg.setColor(col[1], col[2], col[3], 0.18 + 0.5 * ph)
+  lg.circle("line", cx, cy, r)
+  -- the verdict: a burst ring out from the dot
+  if fk > 0 then
+    lg.setColor(col[1], col[2], col[3], 0.8 * fk)
+    lg.circle("line", cx, cy, dot + 4 + 18 * (1 - fk))
+    if Rh.flash.on then lg.circle("line", cx, cy, dot + 8 + 26 * (1 - fk)) end
+  end
+  lg.setColor(col[1], col[2], col[3], 0.55 + 0.45 * math.max(pulse, fk))
+  lg.circle("fill", cx, cy, dot)
+  lg.setLineWidth(1)
+  lg.setColor(1, 1, 1, 1)
+end
+
 function love.draw()
   R.begin()
   if Cine.stage() then Cine.drawStage(R.grade.bright)   -- the ending: the 3D stage replaces the play view
@@ -1213,7 +1260,7 @@ function love.draw()
     R.veil(0.2)
     if not menu then drawTitle() end   -- the logo itself is drawn after R.finish, at full resolution
   else
-    if state == "play" and not menu and not Cine.hudHidden() and not Cine.stage() then R.drawHud(G) end   -- a menu covers the HUD
+    if state == "play" and not menu and not Cine.hudHidden() and not Cine.stage() then R.drawHud(G); drawBeat() end   -- a menu covers the HUD
     if state == "over" then R.veil(math.min(0.8, endT * 0.8)); drawOver() end
   end
   if menu then
