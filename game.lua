@@ -348,10 +348,17 @@ function Game.computeFOV()
 end
 
 -- LEVEL SETUP ----------------------------------------------------------
+-- PROGRESSION: each level is a step harder than the one before (I easiest, V
+-- hardest), whether you start there or carry a hero through from level I.
+-- Foes get TIER_HP more health and TIER_XP more experience a level, and hit
+-- harder by 1 every two levels (II and III +1, IV and V +2).
+Game.TIER_HP, Game.TIER_XP = 0.12, 0.12
+function Game.tier() return (G and G.level or 1) - 1 end
+function Game.tierDmg() return math.floor((Game.tier() + 1) / 2) end
 local function spawnMon(def, x, y, plus)
   plus = plus or 0
   local m = { def = def, x = x, y = y, rx = x, ry = y, plus = plus, awake = false, stun = 0, tick = 0,
-    hp = math.floor(def.hp * (1 + 0.5 * plus)), flash = 0 }
+    hp = math.floor(def.hp * (1 + 0.5 * plus) * (1 + Game.TIER_HP * Game.tier())), flash = 0 }
   m.maxhp = m.hp
   G.mons[#G.mons + 1] = m
   G.monAt[idx(x, y)] = m
@@ -548,7 +555,7 @@ local function killMon(m)
   -- unfilmed: it bursts where it stood, once any shot still flying at it lands
   if not filmed then Game.fx.burst(m.x, m.y, m.def.g, m.def.col, nil, { id = Game.monArt(m), rx = m.rx, ry = m.ry, boss = m.def.ai == "boss" }) end
   msg(Game.monName(m) .. " died")
-  gainXP(math.floor(m.def.xp * (1 + 0.5 * m.plus)))
+  gainXP(math.floor(m.def.xp * (1 + 0.5 * m.plus) * (1 + Game.TIER_XP * Game.tier())))
   if has("fang") then G.p.hp = math.min(G.p.maxhp, G.p.hp + 1) end
   if m.def.ai == "boss" then
     dropNear(m.x, m.y, Game.newItem(m.def.drop or "sunstone"))
@@ -1038,7 +1045,7 @@ end
 
 local function monAttack(m)
   local p = G.p
-  local dmg = rnd(m.def.dmg[1], m.def.dmg[2]) + m.plus + math.floor(G.depth / 3) + (Game.omen("fever") and 1 or 0)
+  local dmg = rnd(m.def.dmg[1], m.def.dmg[2]) + m.plus + math.floor(G.depth / 3) + Game.tierDmg() + (Game.omen("fever") and 1 or 0)
   m.lunge = { dx = p.x - m.x, dy = p.y - m.y, t = Game.LUNGE_T }
   local hp0 = p.hp
   hurtPlayer(dmg, Game.monName(m), nil, m)
@@ -1096,12 +1103,12 @@ local function monAct(m)
     if m.def.fire and rnd() < Game.FIRE_SHOT_IGNITE then Game.ignite(p.x, p.y) end   -- and it can catch the grass at your feet
     if m.def.venom and rnd() < m.def.venom then -- venom in the eyes
       local hp0 = p.hp
-      if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]), Game.monName(m), nil, m) end
+      if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) + Game.tierDmg(), Game.monName(m), nil, m) end
       if p.hp < hp0 and not G.dead then p.poison = p.poison + Game.VENOM_POISON; msg("Venom burns") end
       return
     end
     local hp0 = p.hp
-    if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0), Game.monName(m), nil, m)
+    if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0) + Game.tierDmg(), Game.monName(m), nil, m)
     else msg(Game.monName(m) .. " misses") end
     if m.def.slowShot and p.hp < hp0 and not G.dead then p.slow = p.slow + Game.SPORE_SLOW; msg("Spores! Your limbs grow heavy") end
     return
@@ -1237,6 +1244,29 @@ local function endTurn()
   inWorld = false
 end
 
+-- A level's prize taken, with a level still to come: go on into the next with
+-- this hero (health, gear, experience, coins and bag all kept), or end the run
+-- here as a win (the campfire ending). Asked again if the menu is closed unanswered.
+function Game.clearedMenu()
+  local nxt = D.levels[(G.level or 1) + 1]
+  Game.ui.menu { title = Game.level().name .. " cleared", hint = "Go on, or rest here?", items = {
+    { label = "Onward: " .. nxt.name, desc = "Keep your hero, gear and level. Foes there are tougher",
+      act = function() Game.ui.close(); Game.nextLevel() end },
+    { label = "End the run here", desc = "A victory: the campfire at dawn",
+      act = function() Game.ui.close(); G.cleared = nil; G.won = true; Game.fx.win() end },
+  } }
+end
+function Game.nextLevel()
+  local p = G.p
+  G.cleared = nil
+  G.level = (G.level or 1) + 1
+  G.levelsCleared = (G.levelsCleared or 0) + 1
+  p.hp, p.en = p.maxhp, p.maxen   -- a breather between lands
+  p.poison, p.burn, p.slow = 0, 0, 0
+  Game.enter(1)
+  msg("Onward, to " .. Game.level().name)
+end
+
 -- PLAYER ACTIONS -------------------------------------------------------
 local function pickup()
   local p = G.p
@@ -1245,8 +1275,11 @@ local function pickup()
   if not it then return end
   if tile(p.x, p.y) == "plinth" and G.vault and G.vault.state ~= "won" then return end   -- the vault's prize: earned, not taken
   if D.items[it.id] and D.items[it.id].kind == "quest" then
-    G.items[i] = nil; G.won = true
-    Game.fx.sfx("level"); Game.fx.win(); return
+    G.items[i] = nil
+    Game.fx.sfx("level")
+    -- before the last level, the run can go on into the next one with this hero
+    if (G.level or 1) < #D.levels then G.cleared = true; Game.clearedMenu() return end
+    G.won = true; Game.fx.win(); return
   end
   if addItem(it) then
     G.items[i] = nil
