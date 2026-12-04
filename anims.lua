@@ -657,10 +657,14 @@ end
 function A.grapple(o)
   local d = math.max(1.5, o.dist or 3)
   local side = o.side or 1
-  local tThrow = 0.12 + 0.035 * d
+  -- o.snap(t, div): the first point of the music's beat grid (div steps a beat) at or
+  -- after t (rhythm.lua), so the shot, the bite, the slam and the blow land in time
+  local snap = o.snap or function(t) return t end
+  local tShot = snap(0, 4)
+  local tThrow = snap(tShot + 0.12 + 0.035 * d, 2)
   local tDragS = tThrow + 0.09
-  local tDragE = tDragS + 0.18 + 0.05 * d
-  local tStrike = o.strike and (tDragE + 0.16) or nil
+  local tDragE = snap(tDragS + 0.18 + 0.05 * d, 2)
+  local tStrike = o.strike and snap(tDragE + 0.16, 4) or nil
   local tEnd = tStrike or tDragE
   local post = tEnd + 0.5
   -- over his shoulder, looking down the rope (la = pi is behind the hero), then
@@ -690,7 +694,7 @@ function A.grapple(o)
     { t = post, ease = "inOutQuad" },
   }
   local cues = {
-    { t = 0, sfx = "whoosh" },
+    { t = tShot, sfx = "whoosh" },                                                    -- the hook flies
     { t = tThrow, sfx = "thud", shake = 0.12, white = 0.06 },                         -- the hook bites
     { t = tDragS, sfx = "whoosh" },                                                   -- the yank
     { t = tDragE, sfx = "thud", shake = 0.3, slam = true },                           -- slams to a stop in a ring of earth

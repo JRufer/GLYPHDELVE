@@ -136,8 +136,8 @@ Classic turns stay in the game: they are what the headless self-tests and the au
 ## 8. Build order
 
 1. **Beat map** — `tools/beatmap.py`, `music/beats.lua`. *(Done on this branch.)*
-2. **Beat clock** — `rhythm.lua`: track position, nearest beat, judging, virtual playhead, suspension during cinematics. Metronome tick for checking the beat times by ear.
-3. **Beat marker** on the HUD.
+2. **Beat clock** — `rhythm.lua`: track position, nearest beat, judging, virtual playhead, suspension during cinematics. *(Done.)* Metronome tick for checking the beat times by ear *(to do)*.
+3. **Beat marker** on the HUD, a subtle **camera zoom bump** on every beat (bigger on the bar), the **+50% on-beat damage** with an `ON BEAT` float, and **combat sounds held to the beat grid** (the next sixteenth note), including the grappling hook's shot, bite, slam and follow-through. *(Done.)*
 4. **Turn split** — `playerTick` / `beatTurn`, the per-beat monster turn, strike-first, the 4-per-beat cap, the on-beat damage bonus, off-beat energy.
 5. **Held input steps on the beat**, for keyboard, controller and touch.
 6. **Scenery pulse** through the wind and light systems, biome by biome.

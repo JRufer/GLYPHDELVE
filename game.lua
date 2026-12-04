@@ -576,8 +576,18 @@ local critHit = false
 local enchanting = false
 local RANGED_KIND = { bow = true, wand = true, throw = true, oil = true, reflect = true }
 local NO_CRIT_KIND = { fire = true, boulder = true, shock = true }   -- the world's blows never roll a kill cam
+-- RHYTHM (docs/rhythm-design.md): a blow or shot the hero lands on the beat hits
+-- harder. Game.beat() judges the action now: true on the beat, false off, nil when
+-- there is no beat (rhythm off, no beat map, a cinematic). main.lua wires it to rhythm.lua.
+Game.ON_BEAT_DMG = 1.5
+Game.beat = function() return nil end
+local inWorld = false   -- the world's turn (endTurn): its burns and poisons are never on-beat blows
 local function hurtMon(m, dmg, quiet)
   local kind = hitCtx and hitCtx.kind
+  if not inWorld and (kind == "melee" or RANGED_KIND[kind]) and Game.beat() then
+    dmg = math.ceil(dmg * Game.ON_BEAT_DMG)
+    Game.fx.float(m.x, m.y - 0.9, "ON BEAT", C.gold)
+  end
   if m.affix then
     if m.affix.burning and kind == "fire" then return false end
     if m.affix.ironhide then   -- shrugs off the first blow, then takes 1 less
@@ -1180,6 +1190,8 @@ Game.hungerName = function() return hungerName(G.p.hunger) end
 local worldTick, burnPlayer   -- NEW MECHANICS, below
 local function endTurn()
   local p = G.p
+  if Game.fx.beat then Game.fx.beat(Game.beat()) end   -- the beat marker flashes gold or grey
+  inWorld = true
   G.turn = G.turn + 1
   p.hunger = p.hunger + (has("leaf") and 0.6 or 1) * (p.curses.hollow and Game.HOLLOW_HUNGER or 1)
   local hn = hungerName(p.hunger)
@@ -1222,6 +1234,7 @@ local function endTurn()
     if G.lure.t <= 0 then G.lure = nil; for _, m in ipairs(G.mons) do m.lured = nil end end
   end
   Game.computeFOV()
+  inWorld = false
 end
 
 -- PLAYER ACTIONS -------------------------------------------------------

@@ -266,7 +266,8 @@ function Cine.onGrapple(ev)
   local dx, dy = ev.x0 - ev.hx, ev.y0 - ev.hy
   local dl = math.sqrt(dx * dx + dy * dy)
   if dl < 1e-6 then return false end
-  local seq = A.grapple { dist = dl, strike = ev.strike, side = rng:random() < 0.5 and -1 or 1 }
+  local Rh = require "rhythm"
+  local seq = A.grapple { dist = dl, strike = ev.strike, side = rng:random() < 0.5 and -1 or 1, snap = Rh.gridAfter }
   Cine.play(seq, { grap = ev, dirx = dx / dl, diry = dy / dl, ang = math.atan2(dy, dx) })
   run.gibbed = true   -- nothing bursts unless the follow-through kills it
   run.proxies[1] = { id = ev.id, g = ev.g, col = ev.col, x = ev.x0, y = ev.y0, boss = ev.boss }

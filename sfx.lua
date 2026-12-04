@@ -147,6 +147,24 @@ function S.setMusic(name)
   want = name
   if name and not S.broken then track(name) end
 end
+-- the track the music is on (the one fading in, during a crossfade) and its Source
+function S.musicNow()
+  local t = want and tracks[want]
+  return want, t and t.src or nil
+end
+-- play a sound `delay` seconds from now (a combat sound held to land on the beat grid)
+local later = {}
+function S.playAt(name, vol, delay)
+  if not delay or delay <= 0.004 then return S.play(name, vol) end
+  later[#later + 1] = { name, vol, delay }
+end
+local function updateLater(dt)
+  for i = #later, 1, -1 do
+    local l = later[i]
+    l[3] = l[3] - dt
+    if l[3] <= 0 then table.remove(later, i); S.play(l[1], l[2]) end
+  end
+end
 -- Settings volumes, each 0..1 (0 = off). Master scales everything (OpenAL's
 -- listener gain); sound FX covers effects, the ambience and birdsong.
 function S.setVolumes(master, music, fx)
@@ -227,6 +245,7 @@ end
 function S.update(dt, sc)
   if S.broken or not S.amb then return end
   updateMusic(dt)
+  updateLater(dt)
   local ta = 0.35
   if sc and sc.nature then ta = 0
   elseif sc and sc.ocean then ta = 0.07 + 0.28 * sc.ocean end
