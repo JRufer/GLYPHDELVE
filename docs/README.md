@@ -15,3 +15,6 @@ Welcome to the developer and design documentation for **GLYPHDELVE**, a turn-bas
 
 4. [**Animation System (`animation-system.md`)**](animation-system.md)
    Full reference for the cinematic engine behind the level intro and kill cams: the director (`cine.lua`), sequence format (camera, time, grade, cue and look tracks), hero pose clips, kill-cam strikes and styles, render hooks, gibs, a recipe for new cinematics, preview hooks (`GD_CINE`, `GD_KILLCAM`) and pitfalls.
+
+5. [**Rhythm Mode (`rhythm-design.md`)**](rhythm-design.md)
+   Design for playing on the music's beat: on-beat bonuses, off-beat costs, monsters acting on the beat, beat detection from the music files (`tools/beatmap.py`), the beat marker and scenery pulse, and the build order.
