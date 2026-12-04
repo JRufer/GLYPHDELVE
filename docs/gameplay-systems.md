@@ -84,6 +84,15 @@ Peak opacities are kept low (about 0.13 to 0.24) so the tint is felt more than s
 
 ## 4. Combat System
 
+### Critical Hits (`Game.critChance` in [`game.lua`](../game.lua))
+Every weapon has its own chance in a hundred (`crit` on its `D.items` row) that a blow or shot against an awake foe lands as a **critical**: double damage, `CRITICAL` over the foe, and it counts as a critical for the kill cam. Each **+1** on the weapon adds **5** (`Game.PLUS_CRIT`); on the beat (rhythm mode) adds **10** more (`Game.BEAT_CRIT`).
+
+| Weapon | Dagger (also thrown) | Sword | Bow | Spear | Wand | Axe | Mace | Maul | No weapon |
+|---|---|---|---|---|---|---|---|---|---|
+| Critical % | 18 | 12 | 12 | 10 | 10 | 8 | 8 | 6 | 4 |
+
+The Monk's fists keep their own roll (`FIST_CRIT` 15%, Crane Feather 30%, +10 on the beat), and The Hook's follow-through after a pull is always a critical. Sneak hits on unaware foes have their own bonus and don't roll.
+
 ### Melee Combat (`attack` in [`game.lua`](../game.lua))
 - Triggered by moving into a tile occupied by a monster (or 2 tiles away in a cardinal/diagonal line when wielding a **Spear** against an awake monster across a walkable non-door tile).
 - **Energy Cost**: Each weapon requires `en` energy (`1` for Dagger/Sword/Spear, `2` for Axe/Mace).
