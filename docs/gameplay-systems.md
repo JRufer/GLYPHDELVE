@@ -9,11 +9,14 @@ This document details every gameplay system currently implemented in **GLYPHDELV
 - **Heroes** (`D.heroes`): after choosing Start or a level you pick the **Warrior**, **Mage**, **Amazon** or **The Hook**. Their stats, signature abilities and power-up relics are documented in [game-mechanics.md](game-mechanics.md).
 - **Levels** (`D.levels` in [`data.lua`](../data.lua)): **Start** on the title screen opens the hero select, then the level select; each level starts its own run. Each level is a separate eight-depth run with its own monsters, boss and prize (see [section 10](#10-level-ii-the-isle-of-sands)).
 - **Goal (Level I)**: Descend through **8 depths** (`D.MAXDEPTH = 8`), defeat the **Vault Warden** in **The Ember Vault** (Depth 8), and walk over the dropped **Sunstone** (`sunstone`) to carry stolen daylight back to the surface.
-- **The ending**: picking up the prize plays the ending (the three heroes round a campfire on a hilltop at sunset, about 36 s; any key or a tap skips it), then the victory screen shows over its last shot. See [animation-system.md](animation-system.md#the-ending-aendingsetcampfire).
+- **Going on (progression)**: picking up a level's prize before Level V asks **Onward** or **End the run here**. Onward carries the same hero into the next level's depth 1 with everything kept (experience level, health, gear, bag, coins, relics), healed to full and cleared of poison, burning and slow. Ending there counts as a win and plays the ending. Closing the menu unanswered asks again. So a run can start at Level I and go all the way through Level V.
+- **Level tiers** (`Game.tier()` = level - 1, in [`game.lua`](../game.lua)): every level is a step harder than the last, whether you start there or arrive from the one before. Foes get **+12% health** and give **+12% experience** per tier, and their melee and ranged hits deal **+1 damage every two tiers** (`Game.tierDmg()`: Level I +0, II and III +1, IV and V +2).
+- **The ending**: picking up the prize on the last level (or choosing to end the run at an earlier prize) plays the ending (the three heroes round a campfire on a hilltop at sunset, about 36 s; any key or a tap skips it), then the victory screen shows over its last shot. See [animation-system.md](animation-system.md#the-ending-aendingsetcampfire).
 - **Permadeath & Meta-Progression**: Death ends the current run (`G.dead = true`). Both victories and deaths award **Embers**, which are spent on permanent **Legacy** upgrades from the Title screen.
 - **Scoring & Ember Formulas** (`finishRun` in [`main.lua`](../main.lua)):
-  - **Embers Earned**: `floor(gold / 10) + (depth - 1) * 4 + (won and 60 or 0)`
-  - **Run Score**: `gold + (depth - 1) * 100 + kills * 5 + (won and 1000 or 0)`
+  - **Embers Earned**: `floor(gold / 10) + (depth - 1 + 8 * through) * 4 + (won and 60 or 0) + 60 * through`
+  - **Run Score**: `gold + (depth - 1 + 8 * through) * 100 + kills * 5 + (won and 1000 or 0) + 1000 * through`
+  - `through` is the number of levels already won and gone on from in this run (`G.levelsCleared`), so every level crossed counts like a win.
   - Top 5 high scores are persisted in `save.scores`.
 
 ---

@@ -506,8 +506,9 @@ end
 
 local function finishRun(won)
   local p = G.p
-  local embers = math.floor(p.gold / 10) + (G.depth - 1) * 4 + (won and 60 or 0)
-  local score = p.gold + (G.depth - 1) * 100 + G.kills * 5 + (won and 1000 or 0)
+  local through = G.levelsCleared or 0   -- whole levels already won on the way here
+  local embers = math.floor(p.gold / 10) + (G.depth - 1 + 8 * through) * 4 + (won and 60 or 0) + 60 * through
+  local score = p.gold + (G.depth - 1 + 8 * through) * 100 + G.kills * 5 + (won and 1000 or 0) + 1000 * through
   save.embers = save.embers + embers
   table.insert(save.scores, score)
   table.sort(save.scores, function(a, b) return a > b end)
@@ -967,6 +968,7 @@ function love.update(dt)
   updateIdle(dt)                    -- the hero's idle animations when the controls are left alone
   Cine.tickStage(dt)                -- the ending's last shot stays alive behind the victory screen
   Edge.update(dt, G, state == "play")
+  if state == "play" and G and G.cleared and not menu and not Cine.blocking() then Game.clearedMenu() end   -- a level won: go on, or stop
   if state ~= "over" then S.setMusic(musicFor()) end   -- the end screen keeps the run's tune
   S.update(dt, ambience())
   do   -- the beat clock follows the music; nothing is judged under a menu or a blocking cinematic

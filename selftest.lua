@@ -54,8 +54,10 @@ return function(save)
         p.hp = p.maxhp; G.dead = nil
         local dx, dy = love.math.random(-1, 1), love.math.random(-1, 1)
         if step % 7 == 0 then Game.fire(); if Game.aiming() then Game.aimFire() end elseif step % 11 == 0 then Game.wait() if G.depth ~= depth then break end else Game.act(dx, dy) end
+        if G.level ~= level then break end   -- the walk felled the boss and took the prize: onward
         Game.nearby()
       end
+      G.level, G.won, G.cleared = level, nil, nil
     end
     for _, md in ipairs(D.monsters) do
       if (md.lv or 1) == level and not md.special then assert(seenMon[md.id], md.id .. " never spawned in level " .. level) end
@@ -81,16 +83,33 @@ return function(save)
         end
         p.x, p.y = m.x + 1, m.y; Game.computeFOV()
       end end
-      p.hp = p.maxhp; p.en = 5; G.dead = nil; Game.act(-1, 0); if G.won then break end
+      p.hp = p.maxhp; p.en = 5; G.dead = nil; Game.act(-1, 0); if G.won or G.level ~= level then break end
       local boss; for _, m in ipairs(G.mons) do if m.def.ai == "boss" then boss = m end end
       if not boss then -- walk onto the sunstone
         for i, it in pairs(G.items) do if it.id == D.monById[lv.boss].drop then
           local x, y = (i - 1) % G.map.w + 1, math.floor((i - 1) / G.map.w) + 1
           p.x, p.y = x - 1, y; Game.act(1, 0)
+          break
         end end
+        if G.won or G.level ~= level then break end
       end
     end
-    assert(G.won, "could not win level " .. level)
+    if level < #D.levels then
+      -- PROGRESSION: the prize offers the way on (the stubbed menu takes the first
+      -- choice, Onward); the hero carries over into the next level, a tier tougher
+      assert(G.level == level + 1 and not G.won and not G.cleared, "could not win level " .. level)
+      assert(G.depth == 1 and Game.tier() == level, "onward from level " .. level .. ": a new land, a tier up " .. G.depth .. " " .. Game.tier())
+      assert(G.p == p and p.weapon and p.weapon.id == "axe", "onward from level " .. level .. " keeps the hero and his gear")
+    else
+      assert(G.won, "could not win level " .. level)
+    end
+  end
+  -- PROGRESSION: the same foe is tougher in a later level
+  do
+    local def = D.monById.goblin or D.monsters[1]
+    G = Game.newRun(save, 1); local a = Game.spawnMon(def, 1, 1).hp
+    G = Game.newRun(save, 5); local b = Game.spawnMon(def, 1, 1).hp
+    assert(b > a and Game.tierDmg() == 2, "level V foes are tougher than level I's")
   end
   -- HEROES: each one's kit and signature mechanic (docs/game-mechanics.md)
   local function duel(hero)   -- a fresh run with one stunned, sturdy foe standing next to the hero
