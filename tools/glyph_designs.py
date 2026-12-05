@@ -569,6 +569,44 @@ ITEMS = {
     L('丨', 0.14, '#d8e0e8', s=0.24, dx=0.06, dy=0.06, glow=0.2),
     L('・', 0.16, '#e0b040', s=0.16, dx=0.24, dy=0.24),
   ],
+  'barbline': [  # Barbed Line (The Hook): a wooden spool paying out a long steel line set with barbs
+    L('●', 0.04, '#3a2410', s=0.46, dx=-0.22, dy=0.22),                # spool body
+    L('◯', 0.08, '#8a5a2a', s=0.48, dx=-0.22, dy=0.22),                # spool flange
+    L('◯', 0.10, '#b8c2cc', s=0.3, dx=-0.22, dy=0.22),                 # steel line wound on
+    L('｜', 0.09, '#c4ced8', s=0.9, r=45, dx=0.1, dy=-0.1),            # the line, paid out long
+    L('く', 0.12, '#e8eef5', s=0.2, r=-135, dx=0.02, dy=-0.02),        # barbs along it, hooked back
+    L('く', 0.12, '#e8eef5', s=0.2, r=-135, dx=0.17, dy=-0.17),
+    L('く', 0.12, '#e8eef5', s=0.2, r=-135, dx=0.32, dy=-0.32),
+    L('▲', 0.15, '#ff6b4d', s=0.18, r=45, dx=0.42, dy=-0.42, glow=1.0),  # red-hot barbed tip
+  ],
+  'reel': [  # Reel Strike (The Hook): an iron winch reel with a crank, a strike spark flying off it
+    L('●', 0.04, '#2a2c30', s=0.66),                                   # drum
+    L('◯', 0.08, '#b8c2cc', s=0.68),                                   # steel rim
+    L('米', 0.10, '#6e737a', s=0.46),                                  # spokes
+    L('●', 0.12, '#d8e0e8', s=0.16),                                   # hub
+    L('一', 0.12, '#8a5428', s=0.4, r=45, dx=0.24, dy=0.24),           # crank arm
+    L('●', 0.15, '#e0a050', s=0.16, dx=0.38, dy=0.38),                 # crank knob
+    L('✦', 0.18, '#ff8a4d', s=0.34, dx=-0.28, dy=-0.3, f='sym', glow=1.2),  # the strike
+  ],
+  'ironpalm': [  # Iron Palm (The Monk): a forged iron hand-seal, gold-riveted, ringed by a shockwave
+    L('◯', 0.02, '#a07018', s=0.9, glow=0.6, shadow=0),                # shockwave ring on the floor
+    L('●', 0.05, '#2a2c30', s=0.66),                                   # iron disc
+    L('◯', 0.08, '#8a9098', s=0.66),                                   # its rim
+    L('手', 0.10, '#5a5e66', s=0.5),                                   # the hand, forged deep
+    L('手', 0.14, '#d8e0e8', s=0.46, glow=0.2),                         # its polished face
+    L('・', 0.15, '#ffd050', s=0.12, dx=-0.23, dy=0.0, glow=0.8),       # gold rivets
+    L('・', 0.15, '#ffd050', s=0.12, dx=0.23, dy=0.0, glow=0.8),
+  ],
+  'crane': [  # Crane Feather (The Monk): a long white flight feather, black-tipped, its quill tied with a red cord
+    L('｜', 0.04, '#a89f88', s=1.0, r=12, dx=-0.04, dy=0.06),           # quill, poking out below
+    L('◆', 0.06, '#dcd6c6', s=0.5, dx=-0.06, dy=0.15),                # the vane, overlapping
+    L('◆', 0.08, '#f2efe6', s=0.54, dx=-0.02, dy=0.01),                #   diamonds so its edges
+    L('◆', 0.10, '#fbf9f2', s=0.46, dx=0.02, dy=-0.13, glow=0.12),      #   notch like barbs
+    L('◆', 0.12, '#1a1a1c', s=0.28, dx=0.05, dy=-0.27),                 # black tip
+    L('｜', 0.13, '#c8c0a8', s=0.62, r=12, dx=0.0, dy=-0.06),           # quill down the middle
+    L('〃', 0.13, '#c03020', s=0.2, dx=-0.13, dy=0.4),                 # red cord on the quill
+    L('●', 0.15, '#ff3a2a', s=0.13, dx=-0.18, dy=0.44, glow=1.0),      # red crown bead
+  ],
   # enchantments: a rune-cut stone with the element bound inside it, glowing
   'ench_fire': [   # Flame Enchantment: a charred stone, a flame caught in its heart
     L('●', 0.04, '#2a140a', s=0.66, dy=0.06),
