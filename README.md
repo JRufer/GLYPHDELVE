@@ -34,7 +34,7 @@ in menus you can tap rows directly (tap again to use). The phone's Back button p
 
 Controllers work on every platform. Connecting or using one hides the on-screen controls (touching the
 screen brings them back). The left stick picks one of the 8 squares around you (a faint white outline
-marks it) and the left bumper steps there (hold to keep walking); the D-pad moves directly (tap for one
+marks it) and each tap of the left bumper steps there (tap on the beat; holding does nothing); the D-pad moves directly (tap for one
 step, hold to keep walking slowly); A acts/waits (hold to keep waiting), X opens the bag, Y fires, B or Start pauses,
 Back/Select opens the codex. In menus: A confirm, B back, X drop.
 

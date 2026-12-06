@@ -3,8 +3,8 @@
 -- buttons arrive through love.gamepadpressed. Everything becomes the same key
 -- names the keyboard uses, so main.lua handles one kind of input.
 -- In play the left stick doesn't walk: it picks one of the eight squares round
--- the hero (P.aim, outlined faintly by render.lua) and the left bumper steps
--- there (held, it keeps walking). The D-pad still steps directly, and while a
+-- the hero (P.aim, outlined faintly by render.lua) and each tap of the left
+-- bumper steps there once (holding it does nothing: tap on the beat). The D-pad still steps directly, and while a
 -- shot or flask is being aimed the stick cycles targets as before.
 local P = {}
 P.press = function() end    -- set by main.lua: press(key, isrepeat)
@@ -86,7 +86,6 @@ end
 function P.update(dt, ctx)
   if ctx.mode ~= lastMode then held = {}; P.aim = nil; lastMode = ctx.mode end -- don't carry a held A into a menu
   local picking = updateAim(ctx)
-  if held.leftshoulder then held.leftshoulder.key = P.aim and DIR[P.aim[1] .. "," .. P.aim[2]] end
   local k = readDir(ctx.mode, not picking)
   local delay, rate = timing(ctx.mode)
   if k ~= dirKey then
@@ -98,7 +97,7 @@ function P.update(dt, ctx)
   end
   for _, h in pairs(held) do
     h.t = h.t + dt
-    if h.t >= delay then h.t = h.t - rate; if h.key then P.press(h.key, true) end end
+    if h.t >= delay then h.t = h.t - rate; P.press(h.key, true) end
   end
 end
 
@@ -111,12 +110,8 @@ function P.pressed(button, ctx)
   local k = m[button]
   if not k then return end
   if ctx.mode == "menu" and k == "x" and not ctx.inv then return end
-  if k == "aimstep" then   -- left bumper: step to the square the stick picked (held, keep walking)
-    held[button] = { t = 0 }
-    if not P.aim then return end
-    k = DIR[P.aim[1] .. "," .. P.aim[2]]
-    held[button].key = k
-    P.press(k, false)
+  if k == "aimstep" then   -- left bumper: one step to the square the stick picked; no hold-repeat, tap on the beat
+    if P.aim then P.press(DIR[P.aim[1] .. "," .. P.aim[2]], false) end
     return
   end
   P.press(k, false)
