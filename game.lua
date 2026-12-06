@@ -599,11 +599,17 @@ function Game.critChance(item, onBeat)
 end
 Game.beat = function() return nil end
 local inWorld = false   -- the world's turn (endTurn): its burns and poisons are never on-beat blows
+-- Only the hero's own blow or shot earns the beat's bonus and the weapon's critical:
+-- strike() marks the next hurtMon as one. What follows from it (a knock-back's slam,
+-- a slide into a foe, burns, poison) goes through hurtMon plain and never does.
+local direct = false
 local function hurtMon(m, dmg, quiet)
   local kind = hitCtx and hitCtx.kind
   local beatCrit = false
-  local struck = not inWorld and (kind == "bow" or kind == "wand" or kind == "throw" or (kind == "melee" and hitCtx.weapon ~= "fists"))
-  local onBeat = not inWorld and (kind == "melee" or RANGED_KIND[kind]) and Game.beat()
+  local own = direct and not inWorld
+  direct = false
+  local struck = own and (kind == "bow" or kind == "wand" or kind == "throw" or (kind == "melee" and hitCtx.weapon ~= "fists"))
+  local onBeat = own and (kind == "melee" or RANGED_KIND[kind]) and Game.beat()
   if onBeat then dmg = math.ceil(dmg * Game.ON_BEAT_DMG) end
   -- the weapon's critical roll (the Monk's fists and The Hook's follow-through have their own)
   if struck and not critHit and m.awake and rnd(100) <= Game.critChance(hitCtx.item, onBeat) then
@@ -635,6 +641,11 @@ local function hurtMon(m, dmg, quiet)
   if m.hp <= 0 then killMon(m); return true end
   if enchanting then Game.enchantHit(m) end
   if not quiet then Game.fx.sfx("hit") end
+end
+-- the hero's own blow or shot on m: the one hurtMon that may crit or ride the beat
+local function strike(m, dmg, quiet)
+  direct = true
+  return hurtMon(m, dmg, quiet)
 end
 
 local function wearWeapon(w, slot)
@@ -806,11 +817,11 @@ local function attack(m, dx, dy, crit)
   if wd and wd.cleave then
     for ddy = -1, 1 do for ddx = -1, 1 do
       local o = monAt(p.x + ddx, p.y + ddy)
-      if o then hurtMon(o, roll(o)) end
+      if o then strike(o, roll(o)) end
     end end
   else
     critHit = crit or fistCrit or false
-    local dead = hurtMon(m, roll(m))
+    local dead = strike(m, roll(m))
     critHit = false
     -- the Monk's fists drive the foe back: a square, two on a critical
     if not dead and fists then
@@ -820,13 +831,13 @@ local function attack(m, dx, dy, crit)
     if not dead and wd and wd.knock then knockBack(m, dx, dy) end
     if wd and wd.reach then
       local o = monAt(m.x + dx, m.y + dy)
-      if o and o ~= m then hurtMon(o, roll(o)) end
+      if o and o ~= m then strike(o, roll(o)) end
     end
     if rage then   -- then the rest of the ring round him
       local struck = { [m] = true }
       for ddy = -1, 1 do for ddx = -1, 1 do
         local o = monAt(p.x + ddx, p.y + ddy)
-        if o and not struck[o] and o.hp > 0 then struck[o] = true; hurtMon(o, roll(o)) end
+        if o and not struck[o] and o.hp > 0 then struck[o] = true; strike(o, roll(o)) end
       end end
     end
   end
@@ -1702,7 +1713,7 @@ function Game.fire(target)
     if not m.awake then dmg = dmg * 2 end
     if G.hero ~= "amazon" then m.arrows = (m.arrows or 0) + 1 end
     enchanting = true
-    hurtMon(m, dmg)
+    strike(m, dmg)
     enchanting = false
   else msg("The arrow goes wide"); m.awake = true end
   wearWeapon(p.bow, "bow")
@@ -1741,7 +1752,7 @@ function Game.cast(target)
   p.attacked = true
   p.sneak = false
   enchanting = true
-  hurtMon(m, dmg)
+  strike(m, dmg)
   enchanting = false
   endTurn()
   return true
@@ -1810,7 +1821,7 @@ function Game.throw(target)
   p.attacked = true
   p.sneak = false
   enchanting = true
-  local dead = hurtMon(m, dmg)
+  local dead = strike(m, dmg)
   enchanting = false
   if Game.relic("bandolier") then   -- daggers stoke the Fury; thrown in a rage they pin the foe
     if wild and not dead and m.def.ai ~= "boss" then m.root = math.max(m.root or 0, Game.PIN_TURNS); Game.fx.float(m.x, m.y - 0.6, "PINNED", C.red) end

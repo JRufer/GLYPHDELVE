@@ -119,6 +119,9 @@ return function(save)
     assert(Game.critChance(s2) == Game.critChance(s0) + 2 * Game.PLUS_CRIT, "+2 sharpens the critical chance")
     assert(Game.critChance(s0, true) == Game.critChance(s0) + Game.BEAT_CRIT, "the beat adds to it")
   end
+  -- from here the checks count exact damage: no blow rolls a critical unless a check asks for one
+  local realCrit = Game.critChance
+  Game.critChance = function() return 0 end
   -- PROGRESSION: the same foe is tougher in a later level
   do
     local def = D.monById.goblin or D.monsters[1]
@@ -328,6 +331,15 @@ return function(save)
   p.x = m.x + 1; p.en = 9; local hp0 = o.hp
   Game.act(-1, 0)
   assert(m.x == sx + 3 and o.hp == hp0 - Game.KNOCK_SLAM, "a body in the way: both slam, nobody moves")
+  do   -- CRITICALS: only the blow itself can be one, never the slam that follows it
+    local chance = Game.critChance
+    Game.critChance = function() return 100 end
+    p.en = 9; local m0, o0 = m.hp, o.hp
+    Game.act(-1, 0)
+    Game.critChance = chance
+    assert(o.hp == o0 - Game.KNOCK_SLAM, "the slam on the body behind is never a critical")
+    assert(m0 - m.hp >= 2 * D.items.maul.dmg[1] + Game.KNOCK_SLAM, "the blow itself is")
+  end
   G.mons, G.monAt = {}, {}
   sx, sy = fresh(); equip("maul")
   Gen.set(G.map, sx + 3, sy, "lava")
@@ -843,13 +855,13 @@ return function(save)
   for _ = 1, 20 do
     Game.enter(4)
     for y = 2, G.map.h - 1 do for x = 2, G.map.w - 1 do
-      if not rc and at(x, y) == "coffin" and Gen.walk[at(x, y + 1)] and at(x, y + 1) ~= "coffin" then rc = { x = x, y = y } end
+      if not rc and at(x, y) == "coffin" and at(x, y + 1) == "floor" then rc = { x = x, y = y } end   -- plain floor to stand on: waiting on a stair, a door or a campfire does something else
     end end
     if rc then break end
   end
   assert(rc, "a crypt with a coffin")
   G.mons, G.monAt = {}, {}
-  p.x, p.y = rc.x, rc.y + 2; if not Gen.walk[at(p.x, p.y)] then p.y = rc.y + 1 end
+  p.x, p.y = rc.x, rc.y + 1   -- right beside it, so nothing can stand in the line of sight
   Game.computeFOV(); Game.wait()
   assert(G.used[Gen.idx(G.map, rc.x, rc.y)], "Restless Dead: coffins open by themselves")
   Game.forceOmen = nil
@@ -1144,5 +1156,6 @@ return function(save)
   -- director's tracks are well formed (cine.lua never touches game state)
   local kc = require("cine").selfCheck()
   assert(kc >= 8 * 3 * 2, "kill cam variants")
+  Game.critChance = realCrit
   print("SELFTEST OK", "menus", menus, "killcams", kc)
 end
