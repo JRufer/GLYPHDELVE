@@ -123,6 +123,8 @@ local TRACKS = {
   boss_rimejarl = "music/boss_rimejarl.ogg",                    -- the Rime Jarl's fight ("Frozen Tyrant Stomp")
   warrens = "music/warrens.ogg", mire = "music/mire.ogg",       -- level 4: the Glowcap Warrens ("Spore Bounce") and the mire and roots below ("Sucking Mire")
   boss_mothercap = "music/boss_mothercap.ogg",                  -- the Mycelial Mother's fight ("Ancient Horror Chiptune")
+  ashwastes = "music/ashwastes.ogg", forge = "music/forge.ogg", -- level 5: the Cinder Forge's ash wastes ("Final Level March") and the forge below ("Forge Protocol")
+  boss_bellowsking = "music/boss_bellowsking.ogg",              -- the Bellows King's fight ("Furnace Final Form")
 }
 -- a boss's own fight theme, by monster id: music/boss_<id>.ogg, nil if it has none yet
 function S.bossTrack(id) local k = "boss_" .. id; return TRACKS[k] and k or nil end

@@ -29,6 +29,9 @@ A boss theme plays for the whole of the level's last depth, from the moment you 
 | 8 | Spore Bounce (`warrens.ogg`) | Level IV, the glowing warrens (fungal depths and the lair) | 117 bpm |
 | 9 | Sucking Mire (`mire.ogg`) | Level IV, the mire and root tunnels | 99 bpm |
 | 10 | Ancient Horror Chiptune (`boss_mothercap.ogg`) | Boss: The Mycelial Mother | 129 bpm |
+| 11 | Final Level March (`ashwastes.ogg`) | Level V, the Cinder Forge's ash wastes | 123 bpm |
+| 12 | Forge Protocol (`forge.ogg`) | Level V, the forge and the magma deep | 112 bpm |
+| 13 | Furnace Final Form (`boss_bellowsking.ogg`) | Boss: The Bellows King | 144 bpm |
 
 ---
 
@@ -84,21 +87,21 @@ A boss theme plays for the whole of the level's last depth, from the moment you 
 
 ## Level V — The Cinder Forge
 
-### 11. Cinder Forge — Ash Wastes (surface)
+### 11. Cinder Forge — Ash Wastes (surface) — ✅ done: "Final Level March"
 
 - **Tempo:** 126 bpm
 - **Sound:** Hot, dusty and heroic. A final-level march across burnt land, the last push of the adventure. Bold major/minor mix, epic and determined.
 - **Rhythm:** Marching groove: kick on every beat, snare on 2 and 4 with snare rolls into each section; steady 8th-note hats.
 - **Instruments:** Big, bold 25% pulse lead with a heroic melody; a second pulse playing harmony a third below; driving triangle bass in eighths; noise-channel drums with a military-style snare roll.
 
-### 12. Cinder Forge — The Forge and the Magma Deep (below ground)
+### 12. Cinder Forge — The Forge and the Magma Deep (below ground) — ✅ done: "Forge Protocol"
 
 - **Tempo:** 114 bpm
 - **Sound:** Industrial, hot and relentless. Machinery, hammers and bubbling magma. Minor key, still adventure, with a mechanical, clockwork feel.
 - **Rhythm:** Rigid, machine-like groove: kick on every beat, snare on 2 and 4, plus a metallic "anvil" hit on every off-beat 8th. Very steady and locked in.
 - **Instruments:** Clanky square lead with short, punchy notes; a pumping triangle bass; a high pulse "anvil ping" on the off-beats; noise drums with a hissing, steamy hat.
 
-### 13. Boss — The Bellows King
+### 13. Boss — The Bellows King — ✅ done: "Furnace Final Form"
 
 - **Tempo:** 144 bpm
 - **Sound:** The final boss: the darkest, heaviest and dirtiest track in the game. A furnace on legs. Full chiptune metal, menacing and huge.

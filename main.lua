@@ -932,7 +932,7 @@ local function musicFor()
     local b = G.map.biome
     return (b == "mirebog" or b == "rootdeep") and "mire" or "warrens"
   end
-  if lv == 5 then return up and "desert" or "dungeon" end
+  if lv == 5 then return up and "ashwastes" or "forge" end
   return up and "desert" or "caves"
 end
 local function ambience()
