@@ -336,7 +336,7 @@ local function openPause()
     for i = #items, 1, -1 do if items[i].label == "Fullscreen" then table.remove(items, i) end end
   end
   openMenu { title = "Paused", hint = "", items = items,
-    foot = P.active and "Stick pick  LB move  A act/wait  B fire  X hook/throw  Y bag  Back codex"
+    foot = P.active and "Stick pick  LB move  D-pad/RB throw  A act/wait  B fire  X hook/throw  Y bag  Back codex"
       or T.enabled and "Pad move  ACT interact  hold WAIT rest  BAG items"
       or "Arrows/WASD move  Space wait  E interact  I bag  F fire  T throw  G hook  C codex" }
 end
@@ -790,6 +790,26 @@ local function testDrive(dt)
       end
       R.snapCam(G)
     else Game.wait() end
+  end
+  -- GD_QUICK=1 (with GD_FRAMES): a controller player's view: a stocked quick bar (oil picked)
+  -- and the stick's move pick on a foe beside the hero (the red outline); GD_QUICK=2: on an empty square
+  if os.getenv("GD_QUICK") and state == "play" and frame == 34 then
+    local p = G.p
+    local bow = Game.newItem("bow"); p.bag[#p.bag + 1] = bow; bow.eq = true; p.bow = bow
+    for _, id in ipairs { "arrows", "dagger", "oil", "bolas", "smoke" } do p.bag[#p.bag + 1] = Game.newItem(id, id == "arrows" and 7 or 2) end
+    G.qsel = "oil"
+    P.active = true; T.enabled = false
+    G.mons, G.monAt = {}, {}
+    local Gen = require "gen"
+    for _, d in ipairs { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 0 }, { 0, -1 } } do
+      local x, y = p.x + d[1], p.y + d[2]
+      if not Gen.opaque[G.map.t[(y - 1) * G.map.w + x]] then
+        P.aim = { d[1], d[2] }
+        if os.getenv("GD_QUICK") == "1" then local m = Game.spawnMon(D.monById.rat, x, y); m.awake = false end
+        break
+      end
+    end
+    Game.computeFOV()
   end
   if os.getenv("GD_SHRINE") and state == "play" and frame == 40 then   -- GD_SHRINE=1 (with GD_FRAMES): a shrine beside the hero, its ripple
     local Gen, p = require "gen", G.p
@@ -1295,6 +1315,7 @@ function love.draw()
     R.veil(0.2)
     if not menu then drawTitle() end   -- the logo itself is drawn after R.finish, at full resolution
   else
+    R.quickBottom = T.enabled and T.pillTop and select(2, R.toUI(0, T.pillTop)) - 3 or nil
     if state == "play" and not menu and not Cine.hudHidden() and not Cine.stage() then R.drawHud(G); drawBeat() end   -- a menu covers the HUD
     if state == "over" then R.veil(math.min(0.8, endT * 0.8)); drawOver() end
   end
@@ -1401,7 +1422,7 @@ local function handleKey(key, isrepeat)
       if isrepeat then return end
       local mv = moves[key]
       if mv then Game.aimStep((mv[1] < 0 or (mv[1] == 0 and mv[2] < 0)) and -1 or 1); S.play("select")
-      elseif key == "space" or key == "." or key == "kp5" or key == "e" or key == "return" or key == "kpenter" or key == "f" then Game.aimFire()
+      elseif key == "space" or key == "." or key == "kp5" or key == "e" or key == "return" or key == "kpenter" or key == "f" or key == "quse" or key == "r" then Game.aimFire()
       elseif key == "escape" or key == "backspace" or key == "i" or key == "tab" then Game.aimCancel() end
       return
     end
@@ -1411,6 +1432,9 @@ local function handleKey(key, isrepeat)
     elseif isrepeat then return
     elseif key == "i" or key == "tab" then openInventory()
     elseif key == "f" then Game.fire()
+    elseif key == "quse" or key == "r" then Game.quickUse()   -- the quick bar's pick: right bumper or R
+    elseif key == "qprev" or key == "[" then if Game.quickStep(-1) then S.play("select") end   -- D-pad left/right or [ ]
+    elseif key == "qnext" or key == "]" then if Game.quickStep(1) then S.play("select") end
     elseif key == "t" then Game.throw()
     elseif key == "g" then Game.grapple()
     elseif key == "ctx" then   -- touch's HOOK/THROW button, the controller's X
@@ -1452,6 +1476,14 @@ local function tapAt(cx, cy)   -- UI units
     local i = math.floor((cy - L.listY + 2) / L.rowH) + 1
     if cy >= L.listY - 2 and cx >= L.lx - 24 and cx <= L.lx + 120 and titleItems[i] then titleSel = i; handleKey("return", false) end
   elseif state == "play" and G.won and Cine.active then Cine.skip()   -- a tap skips the ending
+  elseif state == "play" and R.quickRects and not G.aim then   -- the quick bar: tap a slot to pick it, tap the pick to use it
+    for i, b in ipairs(R.quickRects) do
+      if cx >= b.x and cx <= b.x + b.w and cy >= b.y and cy <= b.y + b.h then
+        local _, sel = Game.quickbar()
+        if i == sel then Game.quickUse() else Game.quickStep(i - sel); S.play("select") end
+        break
+      end
+    end
   elseif state == "over" then
     handleKey("return", false)
   end

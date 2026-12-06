@@ -1783,9 +1783,20 @@ function R.drawWorld(G, dim)
     end
   end
   -- controller: the square the left stick picked for the left bumper, a very faint white outline
+  -- (red when a foe you can see stands there: moving that way attacks it)
   if R.moveAim and not G.aim then
     local ax, ay = G.p.x + R.moveAim[1], G.p.y + R.moveAim[2]
-    put("cjk:囗", ax, ay, 0.05, C.white, 1, 1.0, 0.22, 0, nil, nil, 0)
+    local foe
+    if ax >= 1 and ay >= 1 and ax <= map.w and ay <= map.h then
+      local i = (ay - 1) * map.w + ax
+      local m = G.monAt[i]
+      foe = m and m.hp > 0 and G.vis[i]
+    end
+    if foe then
+      put("cjk:囗", ax, ay, 0.06, C.red, 1, 1.45, 0.75, 0.2, nil, nil, 0)   -- wider than the white one: the foe hides a tile-sized ring
+    else
+      put("cjk:囗", ax, ay, 0.05, C.white, 1, 1.0, 0.22, 0, nil, nil, 0)
+    end
   end
   -- blood splats from kill cams, fading over DECAL_TURNS turns
   if decalMap ~= map then decals = {}; decalMap = map end
@@ -2451,6 +2462,51 @@ local function fitRows(rows, n)
   return rows
 end
 
+-- QUICK BAR: the throwables (game.lua Game.quickbar) in a row of small slots, the
+-- hero's own ranged weapon first and set apart. The pick is framed in white; a slot
+-- out of ammo is dimmed. Returns the bar's top (UI units), or nil with nothing to show.
+-- R.quickRects: the slots' boxes, for taps (main.lua).
+function R.drawQuickbar(G, yb)
+  local QW, QH, QGAP = 30, 18, 3
+  R.quickRects = nil
+  local list, sel = Game.quickbar()
+  if #list == 0 then return nil end
+  local u = R.ui
+  local split = list[1].primary and #list > 1 and 6 or 0
+  local w = #list * QW + (#list - 1) * QGAP + split
+  local x = math.floor(u.W / 2 - w / 2)
+  local y = math.floor(yb - QH)
+  local lg = love.graphics
+  R.flushHud()
+  R.quickRects = {}
+  local boxes = {}
+  for i, e in ipairs(list) do
+    boxes[i] = x
+    R.quickRects[i] = { x = x, y = y, w = QW, h = QH }
+    lg.setColor(0, 0, 0, 0.45)
+    lg.rectangle("fill", x, y, QW, QH, 3, 3)
+    lg.setLineWidth(i == sel and 1.5 or 1)
+    if i == sel then lg.setColor(1, 1, 1, 0.9) else lg.setColor(0.6, 0.58, 0.55, 0.35) end
+    lg.rectangle("line", x + 0.5, y + 0.5, QW - 1, QH - 1, 3, 3)
+    x = x + QW + QGAP + (i == 1 and split or 0)
+  end
+  lg.setColor(1, 1, 1, 1)
+  for i, e in ipairs(list) do
+    local bx = boxes[i]
+    local out = e.n ~= nil and e.n <= 0
+    local d = D.items[e.it and e.it.id or e.id] or D.items[e.id]
+    local iy = y + QH / 2 - 4
+    if e.n then
+      R.icon("item:" .. e.id, bx + 3, iy, d and d.g, d and d.col, out, G)
+      local ns = tostring(math.min(99, e.n))
+      R.text(ns, bx + QW - 3 - #ns * 8, iy, out and C.red or (i == sel and C.white or C.grey))
+    else
+      R.icon("item:" .. e.id, bx + QW / 2 - 4, iy, d and d.g, d and d.col, false, G)
+    end
+  end
+  return y
+end
+
 function R.drawHud(G)
   local p = G.p
   local u = R.ui
@@ -2506,10 +2562,12 @@ function R.drawHud(G)
     R.text(R.clip(n.name, chars), nx, ny, C.white)
     ny = ny + LH
   end
-  -- area name: bottom centre, lifted over any stack it would cross
+  -- the quick bar: bottom centre, over the touch overlay's opacity pill if it's showing
+  local qTop = R.drawQuickbar(G, R.quickBottom or (bottom + 10))
+  -- area name: bottom centre, lifted over any stack it would cross (and over the quick bar)
   if G.areaT > 0 then
     local name = G.map.name
-    local by = bottom
+    local by = qTop and math.min(bottom, qTop - LH) or bottom
     local x0, x1 = u.W / 2 - #name * 4 - 8, u.W / 2 + #name * 4 + 8
     if #rows > 0 and x0 < leftEnd and by + 8 > leftTop then by = math.min(by, leftTop - LH - 4) end
     if shown > 0 and x1 > rightStart and by + 8 > rightTop then by = math.min(by, rightTop - LH - 4) end

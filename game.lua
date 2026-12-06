@@ -1859,6 +1859,58 @@ function Game.extraAction(withHook)
   return nil
 end
 
+-- QUICK BAR -------------------------------------------------------------------
+-- The throwables, in a row at the bottom of the screen: the hero's own ranged
+-- weapon (what FIRE uses: wand, grapple, bow or thrown daggers) pinned at the far
+-- left as the default, then a grappling hook from the bag, the Warrior's daggers
+-- when FIRE shoots his bow, and the bombs and bolas in bag order. The D-pad (or
+-- [ and ]) picks one, the right bumper (or R) uses it. A pick stays while it has
+-- ammo; once it runs out the bar falls back to the first slot.
+local QUICK_IDS = { oil = true, bolas = true, smoke = true, poison = true }
+function Game.quickbar()
+  if not G or not G.p then return {}, 0 end
+  local p = G.p
+  local list = {}
+  local prim
+  if p.wand then
+    prim = { id = "wand", it = p.wand, n = p.mana, use = function() return Game.cast() end }
+  elseif p.grapple then
+    prim = { id = "grapple", it = p.grapple, use = function() return Game.grapple(p.grapple) end }
+  elseif p.bow then
+    local a = has("arrows")
+    prim = { id = "bow", it = p.bow, n = a and a.n or 0, use = function() return Game.fire() end }
+  elseif Game.hero().throws and Game.daggerCount() + ((p.weapon and p.weapon.id == "dagger" and not has("dagger")) and 1 or 0) > 0 then
+    prim = { id = "dagger", it = p.dagger or has("dagger") or p.weapon, n = Game.daggerCount(), use = function() return Game.throw() end }
+  end
+  if prim then prim.primary = true; list[1] = prim end
+  local hook = has("hook")
+  if hook and not p.grapple then list[#list + 1] = { id = "hook", it = hook, n = hook.dur, use = function() return Game.grapple(hook) end } end
+  if Game.hero().throws and (not prim or prim.id ~= "dagger") and Game.daggerCount() > 0 then
+    list[#list + 1] = { id = "dagger", it = has("dagger"), n = Game.daggerCount(), use = function() return Game.throw() end }
+  end
+  for _, it in ipairs(p.bag) do
+    if QUICK_IDS[it.id] then list[#list + 1] = { id = it.id, it = it, n = it.n, use = function() return Game.useItem(it) end } end
+  end
+  local sel = 1
+  for i, e in ipairs(list) do if e.id == G.qsel then sel = i break end end
+  if list[sel] then G.qsel = list[sel].id else G.qsel = nil end   -- ran out: back to the first slot
+  return list, sel
+end
+function Game.quickStep(d)
+  local list, sel = Game.quickbar()
+  if #list < 2 then return false end
+  G.qsel = list[(sel - 1 + d) % #list + 1].id
+  return true
+end
+function Game.quickUse()
+  if Game.locked() then return end
+  if G.dead or G.won or G.aim then return end
+  local list, sel = Game.quickbar()
+  local e = list[sel]
+  if not e then msg("Nothing to throw") return end
+  return e.use()
+end
+
 function Game.grapple(it, target)
   if Game.locked() then return false end
   if G.dead or G.won or G.aim then return false end
