@@ -75,6 +75,7 @@ local function build(ctx)
 
   -- opacity pill, bottom centre, below the area name
   local ph = math.max(18 * dp, u * 0.42)
+  T.pillTop = wh - sb - ph - 3   -- window units: the quick bar sits above it (main.lua)
   btns[#btns + 1] = { kind = "opt", x = ww / 2, y = wh - sb - ph * 0.5 - 3, w = ph * 2.6, h = ph,
     r = ph * 0.5, label = math.floor(T.opacity * 100 + 0.5) .. "%" }
   -- primary action sits closest to the thumb

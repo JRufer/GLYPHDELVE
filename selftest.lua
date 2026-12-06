@@ -415,6 +415,38 @@ return function(save)
     assert(Game.extraAction() == nil and Game.extraAction(true) == "g", "The Hook: FIRE throws his grapple; X still does")
     G.mons, G.monAt = {}, {}
   end
+  -- the quick bar (controller D-pad + right bumper): the hero's own ranged weapon pinned
+  -- first, then the other throwables; a pick stays while it has ammo, then falls back
+  do
+    G.mons, G.monAt = {}, {}
+    local qx, qy = fresh(1, "warrior")
+    local bow = Game.newItem("bow"); p.bag[#p.bag + 1] = bow; bow.eq = true; p.bow = bow
+    p.bag[#p.bag + 1] = Game.newItem("arrows", 5)
+    p.bag[#p.bag + 1] = Game.newItem("dagger")
+    p.bag[#p.bag + 1] = Game.newItem("oil", 2)
+    p.bag[#p.bag + 1] = Game.newItem("bolas", 1)
+    local list, sel = Game.quickbar()
+    local ids = {}
+    for i, e in ipairs(list) do ids[i] = e.id end
+    assert(table.concat(ids, ",") == "bow,dagger,oil,bolas" and list[1].primary and sel == 1,
+      "quick bar: bow first and selected, then daggers, oil, bolas (got " .. table.concat(ids, ",") .. ")")
+    Game.quickStep(-1)
+    list, sel = Game.quickbar(); assert(list[sel].id == "bolas", "D-pad left wraps to the last slot")
+    local m = foe("rat", qx + 3, qy); Game.computeFOV()
+    Game.quickUse()
+    assert((m.root or 0) > 0, "right bumper throws the picked bolas")
+    list, sel = Game.quickbar(); assert(sel == 1 and list[1].id == "bow", "out of bolas: back to the bow")
+    Game.quickStep(2)
+    list, sel = Game.quickbar(); assert(list[sel].id == "oil", "D-pad right twice: oil")
+    p.en = 9
+    Game.quickUse(); assert(Game.aiming(), "the oil flask aims first")
+    Game.aimFire()
+    list, sel = Game.quickbar(); assert(list[sel].id == "oil" and list[sel].n == 1, "one flask left: oil stays picked")
+    G.mons, G.monAt = {}, {}
+    fresh(1, "monk")
+    assert(#Game.quickbar() == 0, "nothing to throw: no quick bar")
+    G.mons, G.monAt = {}, {}
+  end
   -- Level up: the blast knocks every foe in sight one square back from the hero
   G.mons, G.monAt = {}, {}
   sx, sy = fresh()

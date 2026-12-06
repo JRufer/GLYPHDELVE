@@ -4,8 +4,10 @@
 -- names the keyboard uses, so main.lua handles one kind of input.
 -- In play the left stick doesn't walk: it picks one of the eight squares round
 -- the hero (P.aim, outlined faintly by render.lua) and each tap of the left
--- bumper steps there once (holding it does nothing: tap on the beat). The D-pad still steps directly, and while a
--- shot or flask is being aimed the stick cycles targets as before.
+-- bumper steps there once (holding it does nothing: tap on the beat). The D-pad
+-- picks a slot on the quick bar and the right bumper uses it (game.lua
+-- Game.quickbar). While a shot or flask is being aimed, stick and D-pad cycle
+-- targets as before.
 local P = {}
 P.press = function() end    -- set by main.lua: press(key, isrepeat)
 P.onActive = function() end -- set by main.lua: a controller was connected or used
@@ -22,7 +24,7 @@ local SECT = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, {
 
 -- button -> key, per screen
 local MAP = {
-  play = { a = "space", b = "f", x = "ctx", y = "i", start = "escape", back = "c", leftshoulder = "aimstep" },   -- ctx: hook or throw (main.lua)
+  play = { a = "space", b = "f", x = "ctx", y = "i", start = "escape", back = "c", leftshoulder = "aimstep", rightshoulder = "quse" },   -- ctx: hook or throw (main.lua)
   menu = { a = "return", b = "escape", x = "x", start = "escape", back = "escape" },
   title = { a = "return", start = "return" },
   over = { a = "return", start = "return", b = "return" },
@@ -83,10 +85,26 @@ local function updateAim(ctx)
   return true
 end
 
+-- in play (not aiming) the D-pad cycles the quick bar: left/right, one slot a press
+local qKey
+local function updateQuick()
+  local x = 0
+  for _, j in ipairs(pads()) do
+    x = (j:isGamepadDown("dpright") and 1 or 0) - (j:isGamepadDown("dpleft") and 1 or 0)
+    if x ~= 0 then break end
+  end
+  local k = x < 0 and "qprev" or x > 0 and "qnext" or nil
+  if k ~= qKey then
+    qKey = k
+    if k then P.active = true; P.onActive(); P.press(k, false) end
+  end
+end
+
 function P.update(dt, ctx)
   if ctx.mode ~= lastMode then held = {}; P.aim = nil; lastMode = ctx.mode end -- don't carry a held A into a menu
   local picking = updateAim(ctx)
-  local k = readDir(ctx.mode, not picking)
+  if picking then updateQuick() else qKey = nil end
+  local k = not picking and readDir(ctx.mode, true) or nil
   local delay, rate = timing(ctx.mode)
   if k ~= dirKey then
     dirKey, dirT = k, 0

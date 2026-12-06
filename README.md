@@ -34,8 +34,12 @@ in menus you can tap rows directly (tap again to use). The phone's Back button p
 
 Controllers work on every platform. Connecting or using one hides the on-screen controls (touching the
 screen brings them back). The left stick picks one of the 8 squares around you (a faint white outline
-marks it) and each tap of the left bumper steps there (tap on the beat; holding does nothing); the D-pad moves directly (tap for one
-step, hold to keep walking slowly); A acts/waits (hold to keep waiting), X opens the bag, Y fires, B or Start pauses,
+marks it, red when a foe stands there and moving means attacking) and each tap of the left bumper steps
+there (tap on the beat; holding does nothing). Throwables sit in the quick bar at the bottom of the screen:
+your own ranged weapon (bow, wand, grapple or throwing daggers) first, then a grappling hook, daggers,
+oil, bolas and bombs. The D-pad (left/right) picks one and the right bumper uses it; a pick stays while it
+has ammo and falls back to your weapon when it runs out (keyboard: `[` `]` pick, `R` use; touch: tap a
+slot to pick it, tap it again to use it). A acts/waits (hold to keep waiting), B fires, X throws the grappling hook or daggers, Y opens the bag, Start pauses,
 Back/Select opens the codex. In menus: A confirm, B back, X drop.
 
 To build locally: JDK 17, the Android SDK with `ndk;25.2.9519653`, `platforms;android-34` and a
@@ -87,7 +91,7 @@ title screen.
 | Esc | Pause |
 | F11 | Fullscreen |
 
-A gamepad works too: left stick to pick a direction and left bumper to step (or d-pad to move), A act/wait, B fire, X grappling hook or throw daggers, Y bag, Start menu, Back codex.
+A gamepad works too: left stick to pick a direction and left bumper to step, D-pad and right bumper for the quick bar, A act/wait, B fire, X grappling hook or throw daggers, Y bag, Start menu, Back codex.
 
 On touch, a **HOOK** button appears above FIRE while you carry a grappling hook, and a **THROW** button while the Warrior has daggers but a bow readied.
 
