@@ -33,8 +33,9 @@ slide between arrows), and ACT / FIRE / BAG / MENU on the right. Only the contro
 in menus you can tap rows directly (tap again to use). The phone's Back button pauses or closes menus. Text keeps a readable size on any screen (the HUD and menus re-flow to fit), and **Settings > Text size** makes it larger or smaller. The small pill at the bottom centre sets how see-through the controls are (30%, 20% or 10%); the choice is remembered.
 
 Controllers work on every platform. Connecting or using one hides the on-screen controls (touching the
-screen brings them back). Left stick or D-pad moves in 8 directions (tap for one step, hold to keep
-walking slowly); A acts/waits (hold to keep waiting), X opens the bag, Y fires, B or Start pauses,
+screen brings them back). The left stick picks one of the 8 squares around you (a faint white outline
+marks it) and the left bumper steps there (hold to keep walking); the D-pad moves directly (tap for one
+step, hold to keep walking slowly); A acts/waits (hold to keep waiting), X opens the bag, Y fires, B or Start pauses,
 Back/Select opens the codex. In menus: A confirm, B back, X drop.
 
 To build locally: JDK 17, the Android SDK with `ndk;25.2.9519653`, `platforms;android-34` and a
@@ -86,7 +87,7 @@ title screen.
 | Esc | Pause |
 | F11 | Fullscreen |
 
-A gamepad works too: stick or d-pad to move, A act/wait, B fire, X grappling hook or throw daggers, Y bag, Start menu, Back codex.
+A gamepad works too: left stick to pick a direction and left bumper to step (or d-pad to move), A act/wait, B fire, X grappling hook or throw daggers, Y bag, Start menu, Back codex.
 
 On touch, a **HOOK** button appears above FIRE while you carry a grappling hook, and a **THROW** button while the Warrior has daggers but a bow readied.
 
