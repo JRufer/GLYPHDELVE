@@ -65,6 +65,8 @@ Detected so far:
 | `ashwastes.ogg` ("Final Level March") | Cinder Forge surface | 123 bpm | 133 | 8 ms |
 | `forge.ogg` ("Forge Protocol") | Cinder Forge underground | 112 bpm | 273 | 6 ms |
 | `boss_bellowsking.ogg` ("Furnace Final Form") | The Bellows King's fight | 144 bpm | 416 | 12 ms |
+| `boss_warden.ogg` ("Ancient Forest Vault") | The Vault Warden's fight | 136 bpm | 274 | 13 ms |
+| `boss_pharaoh.ogg` ("Tomb of the Pharaoh") | The Hollow Pharaoh's fight | 136 bpm | 289 | 8 ms |
 
 All four have a steady pulse (jitter well inside the ±120 ms window). The beat times still need a by-ear check in game with the metronome tick turned on (see §8).
 
