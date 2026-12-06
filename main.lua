@@ -1242,8 +1242,9 @@ local function drawOver()
 end
 
 -- The beat marker, bottom centre: a ring closes in on a dot and meets it on the
--- beat (the bar's dot a touch bigger); the last action's verdict flashes it gold
--- (on the beat) or grey (off).
+-- beat (the bar's dot a touch bigger); the last action's verdict makes it glow gold
+-- (in time: on the beat, the half or a quarter), grey (just off) or red (off altogether).
+local BEAT_COL = { gold = { 1, 0.82, 0.3 }, grey = { 0.6, 0.6, 0.64 }, red = { 0.95, 0.24, 0.2 } }
 local function drawBeat()
   if not Rh.active() then return end
   local u = R.ui
@@ -1256,18 +1257,27 @@ local function drawBeat()
   local bar = Rh.count % 4 == 0
   local dot = (bar and 5 or 4) + 3 * pulse
   local fl = Rh.flash and (love.timer.getTime() - Rh.flash.t) or 9
-  local fk = math.max(0, 1 - fl / 0.35)
-  local col = (fk > 0 and Rh.flash.on) and { 1, 0.82, 0.3 } or (fk > 0 and { 0.55, 0.55, 0.58 }) or { 0.95, 0.9, 0.8 }
+  local fk = math.max(0, 1 - fl / 0.45)
+  local grade = fk > 0 and Rh.flash.grade or nil
+  local col = grade and BEAT_COL[grade] or { 0.95, 0.9, 0.8 }
+  -- the verdict glows: a soft halo in its colour, widest for gold
+  if grade then
+    local reach = grade == "gold" and 30 or grade == "red" and 24 or 18
+    for i = 4, 1, -1 do
+      lg.setColor(col[1], col[2], col[3], 0.11 * fk)
+      lg.circle("fill", cx, cy, dot + reach * i / 4)
+    end
+  end
   lg.setLineWidth(2)
   -- the closing ring: wide just after a beat, tight on the next
   local r = dot + 3 + 22 * (1 - ph)
   lg.setColor(col[1], col[2], col[3], 0.18 + 0.5 * ph)
   lg.circle("line", cx, cy, r)
-  -- the verdict: a burst ring out from the dot
-  if fk > 0 then
+  -- and a ring bursting out from the dot: two for gold
+  if grade then
     lg.setColor(col[1], col[2], col[3], 0.8 * fk)
     lg.circle("line", cx, cy, dot + 4 + 18 * (1 - fk))
-    if Rh.flash.on then lg.circle("line", cx, cy, dot + 8 + 26 * (1 - fk)) end
+    if grade == "gold" then lg.circle("line", cx, cy, dot + 8 + 26 * (1 - fk)) end
   end
   lg.setColor(col[1], col[2], col[3], 0.55 + 0.45 * math.max(pulse, fk))
   lg.circle("fill", cx, cy, dot)

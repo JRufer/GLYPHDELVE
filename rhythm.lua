@@ -8,7 +8,14 @@ local Rh = {}
 local ok, MAPS = pcall(require, "music.beats")
 if not ok then MAPS = {} end
 
-Rh.WINDOW = 0.12       -- seconds either side of a beat that count as on the beat (Forgiving)
+-- IN TIME: an action is graded by how near it lands to the beat, the half beat or
+-- a quarter beat (you may act up to four times a beat). Each has a window either
+-- side, as a share of the beat; the beat's is the widest, a quarter's the tightest.
+--   gold  inside a window: in time (earns the on-beat bonuses)
+--   grey  within GREY more of one: just off
+--   red   in the dead ground between: off the beat altogether
+Rh.GOLD = { beat = 0.16, half = 0.08, quarter = 0.045 }
+Rh.GREY = 0.03
 Rh.OFFSET = 0          -- audio latency (s): the beat the player hears comes this much later
 Rh.on = true           -- Settings: rhythm mode
 
@@ -17,7 +24,7 @@ local held = false     -- suspended (a blocking cinematic, a menu): nothing is j
 local lastIdx          -- the beat index last crossed (for Rh.beatT / Rh.count)
 Rh.beatT = -1          -- love time of the last beat crossed
 Rh.count = 0           -- beats crossed so far (every 4th is the bar)
-Rh.flash = nil         -- { on = bool, t = love time } of the last judged action
+Rh.flash = nil         -- { grade = "gold" | "grey" | "red", t = love time } of the last judged action
 
 local function now() return love.timer.getTime() end
 
@@ -81,18 +88,28 @@ function Rh.error()
   return u < 0.5 and u * per or (u - 1) * per
 end
 
+-- the grade of a moment `u` of the way through a beat (0..1)
+function Rh.gradeAt(u)
+  local best = math.huge   -- how far outside the nearest window, in beats (<= 0: inside)
+  for _, g in ipairs { { 0, Rh.GOLD.beat }, { 0.25, Rh.GOLD.quarter }, { 0.5, Rh.GOLD.half }, { 0.75, Rh.GOLD.quarter }, { 1, Rh.GOLD.beat } } do
+    best = math.min(best, math.abs(u - g[1]) - g[2])
+  end
+  return best <= 0 and "gold" or best <= Rh.GREY and "grey" or "red"
+end
+
 -- judge an action happening now. Memoised per frame, so one action that hits
--- several foes is judged once. Returns true (on), false (off) or nil (no beat).
-local judgedAt, judged
+-- several foes is judged once. Returns true (in time: gold), false (grey or red)
+-- or nil (no beat); Rh.grade() is the full verdict of that same action.
+local judgedAt, grade
 function Rh.judge()
   if not Rh.active() then return nil end
   local t = now()
-  if judgedAt == t then return judged end
-  judgedAt, judged = t, math.abs(Rh.error()) <= Rh.WINDOW
-  return judged
+  if judgedAt ~= t then judgedAt, grade = t, Rh.gradeAt((Rh.phase())) end
+  return grade == "gold"
 end
+function Rh.grade() return Rh.judge() ~= nil and grade or nil end
 -- show the verdict (once per action, from the end of the hero's turn)
-function Rh.mark(on) if on ~= nil then Rh.flash = { on = on, t = now() } end end
+function Rh.mark() local g = Rh.grade(); if g then Rh.flash = { grade = g, t = now() } end end
 
 -- seconds until the next step of a grid dividing the beat into `div` parts
 -- (div = 4: sixteenth notes). 0 when the clock has no beat.
