@@ -32,13 +32,23 @@ foes  ·      goblin    —        everyone takes     —  (already acted this b
              (off-beat)
 ```
 
-## 2. The beat window
+## 2. Being in time: gold, grey and red
 
-How close counts as "on the beat" starts out forgiving: **±120 ms** either side, which is about a quarter of a beat at the game's tempos.
+Every action is graded by how near it lands to the **beat**, the **half beat** or a **quarter beat** (you may act up to four times a beat, so all of those are in time). Each has a window either side, as a share of the beat (`Rh.GOLD` in [`rhythm.lua`](../rhythm.lua)); the beat's is the widest and a quarter's the tightest.
 
-- **Settings → Beat window**: Forgiving (±120 ms, default), Normal (±90 ms), Strict (±60 ms).
-- **Settings → Audio offset**: −200 to +200 ms, plus a short tap-along calibration screen. Phones, and Bluetooth headphones above all, play sound late, so without this a player hitting the beat they *hear* is judged late. The offset is saved per device.
-- The window is judged against the time the input arrived (the key or touch event time), not the frame it is handled on.
+| Grade | When | Marker | Effect |
+|---|---|---|---|
+| **Gold** | Inside a window: beat ±16%, half ±8%, quarter ±4.5% of a beat | Glows gold, two rings burst out | In time: the on-beat bonuses (damage, critical chance) |
+| **Grey** | Up to 3% of a beat outside a window | Glows grey | Just off: no bonus |
+| **Red** | The dead ground between (about 0.33-0.39 and 0.61-0.67 of the way through a beat) | Glows red | Off the beat altogether: no bonus |
+
+At 120 bpm that is ±80 ms round the beat, ±40 ms round the half and ±22 ms round a quarter. Roughly two thirds of a beat is gold, a fifth grey and an eighth red, so mashing at random still gets caught.
+
+Still to build:
+
+- **Settings → Beat window**: Forgiving (these numbers), Normal, Strict.
+- **Settings → Audio offset**: −200 to +200 ms (`Rh.OFFSET`), plus a short tap-along calibration screen. Phones, and Bluetooth headphones above all, play sound late, so without this a player hitting the beat they *hear* is judged late. The offset is saved per device.
+- Judging against the time the input arrived (the key or touch event time), not the frame it is handled on.
 
 ## 3. Finding the beat in the music
 
@@ -78,7 +88,7 @@ All four have a steady pulse (jitter well inside the ±120 ms window). The beat 
 **A pulsing marker.** A ring at the bottom centre of the play area, above the touch controls:
 
 - An outer ring closes in toward a solid centre dot and meets it on each beat.
-- On a judged action it flashes **gold** (on beat) or **dull grey** (off beat). No sound for a miss; the grey flash is enough.
+- On a judged action it glows **gold** (in time), **grey** (just off) or **red** (off the beat altogether); see §2. No sound for a miss.
 - Every fourth beat (the bar) the dot is a touch larger, so the rhythm is easy to pick up.
 - An optional on-beat streak counter beside it (see Open questions).
 

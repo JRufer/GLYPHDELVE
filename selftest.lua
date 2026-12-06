@@ -104,6 +104,14 @@ return function(save)
       assert(G.won, "could not win level " .. level)
     end
   end
+  -- RHYTHM: the beat, the half and the quarters are in time (gold); a little outside
+  -- a window is just off (grey); the dead ground between is off altogether (red)
+  do
+    local Rh = require "rhythm"
+    for _, u in ipairs { 0, 0.1, 0.25, 0.5, 0.75, 0.95, 1 } do assert(Rh.gradeAt(u) == "gold", "in time at " .. u) end
+    assert(Rh.gradeAt(0.18) == "grey" and Rh.gradeAt(0.31) == "grey" and Rh.gradeAt(0.6) == "grey", "just off")
+    assert(Rh.gradeAt(0.36) == "red" and Rh.gradeAt(0.64) == "red", "off the beat")
+  end
   -- CRITICALS: each weapon its own chance; every +1 adds to it, and so does the beat
   assert(Game.critChance(Game.newItem("dagger")) > Game.critChance(Game.newItem("maul")), "a dagger crits more often than a maul")
   do
