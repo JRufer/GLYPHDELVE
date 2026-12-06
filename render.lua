@@ -1782,6 +1782,11 @@ function R.drawWorld(G, dim)
       put("v", m.x, m.y, 2.1 + 0.15 * pulse, W, 1, 1.0, 0.95, 0.4, nil, nil, 0)
     end
   end
+  -- controller: the square the left stick picked for the left bumper, a very faint white outline
+  if R.moveAim and not G.aim then
+    local ax, ay = G.p.x + R.moveAim[1], G.p.y + R.moveAim[2]
+    put("cjk:囗", ax, ay, 0.05, C.white, 1, 1.0, 0.22, 0, nil, nil, 0)
+  end
   -- blood splats from kill cams, fading over DECAL_TURNS turns
   if decalMap ~= map then decals = {}; decalMap = map end
   R.decalTurn = G.turn or 0

@@ -336,7 +336,7 @@ local function openPause()
     for i = #items, 1, -1 do if items[i].label == "Fullscreen" then table.remove(items, i) end end
   end
   openMenu { title = "Paused", hint = "", items = items,
-    foot = P.active and "Stick move  A act/wait  B fire  X hook/throw  Y bag  Back codex"
+    foot = P.active and "Stick pick  LB move  A act/wait  B fire  X hook/throw  Y bag  Back codex"
       or T.enabled and "Pad move  ACT interact  hold WAIT rest  BAG items"
       or "Arrows/WASD move  Space wait  E interact  I bag  F fire  T throw  G hook  C codex" }
 end
@@ -981,6 +981,7 @@ function love.update(dt)
   if test then testDrive(dt) end
   T.update(dt, touchCtx())
   P.update(dt, touchCtx())
+  R.moveAim = state == "play" and not menu and G and not G.dead and not G.won and not Cine.active and P.aim or nil
   if state == "title" and G and G.backdrop then panBackdrop(dt) end
   local wdt = Cine.update(dt)       -- world time: slowed or frozen by a kill cam
   R.update(wdt, G, dt)
@@ -1460,7 +1461,7 @@ touchCtx = function()
   if menu then return { mode = "menu", inv = menu.inv, sliders = menu.sliders } end
   if state == "play" then
     local k, label = Game.extraAction()
-    return { mode = state, extra = k and label or nil }
+    return { mode = state, extra = k and label or nil, aiming = Game.aiming() }
   end
   return { mode = state }
 end
