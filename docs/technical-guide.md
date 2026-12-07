@@ -16,7 +16,7 @@ flowchart TD
     Gen["gen.lua<br/>Procedural Level Generators & BFS Pathing"]
     Data["data.lua<br/>Palette, Custom 8x8 Glyphs, Items, Monsters, Biomes, Legacy"]
     Render["render.lua<br/>Glyph Atlas, 3D Projection, Z-Buckets, Bloom Shader, HUD"]
-    Tilt["tilt.lua<br/>LuaJIT FFI -> SDL2 Gravity/Accelerometer Sensor"]
+    Tilt["tilt.lua<br/>LuaJIT FFI -> SDL2 phone sensor / controller gyro"]
     Touch["touch.lua<br/>On-Screen D-Pad, Action Buttons, Tap-to-Walk"]
     Pad["pad.lua<br/>Gamepad Stick/D-Pad Polling & Button Mapping"]
     Sfx["sfx.lua<br/>Procedural PCM Sound Effects & Ambient Drone"]
@@ -50,7 +50,7 @@ flowchart TD
 | [`main.lua`](../main.lua) | Entry point (`love.load`, `love.update`, `love.draw`, input callbacks). Manages top-level state (`"title"`, `"play"`, `"over"`), overlay menus (`Bag`, `Legacy`, `Codex`, `Settings`, `Paused`, `Shrine`, `Pedlar`), save file serialization (`save.lua`), and automated test harnesses (`GD_LOGIC`, `GD_TEST`). |
 | [`touch.lua`](../touch.lua) | Builds and renders responsive on-screen touch controls (8-way D-pad with center `WAIT`, context-sensitive action buttons, bottom-center opacity pill, and tap-and-hold world walking). |
 | [`pad.lua`](../pad.lua) | Polls connected SDL gamepads for 8-way left-stick/D-pad movement and handles button presses, auto-hiding touch controls when active. |
-| [`tilt.lua`](../tilt.lua) | Uses LuaJIT `ffi` to call SDL2's sensor API (`SDL_NumSensors`, `SDL_SensorOpen`, `SDL_SensorGetData`) directly, reading Android's hardware gravity sensor (`type 9`) or accelerometer (`type 1`) and rotating axes to match `love.window.getDisplayOrientation()`. |
+| [`tilt.lua`](../tilt.lua) | Uses LuaJIT `ffi` to call SDL2's sensor API (`SDL_NumSensors`, `SDL_SensorOpen`, `SDL_SensorGetData`) directly, reading Android's hardware gravity sensor (`type 9`) or accelerometer (`type 1`) and rotating axes to match `love.window.getDisplayOrientation()`. A connected controller with motion sensors (wired or wireless) takes over: `SDL_GameControllerGetSensorData` gyro + accelerometer, fused into a gravity direction (see design-decisions 2.1b). `Tilt.hints()` (from `conf.lua`) enables SDL's HIDAPI Steam/PS/Switch drivers before the joystick system starts. |
 | [`sfx.lua`](../sfx.lua) | Synthesizes 17 PCM sound effects, an 8-second looping ambient drone, and five bird calls at startup into static LÖVE audio sources; `S.update` mixes the ambience per scene (forest birds, sea distance, drone) and crossfades the streamed music tracks in `music/` (`S.setMusic`); `S.setVolumes` applies the Master / Music / Sound FX settings. |
 | [`selftest.lua`](../selftest.lua) | Headless verification suite invoked via `GD_LOGIC=1 love .`. |
 | [`cine.lua`](../cine.lua) | Cinematic director (the kill cam): trigger roll, camera rig blending, world time scale, colour grade, poses, overlays (letterbox, vignette, flashes, lens splats, damage stamp), skipping. Never writes game state. |
