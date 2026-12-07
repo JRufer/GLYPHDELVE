@@ -250,7 +250,7 @@ local function openSettings()
       slider = { key = "uiScale", min = 0.8, max = 1.5, step = 0.05, def = 1, fmt = pct } },
     { label = "Zoom", desc = "Camera zoom. 100% = the original view; right = closer",
       slider = { key = "cameraZoom", min = 0.75, max = 3, step = 0.05, def = 1.25, fmt = pct } },
-    { label = "Tilt", desc = "How far the view leans when you tip the phone. 0 = off",
+    { label = "Tilt", desc = "How far the view leans when you tip the phone or a gyro controller. 0 = off",
       slider = { key = "tiltStrength", min = 0, max = 4, step = 0.25, def = 2.0,
         fmt = function(v) return v == 0 and "off" or string.format("x%.2g", v) end } },
     { label = "Enemy contrast", desc = "Enemies against the background: outline, glow and brightness",

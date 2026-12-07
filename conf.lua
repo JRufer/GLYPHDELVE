@@ -1,4 +1,7 @@
 function love.conf(t)
+  -- before the joystick system starts: let SDL read controller gyros (tilt.lua)
+  local okT, Tilt = pcall(require, "tilt")
+  if okT then Tilt.hints() end
   t.identity = "glyphdelve"
   t.version = "11.4"
   t.window.title = "GLYPHDELVE"
