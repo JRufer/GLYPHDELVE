@@ -178,22 +178,27 @@ HERO_BODIES = {
     L('・', 1.02, '#f4d0a8', s=0.14, dx=-0.08, dy=-0.08),          # light on the bare crown
   ],
   'amazon': [
-    L('人', 0.05, '#4a2a12', s=0.8, dy=0.14),                      # leather boots
-    L('川', 0.24, '#8a5428', s=0.62, dy=0.16),                     # strip skirt (pteruges)
+    L('人', 0.05, '#4a2a12', s=0.44, dy=0.62),                       # leather boots
+    L('◗', 0.26, '#8a5428', s=0.8, dy=0.5, r=-90, f='sym'),        # leather skirt rounding out over the hips
     L('▮', 0.34, '#5a3418', s=0.46, dx=0.24, dy=-0.18, r=-30, f='sym'), # quiver on her back
     L('〃', 0.38, '#e8e0c8', s=0.36, dx=0.36, dy=-0.4, r=-30),     # arrow fletching over the shoulder
-    L('〆', 0.40, '#3a1e10', s=0.5, dy=0.32),                      # long braid
-    L('大', 0.60, '#b8784e', s=1.18, dy=-0.02),                    # broad bare shoulders, strong arms
-    L('回', 0.66, '#8a5428', s=0.5, dy=0.1),                       # leather cuirass over the chest
-    L('ノ', 0.70, '#4a2a12', s=0.5, dy=0.08),                      # quiver strap across it
-    L('二', 0.68, '#6a3e1a', s=0.22, dx=0.5, dy=0.16),             # leather bracers
-    L('二', 0.68, '#6a3e1a', s=0.22, dx=-0.5, dy=0.16),
+    L('▼', 0.40, '#3a1e10', s=0.8, dy=0.12),                       # long hair fanning down her back
+    L('■', 0.44, '#c98a5e', s=0.2, dy=0.4),                      # bare waist
+    L('▼', 0.46, '#c98a5e', s=0.62, dy=0.3),                       # bare torso tapering to it
+    L('一', 0.50, '#4a2a12', s=0.36, dy=0.5),                     # belt slung on the hips
+    L('・', 0.52, '#e0b040', s=0.14, dy=0.5, glow=0.3),           # bronze buckle
+    L('⌒', 0.60, '#b8784e', s=1.15, dy=0.1),                       # wide bare shoulders
+    L('◗', 0.66, '#8a5428', s=0.5, dy=0.2, r=90, f='sym'),         # leather top
+    L('ノ', 0.70, '#4a2a12', s=0.4, dy=0.16),                      # quiver strap across it
+    L('二', 0.68, '#6a3e1a', s=0.16, dx=0.5, dy=0.17),             # leather bracers
+    L('二', 0.68, '#6a3e1a', s=0.16, dx=-0.5, dy=0.17),
+    L('八', 0.90, '#3a1e10', s=0.62, dy=0.16),                     # long hair falling over both shoulders
     L('●', 0.96, '#d0906a', s=0.44),                               # sun-browned face
     L('◓', 1.06, '#3a1e10', s=0.48),                               # dark hair
     L('一', 1.10, '#c03020', s=0.4, dy=-0.04),                     # red headband
   ],
 }
-HERO_SPLIT = {'mage': 6, 'amazon': 10, 'hook': 9, 'monk': 10}
+HERO_SPLIT = {'mage': 6, 'amazon': 14, 'hook': 9, 'monk': 10}
 
 # --------------------------------------------------------------- MONSTERS
 MONSTERS = {
