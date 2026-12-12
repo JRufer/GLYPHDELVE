@@ -109,7 +109,7 @@ export default function scene(W, { THREE, track }) {
     hero[id] = W.addHero(id, x, y, { phase: { amazon: 0.4, mage: 2.1, warrior: 4.0 }[id] });
     // seated: the legs fold out of sight behind the log
     const legs = new Set(['人', '八', 'ハ'].map(G));
-    hero[id].setLayers(hero[id].lay.filter(l => !(legs.has(l[0]) && l[1] < 0.2)));
+    hero[id].setLayers(hero[id].lay.filter(l => !(legs.has(l[0]) && l[1] < 0.3)));
     hero[id].face = hero[id].faceT = -1;   // the loop opens as it ends: everyone watching the sun
     if (id !== 'mage') W.addActor(log(0.85), x, y + 0.3, { phase: 0 });   // the fire screens the Mage   // the log hides the legs: sitting
   }
