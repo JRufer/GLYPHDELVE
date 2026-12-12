@@ -443,10 +443,20 @@ local function newActor(lay, x, y, o)
 end
 
 -- a hero as a seated figure: their design with their gear, the legs folded away
+local SEAT_TUCK = 0.4   -- lower-body layers are drawn no further down the figure than this when seated
 local function heroLayers(p)
   local lay = {}
   for _, L in ipairs(R.heroStack(p)) do
-    if not (LEGS[L.g] and L.z < 0.2) then lay[#lay + 1] = L end
+    if not (LEGS[L.g] and L.z < 0.3) then   -- legs and trousers; hair (the Amazon's 八) sits far higher
+      -- a long skirt or robe is tucked up under the sitter, or figures drawn long in the body sit too tall
+      if L.z < 0.45 and (L.dy or 0) > SEAT_TUCK then
+        local c = {}
+        for k, v in pairs(L) do c[k] = v end
+        c.dy = SEAT_TUCK
+        L = c
+      end
+      lay[#lay + 1] = L
+    end
   end
   return lay
 end
@@ -716,7 +726,7 @@ function sets.campfire(spec, G)
     end
   end
 end
--- The turnaround (an art review, GD_CINE=turnaround): the four heroes standing
+-- The turnaround (an art review, GD_CINE=turnaround): the five heroes standing
 -- in a row in their usual kit, turning together: facing left, away to the left
 -- (the back view), facing right, away to the right. spec.turns = { { t, dx, dy } }:
 -- from t on, each looks toward its own position + (dx, dy).
@@ -730,8 +740,8 @@ function sets.turnaround(spec, G)
   set.ambient, set.sunK = { 0.55, 0.45, 0.45 }, 1
   set.sun = norm { -0.5, 0.06, -1 }
   local heroes = {}
-  for i, id in ipairs { "amazon", "mage", "hook", "warrior" } do
-    heroes[i] = newActor(R.heroStack(GEAR0[id]), CX + (i - 2.5) * 1.6, CY, { phase = i })
+  for i, id in ipairs { "amazon", "mage", "hook", "warrior", "monk" } do
+    heroes[i] = newActor(R.heroStack(GEAR0[id]), CX + (i - 3) * 1.45, CY, { phase = i })
   end
   local lastTurn
   return function(t, dt)

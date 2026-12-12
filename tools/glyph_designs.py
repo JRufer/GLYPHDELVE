@@ -120,6 +120,10 @@ GEAR = {
 # The Mage and the Amazon follow the Warrior's stack (PLAYER_BODY): feet,
 # garment, torso, arms; then whatever gear is held (GEAR, inserted after
 # HERO_SPLIT[id] body layers); then neck, head and hair on top.
+# The same stack stands upright in the ending (stage.lua): a layer sits at
+# height z - dy there. A lower body drawn well below the head (large dy, as on
+# the Amazon and the Monk) therefore needs a higher z than the squat figures
+# use, or the hips drop away from the waist and the figure stands too tall.
 HERO_BODIES = {
   # Mage: pale skin, raven hair, a thin blue robe with an embroidered collar.
   # Wand in the left hand (GEAR 'wand'), her melee weapon in the right.
@@ -162,13 +166,13 @@ HERO_BODIES = {
   # a red sash and wooden prayer beads. He fights bare-handed: his fists, wrapped
   # in pale cloth, are part of the body; a weapon he readies goes over the right one.
   'monk': [
-    L('人', 0.05, '#3a2418', s=0.5, dy=0.62),                      # dark wrapped shins and feet
-    L('八', 0.24, '#b8561a', s=0.56, dy=0.54),                     # loose saffron trousers
-    L('▲', 0.30, '#9a4614', s=0.36, dy=0.44),                      # robe's skirt wrapped round the hips
+    L('人', 0.15, '#3a2418', s=0.44, dy=0.56),                     # dark wrapped shins and feet
+    L('八', 0.34, '#b8561a', s=0.56, dy=0.5),                      # loose saffron trousers
+    L('▲', 0.40, '#9a4614', s=0.42, dy=0.4),                       # robe's skirt wrapped round the hips
     L('▼', 0.46, '#c48656', s=0.5, dy=0.26),                       # lean bare chest
+    L('一', 0.50, '#b0281c', s=0.34, dy=0.44),                     # red sash
     L('⌒', 0.60, '#c48656', s=1.0, dy=0.1),                        # slim bare arms
     L('ノ', 0.66, '#e07a22', s=0.7, dy=0.22, glow=0.2),            # the robe slung over one shoulder
-    L('一', 0.68, '#b0281c', s=0.34, dy=0.44),                     # red sash
     L('●', 0.70, '#efe6d2', s=0.22, dx=R, dy=0.16),                # right fist, cloth-wrapped
     L('●', 0.70, '#efe6d2', s=0.22, dx=LH, dy=0.16),               # left fist
     L('二', 0.72, '#b89a70', s=0.14, dx=R, dy=0.16),               # the wraps' bands
@@ -179,20 +183,20 @@ HERO_BODIES = {
     L('・', 1.02, '#f4d0a8', s=0.14, dx=-0.08, dy=-0.08),          # light on the bare crown
   ],
   'amazon': [
-    L('人', 0.05, '#4a2a12', s=0.44, dy=0.62),                       # leather boots
-    L('◗', 0.26, '#8a5428', s=0.8, dy=0.5, r=-90, f='sym'),        # leather skirt rounding out over the hips
+    L('人', 0.15, '#4a2a12', s=0.44, dy=0.62),                     # leather boots
     L('▮', 0.34, '#5a3418', s=0.46, dx=0.24, dy=-0.18, r=-30, f='sym'), # quiver on her back
     L('〃', 0.38, '#e8e0c8', s=0.36, dx=0.36, dy=-0.4, r=-30),     # arrow fletching over the shoulder
     L('▼', 0.40, '#3a1e10', s=0.8, dy=0.12),                       # long hair fanning down her back
-    L('■', 0.44, '#c98a5e', s=0.2, dy=0.4),                      # bare waist
+    L('◗', 0.42, '#8a5428', s=0.8, dy=0.5, r=-90, f='sym'),        # leather skirt rounding out over the hips
+    L('■', 0.44, '#c98a5e', s=0.2, dy=0.4),                        # bare waist
     L('▼', 0.46, '#c98a5e', s=0.62, dy=0.3),                       # bare torso tapering to it
-    L('一', 0.50, '#4a2a12', s=0.36, dy=0.5),                     # belt slung on the hips
-    L('・', 0.52, '#e0b040', s=0.14, dy=0.5, glow=0.3),           # bronze buckle
+    L('一', 0.50, '#4a2a12', s=0.36, dy=0.5),                      # belt slung on the hips
+    L('・', 0.52, '#e0b040', s=0.14, dy=0.5, glow=0.3),            # bronze buckle
     L('⌒', 0.60, '#b8784e', s=1.15, dy=0.1),                       # wide bare shoulders
     L('◗', 0.66, '#8a5428', s=0.5, dy=0.2, r=90, f='sym'),         # leather top
-    L('ノ', 0.70, '#4a2a12', s=0.4, dy=0.16),                      # quiver strap across it
     L('二', 0.68, '#6a3e1a', s=0.16, dx=0.5, dy=0.17),             # leather bracers
     L('二', 0.68, '#6a3e1a', s=0.16, dx=-0.5, dy=0.17),
+    L('ノ', 0.70, '#4a2a12', s=0.4, dy=0.16),                      # quiver strap across the top
     L('八', 0.90, '#3a1e10', s=0.62, dy=0.16),                     # long hair falling over both shoulders
     L('●', 0.96, '#d0906a', s=0.44),                               # sun-browned face
     L('◓', 1.06, '#3a1e10', s=0.48),                               # dark hair
@@ -492,11 +496,11 @@ FALLEN = {
   ],
   'fallen_amazon': [    # the Amazon: grey skin, a split quiver, a slack-strung bow
     L('〜', 0.02, '#3a5a3a', s=0.9, dy=0.32, glow=0.6, shadow=0),
-    L('人', 0.05, '#2e2014', s=0.44, dy=0.62),                      # boots
-    L('◗', 0.26, '#4e3420', s=0.8, dy=0.5, r=-90, f='sym'),         # torn skirt over the hips
+    L('人', 0.15, '#2e2014', s=0.44, dy=0.62),                      # boots
     L('▮', 0.34, '#3a2414', s=0.46, dx=0.24, dy=-0.18, r=-30, f='sym'), # quiver
     L('〃', 0.38, '#8a8478', s=0.36, dx=0.36, dy=-0.4, r=-30),      # broken fletching
     L('▼', 0.40, '#2a2a2a', s=0.8, dy=0.12),                        # matted hair down her back
+    L('◗', 0.42, '#4e3420', s=0.8, dy=0.5, r=-90, f='sym'),         # torn skirt over the hips
     L('▼', 0.46, '#8a9690', s=0.62, dy=0.3),                        # grey torso tapering to the waist
     L('一', 0.50, '#2e2014', s=0.36, dy=0.5),                       # belt
     L('⌒', 0.60, '#7e8a84', s=1.15, dy=0.1),                        # grey shoulders
