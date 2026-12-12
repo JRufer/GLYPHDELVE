@@ -492,14 +492,18 @@ FALLEN = {
   ],
   'fallen_amazon': [    # the Amazon: grey skin, a split quiver, a slack-strung bow
     L('〜', 0.02, '#3a5a3a', s=0.9, dy=0.32, glow=0.6, shadow=0),
-    L('人', 0.05, '#2e2014', s=0.8, dy=0.14),                       # boots
-    L('川', 0.24, '#4e3420', s=0.62, dy=0.16),                      # strip skirt
+    L('人', 0.05, '#2e2014', s=0.44, dy=0.62),                      # boots
+    L('◗', 0.26, '#4e3420', s=0.8, dy=0.5, r=-90, f='sym'),         # torn skirt over the hips
     L('▮', 0.34, '#3a2414', s=0.46, dx=0.24, dy=-0.18, r=-30, f='sym'), # quiver
     L('〃', 0.38, '#8a8478', s=0.36, dx=0.36, dy=-0.4, r=-30),      # broken fletching
-    L('大', 0.60, '#7e8a84', s=1.18, dy=-0.02),                     # broad grey shoulders
-    L('回', 0.66, '#4e3420', s=0.5, dy=0.1),                        # cuirass
+    L('▼', 0.40, '#2a2a2a', s=0.8, dy=0.12),                        # matted hair down her back
+    L('▼', 0.46, '#8a9690', s=0.62, dy=0.3),                        # grey torso tapering to the waist
+    L('一', 0.50, '#2e2014', s=0.36, dy=0.5),                       # belt
+    L('⌒', 0.60, '#7e8a84', s=1.15, dy=0.1),                        # grey shoulders
+    L('◗', 0.66, '#4e3420', s=0.5, dy=0.2, r=90, f='sym'),          # leather top
     L('弓', 0.74, '#5a4028', s=0.9, dx=LH - 0.04, dy=-0.04),        # the bow
     L('丨', 0.76, '#9aa4a0', s=0.6, dx=LH - 0.14, dy=0.0),          # slack string
+    L('八', 0.90, '#2a2a2a', s=0.62, dy=0.16),                      # hair over her shoulders
     L('●', 0.96, '#7e8a84', s=0.44),                                # face
     L('◓', 1.06, '#2a2a2a', s=0.48),                                # dark hair, matted
     L('一', 1.10, '#5a2a20', s=0.4, dy=-0.04),                      # the headband, faded
