@@ -162,12 +162,13 @@ HERO_BODIES = {
   # a red sash and wooden prayer beads. He fights bare-handed: his fists, wrapped
   # in pale cloth, are part of the body; a weapon he readies goes over the right one.
   'monk': [
-    L('人', 0.05, '#3a2418', s=0.66, dy=0.14),                     # dark wrapped legs
-    L('凵', 0.26, '#b8561a', s=0.84, dy=0.1),                      # saffron robe falling behind
-    L('大', 0.60, '#c48656', s=0.96, dy=-0.02),                    # bare, corded arms
-    L('日', 0.63, '#e07a22', s=0.46, dy=0.12),                     # the robe over his chest
-    L('ノ', 0.66, '#ffb040', s=0.78, dy=0.06, glow=0.2),           # slung over one shoulder
-    L('一', 0.68, '#b0281c', s=0.5, dy=0.26),                      # red sash
+    L('人', 0.05, '#3a2418', s=0.5, dy=0.62),                      # dark wrapped shins and feet
+    L('八', 0.24, '#b8561a', s=0.56, dy=0.54),                     # loose saffron trousers
+    L('▲', 0.30, '#9a4614', s=0.36, dy=0.44),                      # robe's skirt wrapped round the hips
+    L('▼', 0.46, '#c48656', s=0.5, dy=0.26),                       # lean bare chest
+    L('⌒', 0.60, '#c48656', s=1.0, dy=0.1),                        # slim bare arms
+    L('ノ', 0.66, '#e07a22', s=0.7, dy=0.22, glow=0.2),            # the robe slung over one shoulder
+    L('一', 0.68, '#b0281c', s=0.34, dy=0.44),                     # red sash
     L('●', 0.70, '#efe6d2', s=0.22, dx=R, dy=0.16),                # right fist, cloth-wrapped
     L('●', 0.70, '#efe6d2', s=0.22, dx=LH, dy=0.16),               # left fist
     L('二', 0.72, '#b89a70', s=0.14, dx=R, dy=0.16),               # the wraps' bands
@@ -198,7 +199,7 @@ HERO_BODIES = {
     L('一', 1.10, '#c03020', s=0.4, dy=-0.04),                     # red headband
   ],
 }
-HERO_SPLIT = {'mage': 6, 'amazon': 14, 'hook': 9, 'monk': 10}
+HERO_SPLIT = {'mage': 6, 'amazon': 14, 'hook': 9, 'monk': 11}
 
 # --------------------------------------------------------------- MONSTERS
 MONSTERS = {
