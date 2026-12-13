@@ -212,7 +212,7 @@ To pose the hero in a new sequence, set `seq.posing = A.pose.<clip>` and give `s
 
 `A.compose(strikeId, styleId, { side = ±1, boss })` builds a kill cam.
 
-- **Strikes** (`A.strike`, chosen by `A.strikeFor(ev)`): `slash` (sword, dagger), `chop` (axe, mace), `thrust` (spear), `punch` (no weapon), `arrow` (bow), `bolt` (wand), `knife` (thrown dagger), `flask` (oil). A strike names its pose clip and, for ranged weapons, a projectile `proj = { g, col, s, glow, spin, arc }` that flies from the hand at `seq.launch` to the victim at 0 (the camera can `focus = "proj"`).
+- **Strikes** (`A.strike`, chosen by `A.strikeFor(ev)`): `slash` (sword, dagger, scythe, whip), `chop` (axe, mace, maul, flail, warpick), `thrust` (spear, rapier), `punch` (no weapon), `arrow` (bow), `bolt` (wand), `knife` (thrown dagger), `flask` (oil). A strike names its pose clip and, for ranged weapons, a projectile `proj = { g, col, s, glow, spin, arc }` that flies from the hand at `seq.launch` to the victim at 0 (the camera can `focus = "proj"`).
 - **Styles** (`A.styles`, functions in `A.styleFn`): `executioner`, `vertigo`, `impact`. Each returns the camera, time, grade and cue tracks, with a branch for ranged strikes (`o.ranged`), and takes `o.side` for mirrored variety and `o.boss` (the impact style holds its freeze longer for bosses).
 - The director picks a random style (never the same twice in a row) and a random side.
 

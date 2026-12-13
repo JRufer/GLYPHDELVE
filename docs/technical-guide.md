@@ -168,7 +168,7 @@ A critical kill (a First Strike / Sneak hit on an unaware foe, by melee, bow, wa
 
 **Grade.** `R.grade` (`sat`, `keepRed`, `invert`, `bright`) is applied per glyph in `put()`, so the drained-except-red bullet-time look and the inked impact frame cost no extra GPU pass; `R.begin` clears to a pale page while `invert` is on.
 
-**Strikes x styles.** `A.strikeFor(ev)` maps the attack to a strike: `slash` (sword, dagger), `chop` (axe, mace), `thrust` (spear), `punch` (no weapon), `arrow` (bow), `bolt` (wand), `knife` (thrown dagger), `flask` (oil). Each composes with all three styles, so every weapon type has three kill cams:
+**Strikes x styles.** `A.strikeFor(ev)` maps the attack to a strike: `slash` (sword, dagger, scythe, whip), `chop` (axe, mace, maul, flail, warpick), `thrust` (spear, rapier), `punch` (no weapon), `arrow` (bow), `bolt` (wand), `knife` (thrown dagger), `flask` (oil). Each composes with all three styles, so every weapon type has three kill cams:
 
 | Style | Camera | Impact |
 | :--- | :--- | :--- |

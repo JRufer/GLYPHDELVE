@@ -76,12 +76,17 @@ local C, G = D.C, D.G
 -- A {NAME} in a desc is filled in from Game.NAME when game.lua loads, so the text follows the rule.
 D.items = {
   -- weapons: dmg range, energy cost, durability
-  dagger = {name="Dagger", g="!", col=C.cream, kind="weapon", dmg={2,4}, crit=18, en=1, dur=70, desc="Light. Triple damage on unaware foes"},
-  sword  = {name="Sword",  g="/", col=C.white, kind="weapon", dmg={3,6}, crit=12, en=1, dur=60, desc="Reliable blade"},
-  axe    = {name="Axe",    g="P", col=C.gold,  kind="weapon", dmg={4,7}, crit=8, en=2, dur=50, cleave=true, desc="Cleaves every adjacent foe"},
-  spear  = {name="Spear",  g="|", col=C.brown, kind="weapon", dmg={3,5}, crit=10, en=1, dur=55, reach=true, desc="Strikes two tiles in a line"},
+  dagger = {name="Dagger", g="!", col=C.cream, kind="weapon", dmg={2,4}, crit=18, en=1, dur=70, flurry=true, desc="Light. Two quick stabs at half damage, each its own critical; triple damage on an unaware foe"},
+  sword  = {name="Sword",  g="/", col=C.white, kind="weapon", dmg={3,6}, crit=12, en=1, dur=60, desc="Reliable blade. One foe, cheap to swing"},
+  axe    = {name="Axe",    g="P", col=C.gold,  kind="weapon", dmg={4,8}, crit=8, en=2, dur=50, cleave=true, desc="Heavy. Cleaves every foe around you"},
+  spear  = {name="Spear",  g="|", col=C.brown, kind="weapon", dmg={3,5}, crit=10, en=1, dur=55, reach=true, desc="Strikes two tiles in a line. Wait with it set, and the first foe to step up takes a free thrust"},
   maul   = {name="Maul",   g="Y", col=C.stone, kind="weapon", dmg={4,8}, crit=6, en=2, dur=55, knock=true, desc="Heavy. Knocks foes back into walls and worse"},
-  mace   = {name="Mace",   g="T", col=C.grey,  kind="weapon", dmg={5,9}, crit=8, en=2, dur=65, stun=true, desc="Heavy. May stun"},
+  mace   = {name="Mace",   g="T", col=C.grey,  kind="weapon", dmg={5,9}, crit=8, en=2, dur=65, stun=true, desc="Heavy. Every hit stuns for a turn"},
+  scythe = {name="Scythe", g="}", col=C.bone,  kind="weapon", dmg={2,5}, crit=10, en=1, dur=55, arc=true, desc="Sweeps the square you strike and the two beside it, cutting webs and brush"},
+  rapier = {name="Rapier", g=">", col=C.steel, kind="weapon", dmg={3,5}, crit=16, en=1, dur=50, lunge=true, desc="Lunge: strike a foe two squares off in a line, stepping in beside it"},
+  flail  = {name="Flail",  g="{", col=C.grey,  kind="weapon", dmg={3,6}, crit=8, en=2, dur=60, momentum=true, desc="Heavy. Each hit in a row on the same foe swings harder; goes through Ironhide"},
+  whip   = {name="Whip",   g="<", col=C.brown, kind="weapon", dmg={2,4}, crit=10, en=1, dur=50, lash=true, desc="Lashes a foe two squares off, over gaps, and slows it"},
+  warpick = {name="Warpick", g="7", col=C.stone, kind="weapon", dmg={3,6}, crit=8, en=2, dur=65, breaker=true, desc="Heavy. Double damage to big foes, bosses and Ironhide; breaks a cracked wall in one blow"},
   bow    = {name="Bow",    g=")", col=C.brown, kind="bow", dmg={3,6}, crit=12, dur=45, desc="Press F to loose an arrow"},
   arrows = {name="Arrows", g="-", col=C.cream, kind="ammo", stack=true, desc="Ammunition for a bow"},
   shield = {name="Shield", g="]", col=C.brown, kind="shield", dur=40, block=0.25, brace=0.8, desc="Blocks blows. Waiting braces it"},
@@ -155,7 +160,7 @@ D.loot = {
   {"food",10,1},{"medicine",9,1},{"dew",4,1},{"serum",4,2},{"oil",5,2},{"map",3,1},{"blink",3,2},
   {"whet",3,2},{"hook",2,2},{"pack",2,2},{"pick",2,2},{"snarekit",2,2},{"bolas",4,1},{"smoke",3,2},{"poison",2,3},{"salt",3,4},
   {"maul",2,3},{"lantern",2,1},{"mirror",2,2},{"ankh",1,3},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
-  {"mace",2,4},{"bow",3,1},{"wand",2,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
+  {"mace",2,4},{"scythe",3,1},{"rapier",2,2},{"whip",2,2},{"flail",2,3},{"warpick",2,3},{"bow",3,1},{"wand",2,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
   {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
   -- relics (each hero only rolls its own; all but the Mana Vessel once per run)
   {"focus",2,2},{"vessel",3,2},{"huntknife",3,2},{"bandolier",3,2},{"barbline",2,2},{"reel",2,2},{"ironpalm",3,2},{"crane",2,2},

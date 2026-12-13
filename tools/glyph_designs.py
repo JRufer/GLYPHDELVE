@@ -57,6 +57,33 @@ GEAR = {
     L('●', 0.84, '#6e737a', s=0.4, dx=R, dy=-0.34),                # head
     L('米', 0.88, '#a8b0b8', s=0.5, dx=R, dy=-0.34),               # flanges
   ],
+  'scythe': [
+    L('丨', 0.72, '#7a5230', s=1.45, dx=R, dy=-0.3),                 # long snath
+    L('⌒', 0.94, '#c8d0d8', s=0.7, dx=R - 0.26, dy=-0.9, r=-10, glow=0.3),   # curved blade off the top of the snath
+    L('・', 0.96, '#ffffff', s=0.1, dx=R - 0.56, dy=-0.8, glow=0.8),  # the tip's glint
+    L('一', 0.80, '#5a3a20', s=0.24, dx=R + 0.08, dy=-0.2),          # grip
+  ],
+  'rapier': [
+    L('｜', 0.72, '#e8eef5', s=1.1, dx=R, dy=-0.2, glow=0.4),        # long, thin blade
+    L('◡', 0.80, '#e0b040', s=0.34, dx=R, dy=0.24, f='sym'),          # cup guard
+    L('・', 0.82, '#f2ad33', s=0.12, dx=R, dy=0.34),                  # pommel
+  ],
+  'flail': [
+    L('丨', 0.72, '#6b4226', s=0.5, dx=R, dy=0.12),                  # short handle
+    L('〜', 0.80, '#9aa4ae', s=0.36, dx=R + 0.06, dy=-0.24, r=90),   # chain
+    L('●', 0.86, '#5a5f66', s=0.36, dx=R + 0.1, dy=-0.5),            # iron ball
+    L('米', 0.90, '#a8b0b8', s=0.46, dx=R + 0.1, dy=-0.5),           # spikes
+  ],
+  'whip': [
+    L('丨', 0.72, '#4a2c18', s=0.4, dx=R, dy=0.14),                  # wrapped grip
+    L('の', 0.78, '#8a5a2a', s=0.62, dx=R + 0.1, dy=-0.26),          # coiled lash
+    L('丿', 0.80, '#a0703a', s=0.34, dx=R + 0.3, dy=-0.58),          # the tail flicking out
+  ],
+  'warpick': [
+    L('丨', 0.72, '#6b4226', s=1.1, dx=R, dy=-0.14),                 # haft
+    L('丁', 0.86, '#7a7f86', s=0.56, dx=R, dy=-0.52),                # pick head
+    L('▲', 0.90, '#c8d0d8', s=0.16, dx=R + 0.3, dy=-0.6, r=90, glow=0.25),   # the spike
+  ],
   'shield': [
     L('●', 0.70, '#7a4a22', s=0.62, dx=LH, dy=0.06),               # wood
     L('◯', 0.74, '#6e737a', s=0.66, dx=LH, dy=0.06),               # iron rim
@@ -681,6 +708,32 @@ ITEMS = {
     L('丨', 0.06, '#8a5a2a', s=0.7, r=50, dx=0.08),
     L('▲', 0.10, '#c8d0d8', s=0.18, r=45, dx=0.22, dy=-0.26),
     L('〃', 0.10, '#f0f0f0', s=0.26, dx=-0.24, dy=0.24),
+  ],
+  'scythe': [   # Scythe: a long snath and a curved blade
+    L('丨', 0.06, '#7a5230', s=0.95, r=45),
+    L('⌒', 0.12, '#c8d0d8', s=0.5, dx=0.22, dy=-0.3, r=25, glow=0.2),
+    L('・', 0.14, '#ffffff', s=0.08, dx=0.02, dy=-0.36, glow=0.6),
+  ],
+  'rapier': [   # Rapier: a needle blade and a gold cup guard
+    L('｜', 0.06, '#e8eef5', s=0.95, r=45, dx=0.1, dy=-0.1, glow=0.3),
+    L('◡', 0.10, '#e0b040', s=0.3, r=45, dx=-0.2, dy=0.2, f='sym'),
+    L('・', 0.12, '#f2ad33', s=0.14, dx=-0.27, dy=0.27),
+  ],
+  'flail': [   # Flail: a handle, a chain and a spiked ball
+    L('丨', 0.06, '#6b4226', s=0.5, r=30, dx=-0.18, dy=0.18),
+    L('〜', 0.09, '#9aa4ae', s=0.3, r=45, dx=0.0, dy=-0.02),
+    L('●', 0.12, '#5a5f66', s=0.32, dx=0.2, dy=-0.2),
+    L('米', 0.15, '#a8b0b8', s=0.42, dx=0.2, dy=-0.2),
+  ],
+  'whip': [   # Whip: a coiled lash
+    L('の', 0.06, '#8a5a2a', s=0.62),
+    L('丨', 0.09, '#4a2c18', s=0.3, r=45, dx=-0.24, dy=0.24),
+    L('丿', 0.10, '#a0703a', s=0.26, dx=0.26, dy=0.2),
+  ],
+  'warpick': [   # Warpick: a haft and a spiked pick head
+    L('丨', 0.06, '#6b4226', s=0.85, r=30),
+    L('丁', 0.12, '#7a7f86', s=0.5, r=30, dx=0.18, dy=-0.28),
+    L('・', 0.14, '#e8eef5', s=0.1, dx=0.36, dy=-0.36, glow=0.4),
   ],
   'shield': [
     L('●', 0.06, '#7a4a22', s=0.7),

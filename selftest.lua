@@ -349,6 +349,109 @@ return function(save)
   G.mons, G.monAt = {}, {}
   m = foe("ogre", sx + 5, sy); m.stun = 9; p.x = sx + 6; p.en = 9
   Game.act(-1, 0); assert(m.x == sx + 5, "an ogre doesn't budge")
+  -- WEAPON ATTACKS: each melee weapon strikes its own shape
+  do
+    local chance, beat0, float0 = Game.critChance, Game.beat, Game.fx.float
+    Game.critChance = function() return 0 end   -- no criticals: the counts below are exact
+    local function hitsOn(m, f)   -- how many damage numbers rise over m while f runs
+      local n = 0
+      Game.fx.float = function(x, y, s, ...) if x == m.x and tonumber(s) then n = n + 1 end return float0(x, y, s, ...) end
+      f(); Game.fx.float = float0
+      return n
+    end
+    local function act(dx, dy) p.en = 9; Game.computeFOV(); Game.act(dx, dy) end
+    -- Scythe: the square pressed and the two beside it; cuts a web in the arc; not behind
+    sx, sy = fresh(); equip("scythe")
+    local a, b, c = foe("rat", sx + 5, sy), foe("rat", sx + 5, sy + 1), foe("rat", sx + 6, sy - 1)
+    Gen.set(G.map, sx + 5, sy - 1, "web")
+    a.stun, b.stun, c.stun = 9, 9, 9
+    act(-1, 0)
+    assert(a.hp < 999 and b.hp < 999, "the scythe hits the square pressed and the one beside it")
+    assert(c.hp == 999, "the scythe doesn't reach above the hero")
+    assert(Gen.get(G.map, sx + 5, sy - 1) == "floor", "the scythe cuts a web in its arc")
+    assert(p.x == sx + 6, "a scythe swing doesn't step")
+    local d = Game.arcDirs(1, 1, 1)
+    assert(#d == 3 and d[1][1] == 1 and d[1][2] == 0 and d[3][1] == 0 and d[3][2] == 1, "a diagonal arc is the corner and its two sides")
+    assert(#Game.arcDirs(0, -1, Game.ARC_BEAT) == 5, "on the beat the arc is five squares")
+    -- Mace: every hit stuns a turn; a heavy foe can't be stunned two turns running
+    sx, sy = fresh(); equip("mace")
+    m = foe("rat", sx + 5, sy)
+    act(-1, 0); local s1 = m.lastStun
+    assert(s1, "a mace hit always stuns")
+    act(-1, 0); assert(m.lastStun and m.lastStun > s1, "and again on the next hit")
+    G.mons, G.monAt = {}, {}
+    m = foe("ogre", sx + 5, sy)
+    act(-1, 0); s1 = m.lastStun
+    act(-1, 0); assert(m.lastStun == s1, "an ogre isn't stunned two turns running")
+    -- Dagger: two half-damage stabs on an aware foe, three on the beat, one sneak stab on a sleeper
+    sx, sy = fresh(1, "amazon")   -- (the Warrior's daggers are for throwing)
+    do local it = Game.newItem("dagger"); assert(Game.addItem(it)); if p.weapon ~= it then Game.useItem(it) end end
+    assert(p.weapon and p.weapon.id == "dagger")
+    m = foe("rat", sx + 5, sy); m.stun = 9
+    assert(hitsOn(m, function() act(-1, 0) end) == Game.FLURRY, "a dagger stabs twice")
+    Game.beat = function() return true end
+    m.stun = 9
+    assert(hitsOn(m, function() act(-1, 0) end) == Game.FLURRY_BEAT, "three stabs on the beat")
+    Game.beat = beat0
+    m.awake = false
+    assert(hitsOn(m, function() act(-1, 0) end) == 1, "one sneak stab on a foe that hasn't noticed you")
+    -- Spear set: wait, and the first foe to step up beside you takes a free thrust
+    sx, sy = fresh(); equip("spear")
+    m = foe("rat", sx + 4, sy)
+    p.en = 9; Game.computeFOV(); Game.wait()
+    assert(cheb(m.x, m.y, p.x, p.y) == 1 and m.hp < 999, "a set spear thrusts at the foe that steps up")
+    assert(not p.setSpear, "the set lasts one turn")
+    -- Rapier: lunge two squares (three on the beat), landing beside the foe
+    sx, sy = fresh(); equip("rapier")
+    m = foe("rat", sx + 4, sy); m.stun = 9
+    act(-1, 0)
+    assert(p.x == sx + 5 and m.hp < 999, "the rapier lunges in and strikes")
+    G.mons, G.monAt = {}, {}
+    p.x = sx + 6; m = foe("rat", sx + 3, sy); m.stun = 9
+    act(-1, 0); assert(p.x == sx + 5 and m.hp == 999, "three squares off, off the beat: just a step")
+    p.x = sx + 6
+    Game.beat = function() return true end
+    act(-1, 0); Game.beat = beat0
+    assert(p.x == sx + 4 and m.hp < 999, "on the beat the lunge reaches three squares")
+    -- Whip: two squares, over a gap, and slows the foe
+    sx, sy = fresh(); equip("whip")
+    Gen.set(G.map, sx + 5, sy, "lava")
+    m = foe("rat", sx + 4, sy); m.stun = 9
+    act(-1, 0)
+    assert(p.x == sx + 6 and m.hp < 999, "the whip cracks over lava at a foe two squares off")
+    assert((m.slowed or 0) >= 1, "and slows it")
+    -- Flail: through Ironhide, and each hit in a row on one foe swings harder
+    sx, sy = fresh(); equip("flail")
+    m = foe("rat", sx + 5, sy); m.stun = 9; m.affix = { ironhide = true }
+    act(-1, 0); assert(m.hp < 999 and not m.shrugged, "a flail goes through Ironhide")
+    act(-1, 0); act(-1, 0)
+    assert(p.flailRun == 2 * Game.MOMENTUM, "momentum builds hit by hit")
+    local o2 = foe("rat", sx + 5, sy + 1); o2.stun = 9
+    act(-1, 1); assert(p.flailRun == 0, "a new foe starts the swing over")
+    -- Warpick: armoured foes, and a cracked wall in one blow
+    sx, sy = fresh(); equip("warpick")
+    assert(Game.armoured(foe("ogre", sx + 1, sy + 1)) and not Game.armoured(foe("rat", sx + 2, sy + 1)), "ogres are armoured, rats aren't")
+    G.mons, G.monAt = {}, {}
+    Gen.set(G.map, sx + 5, sy, "crack")
+    act(-1, 0)
+    assert(Gen.get(G.map, sx + 5, sy) == "rubble", "a warpick breaks a cracked wall in one blow")
+    Game.critChance = chance
+    -- chaos: every melee weapon, real floors full of foes, random moves, waits and on/off beats
+    for _, id in ipairs({ "sword", "dagger", "axe", "spear", "maul", "mace", "scythe", "rapier", "flail", "whip", "warpick" }) do
+      for _, lv in ipairs({ 1, 3 }) do
+        G = Game.newRun(save, lv, "hook"); p = G.p
+        local it = Game.newItem(id); Game.addItem(it); if p.weapon ~= it then Game.useItem(it) end
+        for step = 1, 250 do
+          p.hp, p.en, G.dead = p.maxhp, p.maxen, false
+          Game.beat = (step % 3 == 0) and function() return true end or beat0
+          if step % 7 == 0 then Game.wait() else Game.act(math.random(-1, 1), math.random(-1, 1)) end
+          if G.aim then Game.aimCancel() end
+        end
+        Game.beat = beat0
+      end
+    end
+    G.mons, G.monAt = {}, {}
+  end
   -- MONK: bare fists hit FIST_DMG and knock the foe back a square (two on a critical or a
   -- First Strike); driven into something solid it takes FIST_SLAM (PALM_SLAM with the Iron
   -- Palm), as does a foe it hits. Readied steel fights as usual, and daggers don't jump to hand
