@@ -93,7 +93,7 @@ Frail, with a ranged attack that costs nothing to carry but has to recharge.
 | Starting kit | Wand (readied, off hand), Dagger (readied, main hand), 2 Food, 1 Medicine | Bare hands (no weapon) |
 
 ### Two hands
-- The **Wand** is held in the off hand (slot `wand`), her melee weapon in the main hand (slot `weapon`). Any melee weapon works alongside it: dagger, sword, axe, spear, mace.
+- The **Wand** is held in the off hand (slot `wand`), her melee weapon in the main hand (slot `weapon`). Any melee weapon works alongside it.
 - The wand and a **shield share the off hand**: readying one puts the other away.
 - Only the Mage can ready a wand (`hero = "mage"` on the item). The wand never wears out.
 

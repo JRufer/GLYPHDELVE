@@ -621,7 +621,7 @@ local function hurtMon(m, dmg, quiet)
   end
   if m.affix then
     if m.affix.burning and kind == "fire" then return false end
-    if m.affix.ironhide then   -- shrugs off the first blow, then takes 1 less
+    if m.affix.ironhide and not (hitCtx and hitCtx.sunder) then   -- shrugs off the first blow, then takes 1 less (a Flail or Warpick goes through)
       if not m.shrugged then
         m.shrugged, m.flash, m.awake, m.forgot = true, 0.18, true, nil
         Game.fx.float(m.x, m.y, "SHRUG", C.steel)
@@ -706,7 +706,17 @@ Game.FIST_SLAM, Game.PALM_SLAM = 3, 6
 function Game.fists() return G and G.p and Game.hero().fists and not G.p.weapon or false end
 function Game.fistCrit() return Game.relic("crane") and Game.CRANE_CRIT or Game.FIST_CRIT end
 function Game.fistSlam() return Game.relic("ironpalm") and Game.PALM_SLAM or Game.FIST_SLAM end
-Game.STUN_CHANCE, Game.STUN_TURNS = 0.35, 2            -- a stunning weapon's hit
+-- WEAPON ATTACKS: every melee weapon strikes its own shape (docs/gameplay-systems.md,
+-- "Weapon attacks"). On the beat each weapon's trick grows (the *_BEAT numbers).
+Game.STUN_TURNS, Game.STUN_TURNS_BEAT = 1, 2            -- Mace: every hit stuns
+Game.FLURRY, Game.FLURRY_BEAT = 2, 3                    -- Dagger: stabs at half damage on an aware foe
+Game.ARC, Game.ARC_BEAT = 1, 2                          -- Scythe: squares either side of the one pressed
+Game.PIERCE, Game.PIERCE_BEAT = 2, 3                    -- Spear: squares in a line
+Game.KNOCK_BEAT = 3                                     -- Maul: knock-back on the beat
+Game.LUNGE, Game.LUNGE_BEAT = 2, 3                      -- Rapier: how far away a foe can be lunged at
+Game.LASH, Game.WHIP_SLOW, Game.WHIP_SLOW_BEAT = 2, 2, 4 -- Whip: reach, and turns a lashed foe is slowed
+Game.MOMENTUM, Game.MOMENTUM_BEAT, Game.MOMENTUM_MAX = 2, 3, 6   -- Flail: extra damage per hit in a row on one foe
+Game.SUNDER_MUL = 2                                     -- Warpick: against heavy foes, bosses and Ironhide elites
 -- what foes do to the hero
 Game.MON_SHOT_HIT = 0.7                                -- chance a foe's ranged shot lands
 Game.BITE_CHANCE = 0.5                                 -- chance a poisonous or spore-laden hit takes hold
@@ -776,6 +786,25 @@ end
 Game.furyGain = furyGain
 function Game.berserk() return G and G.p and (G.p.berserk or 0) > 0 or false end
 
+-- the squares a Scythe sweeps: the pressed direction and `n` more round the ring on each side
+local RING = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } }
+function Game.arcDirs(dx, dy, n)
+  local at = 1
+  for i, d in ipairs(RING) do if d[1] == dx and d[2] == dy then at = i end end
+  local out = {}
+  for k = -n, n do out[#out + 1] = RING[(at - 1 + k) % 8 + 1] end
+  return out
+end
+-- heavy foes, bosses and Ironhide elites: what a Warpick bites into
+function Game.armoured(m) return m.def.heavy or m.def.ai == "boss" or (m.affix and m.affix.ironhide) or false end
+-- a stun from the hero's weapon. Heavy foes and bosses can't be stunned two turns running
+-- (a stagger, not a stun-lock)
+function Game.stunMon(m, turns)
+  if (m.def.heavy or m.def.ai == "boss") and m.lastStun and G.turn - m.lastStun <= 1 then return end
+  m.stun, m.lastStun = math.max(m.stun, turns), G.turn
+  Game.fx.float(m.x, m.y - 0.6, "STUN", C.cyan)
+end
+
 -- crit: The Hook's follow-through on a foe his grapple dragged in. Free (no
 -- energy), double damage (triple with Reel Strike), and it counts as a critical for the kill cam.
 local function attack(m, dx, dy, crit)
@@ -788,15 +817,26 @@ local function attack(m, dx, dy, crit)
   -- a critical punch: rolled once, on the foe struck (not on The Hook's follow-through)
   local fistCrit = fists and not crit and m.awake and rnd(100) <= Game.fistCrit() + (Game.beat() and Game.BEAT_CRIT or 0)
   local unaware = not m.awake
+  local beat = Game.beat()   -- judged once for the whole swing (hurtMon judges the same instant)
   p.lunge = { dx = dx, dy = dy, t = Game.LUNGE_T }
-  hitCtx = { kind = "melee", weapon = w and w.id or (fists and "fists"), item = w, dx = dx, dy = dy }
+  hitCtx = { kind = "melee", weapon = w and w.id or (fists and "fists"), item = w, dx = dx, dy = dy,
+    sunder = wd and (wd.momentum or wd.breaker) or nil }
+  -- Flail: each blow in a row on the same foe swings harder
+  local swing = 0
+  if wd and wd.momentum then
+    if p.flailOn == m then p.flailRun = math.min(Game.MOMENTUM_MAX, (p.flailRun or 0) + (beat and Game.MOMENTUM_BEAT or Game.MOMENTUM))
+    else p.flailOn, p.flailRun = m, 0 end
+    swing = p.flailRun
+    if swing > 0 then Game.fx.float(m.x, m.y - 1.2, "MOMENTUM +" .. swing, C.orange) end
+  end
   local tired = p.en < cost
   if tired then msg("Too tired to strike well. Wait to catch your breath") else p.en = p.en - cost end
   p.attacked = true
   p.sneak = false -- steel on bone is not quiet
   local function roll(target)
     local dmg = wd and rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) or (fists and rnd(Game.FIST_DMG[1], Game.FIST_DMG[2])) or rnd(1, 2)
-    dmg = dmg + math.floor((p.lv - 1) / 2) + (Game.hero().melee or 0) + fierce
+    dmg = dmg + math.floor((p.lv - 1) / 2) + (Game.hero().melee or 0) + fierce + (target == m and swing or 0)
+    if wd and wd.breaker and Game.armoured(target) then dmg = dmg * Game.SUNDER_MUL end   -- Warpick
     if tired then dmg = math.max(1, math.floor(dmg / 2)) end
     if crit and target == m then
       dmg = dmg * (Game.relic("reel") and 3 or 2); Game.fx.float(target.x, target.y - 0.9, "CRITICAL", C.gold)
@@ -814,24 +854,48 @@ local function attack(m, dx, dy, crit)
   -- element bursts over every foe it touches
   local rage = Game.hero().fury and Game.berserk() and Game.enchanted()
   if rage then Game.rageBurst() end
-  if wd and wd.cleave then
+  if wd and wd.cleave then   -- Axe: every foe all round
     for ddy = -1, 1 do for ddx = -1, 1 do
       local o = monAt(p.x + ddx, p.y + ddy)
       if o then strike(o, roll(o)) end
     end end
+  elseif wd and wd.arc then   -- Scythe: the square pressed and its neighbours in the ring, cutting webs and brush
+    for _, d in ipairs(Game.arcDirs(dx, dy, beat and Game.ARC_BEAT or Game.ARC)) do
+      local x, y = p.x + d[1], p.y + d[2]
+      local o = monAt(x, y)
+      if o and o.hp > 0 then strike(o, roll(o)) end
+      local t = tile(x, y)
+      if t == "web" then setTile(x, y, "floor") elseif t == "bush" then setTile(x, y, "grass") end
+    end
   else
     critHit = crit or fistCrit or false
-    local dead = strike(m, roll(m))
+    local dead
+    if wd and wd.flurry and m.awake and not crit then   -- Dagger: quick stabs at half damage, each its own critical roll
+      for _ = 1, beat and Game.FLURRY_BEAT or Game.FLURRY do
+        dead = strike(m, math.max(1, math.ceil(roll(m) / 2)))
+        if dead then break end
+      end
+    else
+      dead = strike(m, roll(m))
+    end
     critHit = false
     -- the Monk's fists drive the foe back: a square, two on a critical
     if not dead and fists then
       knockBack(m, dx, dy, (fistCrit or unaware) and Game.FIST_KNOCK_CRIT or Game.FIST_KNOCK, Game.fistSlam())
     end
-    if not dead and wd and wd.stun and rnd() < Game.STUN_CHANCE then m.stun = Game.STUN_TURNS; Game.fx.float(m.x, m.y - 0.6, "STUN", C.cyan) end
-    if not dead and wd and wd.knock then knockBack(m, dx, dy) end
-    if wd and wd.reach then
-      local o = monAt(m.x + dx, m.y + dy)
-      if o and o ~= m then strike(o, roll(o)) end
+    if not dead and wd and wd.stun then Game.stunMon(m, beat and Game.STUN_TURNS_BEAT or Game.STUN_TURNS) end
+    if not dead and wd and wd.knock then knockBack(m, dx, dy, beat and Game.KNOCK_BEAT or nil) end
+    if not dead and wd and wd.lash then
+      m.slowed = math.max(m.slowed or 0, beat and Game.WHIP_SLOW_BEAT or Game.WHIP_SLOW)
+      Game.fx.float(m.x, m.y - 0.6, "SLOWED", C.cyan)
+    end
+    if wd and wd.reach then   -- Spear: on down the line (three squares on the beat), stopping at a wall
+      for k = 1, beat and Game.PIERCE_BEAT or Game.PIERCE do
+        local x, y = p.x + dx * k, p.y + dy * k
+        if not Gen.walk[tile(x, y)] then break end
+        local o = monAt(x, y)
+        if o and o ~= m and o.hp > 0 then strike(o, roll(o)) end
+      end
     end
     if rage then   -- then the rest of the ring round him
       local struck = { [m] = true }
@@ -844,6 +908,24 @@ local function attack(m, dx, dy, crit)
   enchanting = false
   if w then wearWeapon(w, "weapon") end
   furyGain(1)
+end
+
+-- Spear set (Game.wait): a free thrust at the first foe that steps up beside a hero who
+-- waited with a spear. It lands in the foes' turn, so it never rides the beat or crits.
+function Game.spearSet(m)
+  local p = G.p
+  local w = p.weapon
+  p.setSpear = nil
+  if not w then return end
+  local wd = D.items[w.id]
+  hitCtx = { kind = "melee", weapon = w.id, item = w, dx = m.x - p.x, dy = m.y - p.y }
+  p.lunge = { dx = m.x - p.x, dy = m.y - p.y, t = Game.LUNGE_T }
+  Game.fx.float(m.x, m.y - 0.9, "SET", C.yellow)
+  Game.fx.sfx("swing")
+  enchanting = true
+  strike(m, rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) + math.floor((p.lv - 1) / 2) + (Game.hero().melee or 0))
+  enchanting = false
+  wearWeapon(w, "weapon")
 end
 
 function Game.armor()
@@ -1198,16 +1280,19 @@ local function monstersTurn()
         elseif rnd() < 0.15 then monWander(m) end
       else
         -- slow foes act every other turn; the undead under an open sky by day, half as often again
-        local every = (m.def.ai == "slow" and 2 or 1) * ((m.def.undead and Game.sunlit()) and 2 or 1)
+        -- a whip's lash slows a foe the same way: every other turn while it lasts
+        local every = (m.def.ai == "slow" and 2 or 1) * ((m.def.undead and Game.sunlit()) and 2 or 1) * (((m.slowed or 0) > 0) and 2 or 1)
         if every == 1 or m.tick % every == 1 then
           if (m.burn or 0) > 0 and m.def.ai ~= "boss" and rnd() < 0.5 then monWander(m)   -- on fire: it thrashes about
           else
             monAct(m)
             if (m.def.fast or (m.affix and m.affix.swift)) and not G.dead and m.hp > 0 then monAct(m) end
           end
+          if p.setSpear and d0 > 1 and m.hp > 0 and not G.dead and cheb(m.x, m.y, p.x, p.y) == 1 then Game.spearSet(m) end
         end
       end
       if (m.root or 0) > 0 then m.root = m.root - 1 end
+      if (m.slowed or 0) > 0 then m.slowed = m.slowed - 1 end
     end
   end
   G.alarm = nil
@@ -1256,6 +1341,7 @@ local function endTurn()
     if G.turn % 2 == 0 then monstersTurn() end
   end
   p.brace = false
+  p.setSpear = nil
   p.digging = nil
   if not G.dead then Game.poisonTick() end
   if not G.dead then Game.shockTick() end
@@ -1417,6 +1503,21 @@ local function merchant(x, y)
   Game.ui.menu { title = "Pedlar", hint = "Coins " .. G.p.gold, items = build(), keep = true }
 end
 
+local LUNGE_BAD = { door = true, web = true, trap = true, lava = true, mire = true, vent = true }
+local function inBounds(x, y) return x >= 1 and y >= 1 and x <= G.map.w and y <= G.map.h end
+-- the first `n` squares from the hero along (dx, dy): open, safe ground with nobody on it
+function Game.lungePath(dx, dy, n)
+  local p = G.p
+  for k = 1, n do
+    local x, y = p.x + dx * k, p.y + dy * k
+    local t = tile(x, y)
+    if not inBounds(x, y) or not Gen.walk[t] or LUNGE_BAD[t] or monAt(x, y) then return false end
+    local fx, fy = x - dx, y - dy   -- no squeezing through wall corners
+    if dx ~= 0 and dy ~= 0 and not Gen.walk[tile(fx + dx, fy)] and not Gen.walk[tile(fx, fy + dy)] then return false end
+  end
+  return true
+end
+
 function Game.act(dx, dy)
   if Game.locked() then return end
   if G.dead or G.won or G.aim then return end
@@ -1425,11 +1526,34 @@ function Game.act(dx, dy)
   local m = G.monAt[idx(nx, ny)]
   local t = tile(nx, ny)
   if m then attack(m, dx, dy); endTurn(); return end
-  -- spear reach
   local w = p.weapon
-  if w and D.items[w.id].reach and Gen.walk[t] and t ~= "door" then
+  local wd = w and D.items[w.id]
+  -- spear reach: an awake foe two squares off along an open line
+  if wd and wd.reach and Gen.walk[t] and t ~= "door" then
     local m2 = monAt(nx + dx, ny + dy)
     if m2 and m2.awake then attack(m2, dx, dy); endTurn(); return end
+  end
+  -- whip: cracks over a gap (anything that doesn't block sight) at an awake foe two squares off
+  if wd and wd.lash and not Gen.opaque[t] and t ~= "door" and inBounds(nx, ny) then
+    local m2 = monAt(nx + dx, ny + dy)
+    if m2 and m2.awake then attack(m2, dx, dy); endTurn(); return end
+  end
+  -- rapier: lunge over open ground at an awake foe two squares off (three on the beat), landing beside it
+  if wd and wd.lunge then
+    local far = Game.beat() and Game.LUNGE_BEAT or Game.LUNGE
+    for k = 2, far do
+      local tx, ty = p.x + dx * k, p.y + dy * k
+      local m2 = monAt(tx, ty)
+      if m2 then
+        if m2.awake and Game.lungePath(dx, dy, k - 1) then
+          p.x, p.y = p.x + dx * (k - 1), p.y + dy * (k - 1)
+          p.hop = 1
+          Game.fx.float(p.x, p.y - 0.6, "LUNGE", C.white)
+          attack(m2, dx, dy); endTurn(); return
+        end
+        break
+      end
+    end
   end
   if t == "door" then setTile(nx, ny, "dooropen"); Game.fx.door(nx, ny, "open"); Game.fx.sfx("door"); endTurn(); return end
   if t == "chest" then openChest(nx, ny); endTurn(); return end
@@ -1633,6 +1757,8 @@ function Game.wait(isrepeat)
   if G.items[idx(p.x, p.y)] then pickup() end
   local brace = p.shield and not Game.berserk()   -- fury doesn't stand behind a shield
   if brace then p.brace = true; msg("Holding " .. Game.itemName(p.shield)) end
+  -- Spear: set against a charge. The first foe to step up beside you this turn takes a free thrust
+  if p.weapon and D.items[p.weapon.id].reach then p.setSpear = true end
   p.sneak = true -- standing still is silent
   p.en = math.min(p.maxen, p.en + 1)
   endTurn()
@@ -2907,7 +3033,8 @@ function Game.hitCrack(x, y)
   p.sneak = false
   Game.fx.sfx("hit")
   Game.fx.shake(2)
-  if n >= Game.CRACK_HITS then Game.breakCrack(x, y)
+  local w = p.weapon
+  if n >= Game.CRACK_HITS or (w and D.items[w.id].breaker) then Game.breakCrack(x, y)   -- a Warpick breaks it in one
   else
     msg(n == 1 and "The wall sounds hollow here" or "Dust trickles from the crack")
     Game.fx.float(x, y - 0.6, "CRACK", C.stone)

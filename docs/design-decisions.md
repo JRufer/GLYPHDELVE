@@ -70,7 +70,13 @@ This document captures the deliberate design decisions governing how **GLYPHDELV
   - **Sword**: Dependable all-rounder.
   - **Spear**: Positional spacing — hits awake foes 2 tiles away before they can close to melee, and pierces through adjacent foes to hit a second enemy behind them.
   - **Axe**: Crowd control — cleaves all 8 surrounding tiles at once, at the cost of 2 Energy per swing.
-  - **Mace**: Single-target lockdown — heavy 5–9 base damage with a 35% chance to stun for 2 turns, costing 2 Energy.
+  - **Mace**: Single-target lockdown — heavy 5–9 base damage, and every hit stuns for a turn (heavy foes and bosses only every other turn), costing 2 Energy.
+  - **Scythe**: Aimed sweep — the square pressed and the two beside it, cheap (1 Energy), clears webs and brush.
+  - **Rapier**: Gap-closer — lunges in at a foe two squares off.
+  - **Whip**: Control at range — lashes two squares off over gaps and slows the foe.
+  - **Flail**: Duellist — builds momentum hitting one foe again and again; ignores Ironhide.
+  - **Warpick**: Breaker — doubles damage on big and armoured foes and opens cracked walls in one blow.
+  - Every weapon's trick grows on the beat (rhythm mode), so on-beat play feels different per weapon, not just +50% damage. See `docs/gameplay-systems.md`, *Weapon attacks*.
 - **Why**: Combining durability wear with distinct weapon mechanics encourages players to adapt to what they find, conserve high-tier weapons, use **Whetstones** (which over-repair to `base + 15`) or **Shrine Edge** blessings strategically, and keep a backup blade or bow ready.
 
 ### 3.3 Passive Charms & Compact Inventory

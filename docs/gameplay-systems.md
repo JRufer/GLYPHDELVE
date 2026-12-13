@@ -87,15 +87,15 @@ Peak opacities are kept low (about 0.13 to 0.24) so the tint is felt more than s
 ### Critical Hits (`Game.critChance` in [`game.lua`](../game.lua))
 Every weapon has its own chance in a hundred (`crit` on its `D.items` row) that a blow or shot against an awake foe lands as a **critical**: double damage, `CRITICAL` over the foe, and it counts as a critical for the kill cam. Each **+1** on the weapon adds **5** (`Game.PLUS_CRIT`); on the beat (rhythm mode) adds **10** more (`Game.BEAT_CRIT`).
 
-| Weapon | Dagger (also thrown) | Sword | Bow | Spear | Wand | Axe | Mace | Maul | No weapon |
-|---|---|---|---|---|---|---|---|---|---|
-| Critical % | 18 | 12 | 12 | 10 | 10 | 8 | 8 | 6 | 4 |
+| Weapon | Dagger (also thrown) | Rapier | Sword | Bow | Spear | Scythe | Whip | Wand | Axe | Mace | Flail | Warpick | Maul | No weapon |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Critical % | 18 | 16 | 12 | 12 | 10 | 10 | 10 | 10 | 8 | 8 | 8 | 8 | 6 | 4 |
 
 The Monk's fists keep their own roll (`FIST_CRIT` 15%, Crane Feather 30%, +10 on the beat), and The Hook's follow-through after a pull is always a critical. Sneak hits on unaware foes have their own bonus and don't roll.
 
 ### Melee Combat (`attack` in [`game.lua`](../game.lua))
 - Triggered by moving into a tile occupied by a monster (or 2 tiles away in a cardinal/diagonal line when wielding a **Spear** against an awake monster across a walkable non-door tile).
-- **Energy Cost**: Each weapon requires `en` energy (`1` for Dagger/Sword/Spear, `2` for Axe/Mace).
+- **Energy Cost**: Each weapon requires `en` energy (`1` for Dagger/Sword/Spear/Scythe/Rapier/Whip, `2` for Axe/Mace/Maul/Flail/Warpick).
   - If `p.en >= cost`, energy is deducted.
   - If `p.en < cost` (**Tired**): the attack still executes, but total damage is halved (`max(1, floor(dmg / 2))`) and a warning message is shown.
 - **Damage Calculation**:
@@ -103,10 +103,21 @@ The Monk's fists keep their own roll (`FIST_CRIT` 15%, Crane Feather 30%, +10 on
   - Unarmed (if weapon broke): `random(1, 2) + floor((lv - 1) / 2)`.
   - Tired penalty: `max(1, floor(dmg / 2))`.
   - **Dagger Sneak Attack**: If wielding a **Dagger** and the target monster is asleep (`not target.awake`), damage is multiplied by **3x** and displays a yellow `SNEAK` popup.
-- **Weapon Special Properties**:
-  - **Cleave (Axe)**: Strikes *every* monster in the 8 tiles surrounding the player in a single swing.
-  - **Reach (Spear)**: Can initiate an attack from 2 tiles away, and when striking an adjacent monster, also damages any monster directly behind it (`m.x + dx, m.y + dy`).
-  - **Stun (Mace)**: 35% chance on hit (if target survives) to stun the monster for `2` turns (`m.stun = 2`).
+- **Weapon attacks**: every melee weapon strikes its own shape. On the beat (rhythm mode) each one's trick grows, on top of the usual on-beat damage. The numbers are `Game.*` constants at the top of the melee section in `game.lua`.
+
+  | Weapon | Flag | Attack | On the beat |
+  | :--- | :--- | :--- | :--- |
+  | Sword | — | One foe, 1 energy | — |
+  | Dagger | `flurry` | An aware foe: **2 stabs at half damage** (`Game.FLURRY`), each rolling its own critical. An unaware foe: one Sneak stab at 3x | 3 stabs |
+  | Scythe | `arc` | The square pressed **and the two beside it** round the ring (`Game.arcDirs`); cuts webs and bushes in the arc | 5-square arc |
+  | Axe | `cleave` | Every foe in the 8 squares around you, 2 energy | — |
+  | Spear | `reach` | Starts a fight 2 squares off; pierces down the line. **Set**: waiting with it (`Game.wait`) makes the first foe that steps up beside you that turn take a free thrust (`Game.spearSet`; no crit, no beat) | Pierces 3 squares |
+  | Mace | `stun` | **Every hit stuns 1 turn** (`Game.stunMon`). Heavy foes and bosses can't be stunned two turns running | Stuns 2 turns |
+  | Maul | `knock` | Knock-back 2 squares, slamming into whatever stops it | Knocks back 3 |
+  | Rapier | `lunge` | **Lunge**: press toward an awake foe 2 squares off along open, safe ground (no door, web, trap, lava, mire or vent) and you step in and strike in one action (`Game.lungePath`) | Reaches 3 squares |
+  | Whip | `lash` | Hits an awake foe **2 squares off in any direction**, over anything that doesn't block sight (lava, water, a pit), and **slows** it (`m.slowed`: it acts every other turn) for 2 turns | Slows 4 turns |
+  | Flail | `momentum` | Each hit in a row on the **same foe** adds +2 damage, up to +6 (`p.flailRun`); a new foe starts over. Goes through **Ironhide** (no shrug, no -1) | +3 a hit |
+  | Warpick | `breaker` | **2x damage** to heavy foes, bosses and Ironhide elites (`Game.armoured`); goes through Ironhide; breaks a **cracked wall** in one blow | — |
 - **Durability**:
   - Every melee swing (or bow shot, or shield block) reduces the item's `dur` by `1`.
   - At `dur == 8`, a warning (`"<Item> is about to break"`) is logged.
@@ -163,11 +174,16 @@ Equipping or unequipping gear from the Bag takes **1 turn**.
 
 | ID | Name | Glyph | Slot / Kind | Damage | Energy | Durability | Special / Notes |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: | :--- |
-| `dagger` | Dagger | `!` | `weapon` | 2–4 | 1 | 70 | **3x damage** against sleeping/unaware foes; halves monster wake-up chance while held. |
+| `dagger` | Dagger | `!` | `weapon` | 2–4 | 1 | 70 | **Flurry** of 2 half-damage stabs on an aware foe; **3x damage** against sleeping/unaware foes; halves monster wake-up chance while held. |
 | `sword` | Sword | `/` | `weapon` | 3–6 | 1 | 60 | Balanced blade. |
-| `axe` | Axe | `P` | `weapon` | 4–7 | 2 | 50 | **Cleave**: hits all adjacent foes around the player. |
-| `spear` | Spear | `\|` | `weapon` | 3–5 | 1 | 55 | **Reach**: attacks 2 tiles in a line and pierces through to the tile behind an adjacent target. |
-| `mace` | Mace | `T` | `weapon` | 5–9 | 2 | 65 | **Stun**: 35% chance to stun target for 2 turns. |
+| `axe` | Axe | `P` | `weapon` | 4–8 | 2 | 50 | **Cleave**: hits all adjacent foes around the player. |
+| `scythe` | Scythe | `}` | `weapon` | 2–5 | 1 | 55 | **Arc**: the square struck and the two beside it; cuts webs and brush. Loot weight 3, depth 1+. |
+| `rapier` | Rapier | `>` | `weapon` | 3–5 | 1 | 50 | **Lunge** 2 squares in a line. Loot weight 2, depth 2+. |
+| `whip` | Whip | `<` | `weapon` | 2–4 | 1 | 50 | **Lash**: 2 squares any direction, over gaps; slows. Loot weight 2, depth 2+. |
+| `flail` | Flail | `{` | `weapon` | 3–6 | 2 | 60 | **Momentum** on the same foe; through Ironhide. Loot weight 2, depth 3+. |
+| `warpick` | Warpick | `7` | `weapon` | 3–6 | 2 | 65 | **2x vs armoured** foes; one-blow cracked walls. Loot weight 2, depth 3+. |
+| `spear` | Spear | `\|` | `weapon` | 3–5 | 1 | 55 | **Reach**: attacks 2 tiles in a line and pierces through to the tile behind an adjacent target. **Set** when you wait. |
+| `mace` | Mace | `T` | `weapon` | 5–9 | 2 | 65 | **Stun**: every hit stuns 1 turn (heavy foes and bosses not two turns running). |
 | `maul` | Maul | `Y` | `weapon` | 4–8 | 2 | 55 | **Knockback** (`knock`): the struck foe flies **2 tiles** (`Game.KNOCK`) along the blow. A wall, door, pillar, another monster or the hero in the way stops it: **+3 damage** (`Game.KNOCK_SLAM`, to both monsters) and a 1-turn stun. Landing on **lava** sears it (`6 + depth`, not Cinder Imps), a **web** tangles it (2-turn stun), a **trap** or a set **snare** springs on it. Ogres, Colossi and bosses don't budge. Loot weight 2, depth 3+. |
 | `bow` | Bow | `)` | `bow` | 3–6 | 0 | 45 | Fires arrows at nearest visible foe within 9 tiles (85% accuracy, 2x on unaware). |
 | `arrows` | Arrows | `-` | `ammo` | — | — | Stack (5–10) | Ammunition consumed by Bow. |

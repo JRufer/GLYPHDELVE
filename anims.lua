@@ -88,9 +88,9 @@ function A.strikeFor(ev)
   elseif ev.kind == "throw" then return "knife"
   elseif ev.kind == "oil" then return "flask" end
   local w = ev.weapon
-  if w == "axe" or w == "mace" or w == "maul" then return "chop"
-  elseif w == "spear" then return "thrust"
-  elseif w == "sword" or w == "dagger" then return "slash" end
+  if w == "axe" or w == "mace" or w == "maul" or w == "flail" or w == "warpick" then return "chop"
+  elseif w == "spear" or w == "rapier" then return "thrust"
+  elseif w == "sword" or w == "dagger" or w == "scythe" or w == "whip" then return "slash" end
   return "punch"
 end
 
