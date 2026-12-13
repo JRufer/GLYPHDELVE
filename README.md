@@ -38,9 +38,29 @@ marks it, red when a foe stands there and moving means attacking) and each tap o
 there (tap on the beat; holding does nothing). Throwables sit in the quick bar at the bottom of the screen:
 your own ranged weapon (bow, wand, grapple or throwing daggers) first, then a grappling hook, daggers,
 oil, bolas and bombs. The D-pad (left/right) picks one and the right bumper uses it; a pick stays while it
-has ammo and falls back to your weapon when it runs out (keyboard: `[` `]` pick, `R` use; touch: tap a
-slot to pick it, tap it again to use it). A acts/waits (hold to keep waiting), B fires, X throws the grappling hook or daggers, Y opens the bag, Start pauses,
-Back/Select opens the codex. In menus: A confirm, B back, X drop.
+has ammo and falls back to your weapon when it runs out (touch: tap a slot to pick it, tap it again to use
+it). A acts/waits (hold to keep waiting), B always fires your main ranged weapon, X throws the grappling hook
+or daggers, Y opens the bag, Start pauses (the codex is in the pause menu), Back/Select zooms the minimap,
+and clicking the right stick steps the camera zoom. While aiming a shot or flask, the stick or D-pad picks
+the target, A or RB throws and B cancels. In menus: A confirm, B back, X drop.
+
+Keyboard:
+
+| Action | Keys |
+|---|---|
+| Move | `W` `A` `D` `X`, diagonals `Q` `E` `Z` `C` (arrows, numpad and `h j l y u b n` also walk) |
+| Wait / act (stairs, doors, campfires) | `S` (hold to keep waiting), also `.`, numpad `5`, `Enter` |
+| Fire the quick bar's pick (your weapon by default) | `Space` |
+| Pick a quick-bar slot | `1`–`9` (or `[` `]`) |
+| Grapple / throw dagger | `F` |
+| Aim: next / previous target, cancel | `Tab` / `Shift+Tab` (or any direction), `Esc` |
+| Inventory | `I` |
+| Minimap zoom | `M` |
+| Codex | `K` |
+| Camera zoom | `-` / `=` |
+| Menu | `Esc` |
+| Fullscreen | `F11` |
+| Menus | arrows or `W` `S` to move, `Enter` to confirm, `Esc` back, `X` drop |
 
 To build locally: JDK 17, the Android SDK with `ndk;25.2.9519653`, `platforms;android-34` and a
 `build-tools` version, then `ANDROID_SDK_ROOT=... ./build.sh` (or `./android/build-apk.sh` after a build).

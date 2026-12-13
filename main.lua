@@ -336,9 +336,9 @@ local function openPause()
     for i = #items, 1, -1 do if items[i].label == "Fullscreen" then table.remove(items, i) end end
   end
   openMenu { title = "Paused", hint = "", items = items,
-    foot = P.active and "Stick pick  LB move  D-pad/RB throw  A act/wait  B fire  X hook/throw  Y bag  Back codex"
+    foot = P.active and "Stick pick  LB move  D-pad pick  RB use  A act/wait  B fire  X hook/throw  Y bag  Back map  RS zoom"
       or T.enabled and "Pad move  ACT interact  hold WAIT rest  BAG items"
-      or "Arrows/WASD move  Space wait  E interact  I bag  F fire  T throw  G hook  C codex" }
+      or "WADX/QEZC move  S wait/act  Space fire  1-9 pick  F hook/throw  I bag  M map  K codex  -/= zoom" }
 end
 
 local titleSel = 1
@@ -1350,8 +1350,11 @@ end
 
 local moves = {
   up = { 0, -1 }, down = { 0, 1 }, left = { -1, 0 }, right = { 1, 0 },
-  w = { 0, -1 }, s = { 0, 1 }, a = { -1, 0 }, d = { 1, 0 },
-  k = { 0, -1 }, j = { 0, 1 }, h = { -1, 0 }, l = { 1, 0 }, y = { -1, -1 }, u = { 1, -1 }, b = { -1, 1 }, n = { 1, 1 },
+  -- W A D X orthogonal and Q E Z C diagonal round S (S itself waits); the vi keys
+  -- (h j l y u b n) still walk, but K opens the codex
+  w = { 0, -1 }, x = { 0, 1 }, a = { -1, 0 }, d = { 1, 0 },
+  q = { -1, -1 }, e = { 1, -1 }, z = { -1, 1 }, c = { 1, 1 },
+  j = { 0, 1 }, h = { -1, 0 }, l = { 1, 0 }, y = { -1, -1 }, u = { 1, -1 }, b = { -1, 1 }, n = { 1, 1 },
   kp8 = { 0, -1 }, kp2 = { 0, 1 }, kp4 = { -1, 0 }, kp6 = { 1, 0 }, kp7 = { -1, -1 }, kp9 = { 1, -1 }, kp1 = { -1, 1 }, kp3 = { 1, 1 },
 }
 
@@ -1389,6 +1392,24 @@ updateIdle = function(dt)
   end
 end
 
+local QUICK_KEYS = { ["1"] = 1, ["2"] = 2, ["3"] = 3, ["4"] = 4, ["5"] = 5, ["6"] = 6, ["7"] = 7, ["8"] = 8, ["9"] = 9 }
+-- camera zoom in steps from the keyboard (- =) or the right stick click (wrap = cycle round)
+local ZOOM_STEPS = { 0.75, 1, 1.25, 1.6, 2, 2.5, 3 }
+local function stepZoom(d, wrap)
+  local z, pick = save.cameraZoom or 1.25, nil
+  for k = d > 0 and 1 or #ZOOM_STEPS, d > 0 and #ZOOM_STEPS or 1, d do   -- the next step past the current zoom
+    if (d > 0 and ZOOM_STEPS[k] > z + 0.01) or (d < 0 and ZOOM_STEPS[k] < z - 0.01) then pick = ZOOM_STEPS[k] break end
+  end
+  if not pick then
+    if not wrap then return end
+    pick = d > 0 and ZOOM_STEPS[1] or ZOOM_STEPS[#ZOOM_STEPS]
+  end
+  save.cameraZoom = pick
+  applySettings(); saveGame()
+  Game.msg("Zoom " .. math.floor(pick * 100 + 0.5) .. "%")
+  S.play("select")
+end
+
 local function handleKey(key, isrepeat)
   noteInput()
   if key == "f11" and not T.mobile then toggleFullscreen() return end
@@ -1417,30 +1438,39 @@ local function handleKey(key, isrepeat)
       Cine.skip()
     end
     -- aiming (an oil flask, or a ranged shot with several foes in range): the game holds
-    -- still; up/down (or left/right) picks the target, action or F fires, back cancels
+    -- still; a direction or Tab / Shift+Tab picks the target, Space, S or F fires (the
+    -- controller's A or RB), Esc cancels (the controller's B)
     if Game.aiming() then
       if isrepeat then return end
       local mv = moves[key]
       if mv then Game.aimStep((mv[1] < 0 or (mv[1] == 0 and mv[2] < 0)) and -1 or 1); S.play("select")
-      elseif key == "space" or key == "." or key == "kp5" or key == "e" or key == "return" or key == "kpenter" or key == "f" or key == "quse" or key == "r" then Game.aimFire()
-      elseif key == "escape" or key == "backspace" or key == "i" or key == "tab" then Game.aimCancel() end
+      elseif key == "tab" then Game.aimStep(love.keyboard.isDown("lshift", "rshift") and -1 or 1); S.play("select")
+      elseif key == "space" or key == "s" or key == "." or key == "kp5" or key == "return" or key == "kpenter" or key == "f" or key == "fire" or key == "quse" or key == "r" then Game.aimFire()
+      elseif key == "escape" or key == "backspace" or key == "i" or key == "padfire" then Game.aimCancel() end
       return
     end
     local mv = moves[key]
     if mv then Game.act(mv[1], mv[2])
-    elseif key == "space" or key == "." or key == "kp5" or key == "e" or key == "return" then if not isrepeat or key == "space" then Game.wait(isrepeat) end
+    elseif key == "s" or key == "." or key == "kp5" or key == "return" then if not isrepeat or key == "s" then Game.wait(isrepeat) end   -- wait / act (A; hold to keep waiting)
     elseif isrepeat then return
     elseif key == "i" or key == "tab" then openInventory()
-    elseif key == "f" then Game.fire()
-    elseif key == "quse" or key == "r" then Game.quickUse()   -- the quick bar's pick: right bumper or R
+    elseif key == "space" or key == "quse" or key == "r" then Game.quickUse()   -- the quick bar's pick (your weapon by default): Space, RB or R
+    elseif key == "fire" or key == "padfire" then Game.fire()                  -- always the main ranged weapon: the controller's B, touch FIRE
+    elseif QUICK_KEYS[key] then   -- 1-9 pick a quick-bar slot; Space then uses it
+      local list, sel = Game.quickbar()
+      if list[QUICK_KEYS[key]] and QUICK_KEYS[key] ~= sel then Game.quickStep(QUICK_KEYS[key] - sel); S.play("select") end
     elseif key == "qprev" or key == "[" then if Game.quickStep(-1) then S.play("select") end   -- D-pad left/right or [ ]
     elseif key == "qnext" or key == "]" then if Game.quickStep(1) then S.play("select") end
-    elseif key == "t" then Game.throw()
     elseif key == "g" then Game.grapple()
-    elseif key == "ctx" then   -- touch's HOOK/THROW button, the controller's X
+    elseif key == "f" or key == "ctx" then   -- F, touch's HOOK/THROW button, the controller's X
       local k = Game.extraAction(true) or "g"
       if k == "t" then Game.throw() else Game.grapple() end
-    elseif key == "c" then openCodex()
+    elseif key == "m" then R.mmBig = not R.mmBig; S.play("select")   -- minimap zoom: M, the controller's Back
+    elseif key == "-" or key == "kp-" then stepZoom(-1)                -- camera zoom
+    elseif key == "=" or key == "kp+" then stepZoom(1)
+    elseif key == "zoomstep" then stepZoom(1, true)                   -- right stick click: cycles round
+    elseif key == "t" then Game.throw()
+    elseif key == "k" then openCodex()
     elseif key == "escape" then openPause() end
   elseif state == "over" then
     if endT > 0.8 and not isrepeat and (key == "return" or key == "space" or key == "escape" or key == "kpenter") then toTitle() end
