@@ -2314,6 +2314,7 @@ function R.nearby(G)
   return hud.near
 end
 
+R.mmBig = false   -- M / the controller's Back: the minimap drawn large (up to half the screen wide)
 function R.drawMinimap(G, x, y)
   local m = G.map
   if m ~= hud.map or G.depth ~= hud.depth or G.turn ~= hud.turn or G.p.x ~= hud.px or G.p.y ~= hud.py then
@@ -2321,6 +2322,9 @@ function R.drawMinimap(G, x, y)
     mmRebuild(G)
   end
   local ts = MS * R.view.s / R.ui.s     -- one tile, UI units
+  if R.mmBig then   -- zoomed: as large as fits in half the width and 60% of the height, never smaller
+    ts = math.max(ts, math.min(R.ui.W * 0.5 / m.w, R.ui.H * 0.6 / m.h))
+  end
   local k = ts / MS                      -- marker sizes were drawn for 2 px tiles
   local w, h = m.w * ts, m.h * ts
   local lg = love.graphics

@@ -24,12 +24,14 @@ local SECT = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, {
 
 -- button -> key, per screen
 local MAP = {
-  play = { a = "space", b = "f", x = "ctx", y = "i", start = "escape", back = "c", leftshoulder = "aimstep", rightshoulder = "quse" },   -- ctx: hook or throw (main.lua)
+  -- b "padfire" is always the main ranged weapon (it cancels a shot being aimed); rightshoulder uses the
+  -- quick bar's pick; ctx: hook or throw (main.lua); back zooms the minimap; the right stick click steps the camera zoom
+  play = { a = "s", b = "padfire", x = "ctx", y = "i", start = "escape", back = "m", leftshoulder = "aimstep", rightshoulder = "quse", rightstick = "zoomstep" },
   menu = { a = "return", b = "escape", x = "x", start = "escape", back = "escape" },
   title = { a = "return", start = "return" },
   over = { a = "return", start = "return", b = "return" },
 }
-local HOLD = { space = true } -- buttons that repeat while held in play (keep waiting)
+local HOLD = { s = true } -- buttons that repeat while held in play (keep waiting)
 
 local function pads()
   local out = {}

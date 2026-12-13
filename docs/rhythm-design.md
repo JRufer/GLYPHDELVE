@@ -133,7 +133,7 @@ Plus:
 
 - **Keyboard / controller.** Each press is one action, judged by its own timestamp. **Holding** a direction now steps *on the beat* (not on the OS key-repeat), so a casual player can just hold the stick and walk in time.
 - **Touch.** Same as a press; a held tap-to-move steps on the beat.
-- **Wait** (space / A on empty ground) is an action too: an on-beat wait is how you let the monsters come to you in time.
+- **Wait** (S / A on empty ground) is an action too: an on-beat wait is how you let the monsters come to you in time.
 - **The 4-per-beat cap** applies to every input path in the same place (`Game.act` / `Game.wait` / item use), so no input method is faster than another.
 
 ## 7. Settings

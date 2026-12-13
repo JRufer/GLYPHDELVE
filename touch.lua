@@ -27,7 +27,7 @@ T.onOpacity = function() end -- set by main.lua to persist the choice
 
 local DIRS = {             -- d-pad cells (col, row) -> key
   { -1, -1, "y" }, { 0, -1, "up" }, { 1, -1, "u" },
-  { -1, 0, "left" }, { 0, 0, "space" }, { 1, 0, "right" },
+  { -1, 0, "left" }, { 0, 0, "s" }, { 1, 0, "right" },
   { -1, 1, "b" }, { 0, 1, "down" }, { 1, 1, "n" },
 }
 
@@ -60,7 +60,7 @@ local function build(ctx)
   -- action buttons, bottom-right 2x2 plus a menu button top-right
   local list
   if ctx.mode == "play" then
-    list = { { "ACT", "space", C.yellow }, { "FIRE", "f", C.orange }, { "BAG", "i", C.cyan }, { "MENU", "escape", C.grey } }
+    list = { { "ACT", "s", C.yellow }, { "FIRE", "fire", C.orange }, { "BAG", "i", C.cyan }, { "MENU", "escape", C.grey } }
     -- a fifth button, only while there's something for it: HOOK (a grappling hook in the
     -- bag) or THROW (the Warrior's daggers while a bow is readied). Above FIRE.
     if ctx.extra then list[5] = { ctx.extra, "ctx", C.steel } end
