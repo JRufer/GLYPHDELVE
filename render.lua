@@ -458,6 +458,8 @@ local function drawStack(lay, x, y, z0, b, o)
   local look = o.look
   local wdx, wdy = R.windDir.x, R.windDir.y
   local pose, solid, only = o.pose, o.solid, o.only
+  local fit = o.fit   -- { x, y, k }: centred on its square and kept to size (tools/fit_designs.py)
+  if fit then x, y, zoom = x + fit[1] * zoom, y + fit[2] * zoom, zoom * fit[3] end
   local bt = solid and bottoms(lay)
   local bsq, brc, brs = 1, 1, 0
   -- a fall (death cinematic): kneel folds the legs (0..1); fall tips the whole
@@ -1704,7 +1706,7 @@ function R.drawWorld(G, dim)
           local lay = R.detailed and STK.item[it.id]
           if lay then
             drawStack(lay, x, y, vis and 0.06 + 0.06 * math.sin(R.time * 3 + x + y) or 0, (vis and math.max(b, 0.75) or 0.3) * dim,
-              { zoom = 1.15, glowMul = vis and 1 or 0, actor = true })
+              { zoom = 1.15, fit = STK.fit.item[it.id], glowMul = vis and 1 or 0, actor = true })
           else
             local g, col = Game.itemGlyph(it)
             put(g, x, y, 0.35 + (vis and 0.08 * math.sin(R.time * 3 + x + y) or 0), col, (vis and math.max(b, 0.75) or 0.3) * dim, 0.9, 1, vis and 0.55 or 0)
@@ -1826,7 +1828,7 @@ function R.drawWorld(G, dim)
       local lay = R.detailed and STK.mon[art]
       if lay then
         drawStack(lay, m.rx + ox, m.ry + oy, bob, (m.awake and b or b * 0.7) * dim, {
-          zoom = 1.4 * (STK.monZoom[art] or 1), actor = true, white = m.flash > 0, sat = enemySat / 1.3,
+          zoom = 1.4 * (STK.monZoom[art] or 1), fit = STK.fit.mon[art], actor = true, white = m.flash > 0, sat = enemySat / 1.3,
           glowMul = (m.awake and 1 or 0.6) * (0.4 + enemyGlow), shMul = 0.5 + cfg.contrast })
       else
         put(m.def.g, m.rx + ox, m.ry + oy, 0.5 + bob, col, (m.awake and b or b * 0.7) * dim, m.def.ai == "boss" and 1.6 or 1.15, 1, (m.awake and 1 or 0.6) * enemyGlow)
@@ -1883,7 +1885,7 @@ function R.drawWorld(G, dim)
       local lay = R.detailed and STK.mon[px.id]
       if lay then
         drawStack(lay, px.x, px.y, 0, b * dim, {
-          zoom = 1.4 * (STK.monZoom[px.id] or 1), actor = true, white = px.white, sat = enemySat / 1.3,
+          zoom = 1.4 * (STK.monZoom[px.id] or 1), fit = STK.fit.mon[px.id], actor = true, white = px.white, sat = enemySat / 1.3,
           glowMul = 0.4 + enemyGlow, shMul = 0.5 + cfg.contrast, pose = px.pose, solid = R.solid })
       else
         local pp = px.pose or NO
@@ -1898,20 +1900,20 @@ function R.drawWorld(G, dim)
   if (not G.dead or R.heroPose or R.corpse) and not G.backdrop then   -- the menu's backdrop has no hero
     local ox, oy = lungeOff(p)
     local hop = math.sin(math.pi * p.hop) * 0.5
-    local ny = (STK.heroNudge[p.hero or "warrior"] or 0) * 1.4   -- centred on its square (zoom 1.4)
+    local hfit = STK.fit.hero[p.hero or "warrior"]
     local hp = R.heroPose or (G.dead and R.corpse)
     if hp then ox, oy = 0, 0 end
     if R.detailed and hp then
       local lay = playerStack(p)
       for k, gp in ipairs(hp.ghosts or NO) do   -- motion trail: earlier poses of the weapon, fading
-        drawStack(lay, p.rx, p.ry + ny, hop, dim, { zoom = 1.4, actor = true, pose = gp, only = hp.trailPart or "weapon",
+        drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, fit = hfit, actor = true, pose = gp, only = hp.trailPart or "weapon",
           alpha = 0.42 - k * 0.11, glowMul = 1.5 })
       end
       -- climbing down (R.hole): the figure is cut at floor level as it sinks into the hole
       local clip = R.hole and R.hole.x == p.x and R.hole.y == p.y and 0.02 or nil
-      drawStack(lay, p.rx, p.ry + ny, hop, dim, { zoom = 1.4, actor = true, white = hp.white or (not hp.dying and p.flash > 0), pose = hp, solid = R.solid, look = hp.look, alpha = hp.alpha, clip = clip })
+      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, fit = hfit, actor = true, white = hp.white or (not hp.dying and p.flash > 0), pose = hp, solid = R.solid, look = hp.look, alpha = hp.alpha, clip = clip })
     elseif R.detailed then
-      drawStack(playerStack(p), p.rx + ox, p.ry + oy + ny, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, solid = R.solid })
+      drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, fit = hfit, actor = true, white = p.flash > 0, solid = R.solid })
     else
       put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
     end
