@@ -82,6 +82,7 @@ GL.heroes = {
   },
 }
 GL.heroSplit = { mage = 6, amazon = 14, hook = 9, monk = 11 }
+GL.heroNudge = { monk = -0.16 }
 GL.playerSplit = 4
 GL.gear = {
   sword = {

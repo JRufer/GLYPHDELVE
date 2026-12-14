@@ -1897,19 +1897,20 @@ function R.drawWorld(G, dim)
   if (not G.dead or R.heroPose or R.corpse) and not G.backdrop then   -- the menu's backdrop has no hero
     local ox, oy = lungeOff(p)
     local hop = math.sin(math.pi * p.hop) * 0.5
+    local ny = (STK.heroNudge[p.hero or "warrior"] or 0) * 1.4   -- centred on its square (zoom 1.4)
     local hp = R.heroPose or (G.dead and R.corpse)
     if hp then ox, oy = 0, 0 end
     if R.detailed and hp then
       local lay = playerStack(p)
       for k, gp in ipairs(hp.ghosts or NO) do   -- motion trail: earlier poses of the weapon, fading
-        drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, pose = gp, only = hp.trailPart or "weapon",
+        drawStack(lay, p.rx, p.ry + ny, hop, dim, { zoom = 1.4, actor = true, pose = gp, only = hp.trailPart or "weapon",
           alpha = 0.42 - k * 0.11, glowMul = 1.5 })
       end
       -- climbing down (R.hole): the figure is cut at floor level as it sinks into the hole
       local clip = R.hole and R.hole.x == p.x and R.hole.y == p.y and 0.02 or nil
-      drawStack(lay, p.rx, p.ry, hop, dim, { zoom = 1.4, actor = true, white = hp.white or (not hp.dying and p.flash > 0), pose = hp, solid = R.solid, look = hp.look, alpha = hp.alpha, clip = clip })
+      drawStack(lay, p.rx, p.ry + ny, hop, dim, { zoom = 1.4, actor = true, white = hp.white or (not hp.dying and p.flash > 0), pose = hp, solid = R.solid, look = hp.look, alpha = hp.alpha, clip = clip })
     elseif R.detailed then
-      drawStack(playerStack(p), p.rx + ox, p.ry + oy, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, solid = R.solid })
+      drawStack(playerStack(p), p.rx + ox, p.ry + oy + ny, hop, dim, { zoom = 1.4, actor = true, white = p.flash > 0, solid = R.solid })
     else
       put("@", p.rx + ox, p.ry + oy, 0.5 + hop, p.flash > 0 and C.white or C.orange, dim, 1.1, 1, 0.45)
     end
