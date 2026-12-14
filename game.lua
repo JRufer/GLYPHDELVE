@@ -61,7 +61,7 @@ function Game.newItem(id, n)
   return it
 end
 
-local function rollLoot(good)
+local function rollLoot1(good)
   local depth = G.depth
   local total, pool = 0, {}
   for _, l in ipairs(D.loot) do
@@ -90,6 +90,20 @@ local function rollLoot(good)
     end
   end
   return Game.newItem("food")
+end
+-- Luck: now and then a roll is made twice and the better find kept
+local function lootWorth(it)
+  local k = D.items[it.id].kind
+  return Game.price(it) + ((k == "use" or k == "ammo") and 0 or 100)
+end
+local function rollLoot(good)
+  local it = rollLoot1(good)
+  local luck = Game.stat("luck")
+  if luck > 0 and rnd(100) <= Game.LUCK_LOOT * luck then
+    local b = rollLoot1(good)
+    if lootWorth(b) > lootWorth(it) then it = b end
+  end
+  return it
 end
 
 -- +1 / +2 WEAPONS ----------------------------------------------------------------
@@ -120,6 +134,7 @@ function Game.price(it)
     local v = Game.ENCH_PRICE + G.depth * Game.ENCH_PRICE_DEPTH
     if G.omen and G.omen.id == "pedlar" then v = v * Game.QUIET_PEDLAR end
     if G.p and G.p.curses and G.p.curses.tongue then v = v * Game.TONGUE_PRICE end
+    v = v * (1 - Game.HAGGLE * (G.legacy and G.legacy.haggler or 0))
     return math.floor(v + 0.5)
   end
   local base = (d.kind == "use" or d.kind == "ammo" or d.kind == "key") and Game.PRICE_CHEAP or Game.PRICE_GEAR
@@ -127,14 +142,15 @@ function Game.price(it)
   local v = base + G.depth * Game.PRICE_PER_DEPTH + (Game.PLUS_PRICE[plus] or 0) + (plus >= 2 and G.depth * Game.PRICE_PLUS2_DEPTH or 0)
   if G.omen and G.omen.id == "pedlar" then v = v * Game.QUIET_PEDLAR end   -- the Quiet Pedlar omen
   if G.p and G.p.curses and G.p.curses.tongue then v = v * Game.TONGUE_PRICE end   -- the Gilded Tongue bargain
+  v = v * (1 - Game.HAGGLE * (G.legacy and G.legacy.haggler or 0))   -- Legacy: Haggler
   return math.floor(v + 0.5)
 end
-Game.QUIET_PEDLAR, Game.TONGUE_PRICE = 0.8, 0.5
+Game.QUIET_PEDLAR, Game.TONGUE_PRICE, Game.HAGGLE = 0.8, 0.5, 0.05
 
 -- 10 slots, +2 per Packrat rank, +4 with the Delver's Pack (max 20)
 Game.PACK_SLOTS = 4
 Game.rollLoot = function(good) return rollLoot(good) end   -- tests
-function Game.bagCap() return 10 + 2 * (G.legacy.pack or 0) + ((G.p and G.p.pack) and Game.PACK_SLOTS or 0) end
+function Game.bagCap() return G.p and Game.stat("bag") or 10 + 2 * (G.legacy.pack or 0) end
 
 -- relics take effect at once and stay for the run; they never use a bag slot
 local function takeRelic(it)
@@ -145,6 +161,281 @@ local function takeRelic(it)
   Game.fx.float(p.x, p.y - 0.6, D.items[it.id].name:upper(), C.cyan)
 end
 function Game.relic(id) return G.p.relics[id] end
+
+-- STATS --------------------------------------------------------------------------
+-- One place works out every number a build can move (D.stats): the combat formulas,
+-- the HUD and the Character screen all read Game.stat(id). A stat is the sum of its
+-- parts (Game.statParts: the hero, the level, Legacy, talents, gear, charms, curses),
+-- held to its cap. Max health, energy and mana live on the hero (p.maxhp, p.maxen,
+-- p.maxMana), since shrines and bargains move them too; their rows only explain them.
+Game.MEND_EVERY = { 16, 13, 10, 8 }   -- Mending: turns between each health, by rank
+Game.PRICE_EVERY = 4                  -- Blood Price
+Game.NATURAL_EVERY, Game.MOSS_EVERY = 14, 6
+Game.LUCK_LOOT, Game.LUCK_GOLD = 3, 5 -- per point of Luck: % second loot roll, % more coins
+Game.MIN_LIGHT, Game.MIN_HP, Game.MIN_EN = 3, 6, 2   -- what a Bargain can never take you under
+-- ranks of a talent held (nil when none), and what the talents add to a stat between them
+function Game.talent(id) return G and G.p and G.p.talents and G.p.talents[id] or nil end
+local function tstat(id) return G.p.tstat and G.p.tstat[id] or 0 end
+local function lg(id) return G.legacy and G.legacy[id] or 0 end
+Game.legacyRank = lg
+function Game.fistsNow() return Game.hero().fists and not G.p.weapon or false end
+-- how often wounds mend on their own while fed (Legacy: Mender), and Mending's own beat
+function Game.naturalEvery() return Game.NATURAL_EVERY - 2 * lg("mender") end
+function Game.mendEvery()
+  if Game.talent("price") then return Game.PRICE_EVERY end
+  local r = tstat("mend")
+  return r > 0 and Game.MEND_EVERY[math.min(#Game.MEND_EVERY, r)] or nil
+end
+-- the foes standing beside the hero (the Monk's Flow)
+local function foesBeside()
+  local p, n = G.p, 0
+  if not p.x then return 0 end
+  for _, m in ipairs(G.mons or {}) do if m.hp > 0 and cheb(m.x, m.y, p.x, p.y) <= 1 then n = n + 1 end end
+  return n
+end
+-- the parts of a stat, in order: { label, value } (mul = true: a multiplier, not a sum)
+function Game.statParts(id)
+  local p, h = G.p, Game.hero()
+  local out = {}
+  local function add(label, v, mul) if v and v ~= 0 and not (mul and v == 1) then out[#out + 1] = { label, v, mul = mul } end end
+  local half = math.floor((p.lv - 1) / 2)
+  if id == "might" then
+    add("level", half); add(h.name, h.melee); add("talents", tstat("might"))
+    if Game.fistsNow() and lg("m_monk") >= 1 then add("Mastery", 1) end
+  elseif id == "aim" then add("level", half); add("talents", tstat("aim"))
+  elseif id == "crit" then add("talents", tstat("crit")); add("Keen Eye", 2 * lg("keeneye"))
+  elseif id == "critmul" then add("base", 2); add("Executioner", tstat("critmul"))
+  elseif id == "range" then add("talents", tstat("range"))
+  elseif id == "maxhp" then
+    local base, vig, lvl, tal = h.hp, 4 * lg("vigor"), Game.LEVEL_HP * (p.lv - 1), tstat("maxhp")
+    add(h.name, base); add("Vigor", vig); add("levels", lvl); add("talents", tal); add("shrines and bargains", p.maxhp - base - vig - lvl - tal)
+  elseif id == "maxen" then
+    local base, st, tal = h.en, lg("stamina"), tstat("maxen")
+    add(h.name, base); add("Stamina", st); add("talents", tal); add("shrines and bargains", p.maxen - base - st - tal)
+  elseif id == "armor" then
+    if p.armor then add(D.items[p.armor.id].name, D.items[p.armor.id].armor) end
+    if has("scale") then add("Scale", 1) end
+    add("talents", math.min(D.TALENT_ARMOR_CAP, tstat("armor")) + tstat("armorx"))
+    if Game.talent("ironbody") and Game.fistsNow() then add("Iron Body", 1) end
+  elseif id == "block" then
+    local sd = p.shield and D.items[p.shield.id]
+    if sd then add(sd.name, math.floor((sd.block or 0.25) * 100 + 0.5)); add("talents", tstat("block"))
+    else add("parry (half of Guard)", math.floor(math.max(0, tstat("block")) / 2)) end
+  elseif id == "dodge" then
+    add("talents", tstat("dodge")); add("Fleet", 2 * lg("fleet"))
+    if Game.talent("flow") then add("Flow", 5 * foesBeside()) end
+  elseif id == "regen" then
+    if p.hunger <= Game.HUNGRY then add("fed", 100 / Game.naturalEvery()) end
+    if has("moss") then add("Moss", 100 / Game.MOSS_EVERY) end
+    local n = Game.mendEvery()
+    if n then add(Game.talent("price") and "Blood Price" or "Mending", 100 / n) end
+  elseif id == "luck" then add("talents", tstat("luck")); add("Lucky", lg("lucky"))
+  elseif id == "light" then
+    add("base", 6); add("Lantern legacy", lg("lantern")); if has("cinder") then add("Cinder", 2) end
+    local l = p.lantern
+    if l then add(D.items[l.id].name, l.closed and Game.LANTERN_CLOSED or Game.LANTERN_OPEN) end
+    add("talents", tstat("light"))
+  elseif id == "hunger" then
+    add("base", 100)
+    if has("leaf") then add("Leaf", 0.6, true) end
+    if p.curses.hollow then add("Hollow Belly", Game.HOLLOW_HUNGER, true) end
+    add("talents", 1 + tstat("hunger") / 100, true)
+  elseif id == "xp" then add("base", 100); add("talents", tstat("xp")); add("Scholar", 5 * lg("scholar"))
+  elseif id == "gold" then
+    add("base", 100); add("talents", tstat("gold")); add("Luck", Game.LUCK_GOLD * Game.stat("luck"))
+  elseif id == "bag" then
+    add("base", 10); add("Packrat", 2 * lg("pack")); if p.pack then add("Delver's Pack", Game.PACK_SLOTS) end
+    add("talents", tstat("bag"))
+  end
+  return out
+end
+local STAT_MIN = { light = 3, luck = 0, armor = 0, block = 0, dodge = 0, range = 0, hunger = 25 }
+function Game.stat(id)
+  local v = 0
+  for _, part in ipairs(Game.statParts(id)) do
+    if part.mul then v = v * part[2] else v = v + part[2] end
+  end
+  local d = D.statById[id]
+  if d and d.cap then v = math.min(d.cap, v) end
+  if STAT_MIN[id] then v = math.max(STAT_MIN[id], v) end
+  return v
+end
+
+-- TALENTS ------------------------------------------------------------------------
+-- A level up owes the player a pick (p.picks): three cards from D.talents, one kept.
+-- Rarity is rolled per card; Luck and Legacy's Sharp Deal turn Commons into Rares.
+-- The three are always different, never all of one group, and at most one is a
+-- Bargain. Milestone levels deal Rare or better with one of the hero's own talents.
+Game.TIER_ODDS = { rare = 22, bargain = 6, epic = 4 }   -- in a hundred; the rest are Common
+Game.LUCK_RARE, Game.LUCK_EPIC, Game.SHARP_RARE = 2, 0.5, 3
+Game.TWIN_CHANCE, Game.VOLLEY_CHANCE = 20, 20
+function Game.milestone(lv)
+  local early = lg("m_" .. G.hero) >= 3   -- Mastery 3: the first hero card at level 3
+  if early then return lv == 3 or (lv % 5 == 0 and lv ~= 5) end
+  return lv % 5 == 0
+end
+function Game.rangedHero()
+  local p, h = G.p, Game.hero()
+  return (p.bow or p.wand or h.throws or h.grapple or has("hook")) and true or false
+end
+Game.rhythmOn = function() return false end   -- main.lua wires it to the rhythm setting
+-- may this card be dealt now?
+function Game.talentOk(t)
+  local p = G.p
+  if (p.talents[t.id] or 0) >= t.max or p.banished[t.id] then return false end
+  if t.hero and t.hero ~= G.hero then return false end
+  if t.mastery and lg("m_" .. t.hero) < 2 then return false end
+  if t.tier == "epic" and lg("t_" .. t.id) < 1 then return false end
+  if t.needs == "ranged" and not Game.rangedHero() then return false end
+  if t.needs == "rhythm" and not Game.rhythmOn() then return false end
+  if t.stat then
+    local gains, open = 0, 0
+    for k, v in pairs(t.stat) do
+      if v > 0 then
+        gains = gains + 1
+        local d = D.statById[k]
+        local full = (k == "armor" and tstat("armor") >= D.TALENT_ARMOR_CAP) or (d and d.cap and Game.stat(k) >= d.cap)
+        if not full then open = open + 1 end
+      elseif (k == "maxhp" and p.maxhp + v < Game.MIN_HP) or (k == "maxen" and p.maxen + v < Game.MIN_EN)
+        or (k == "light" and Game.stat("light") + v < Game.MIN_LIGHT) then return false end
+    end
+    if gains > 0 and open == 0 and not t.flag then return false end   -- every stat it raises is at its cap
+  end
+  return true
+end
+-- n cards (3, or 4 with Legacy's Fourth Card). only: deal this tier alone (Head Start)
+function Game.dealTalents(only)
+  local p = G.p
+  local n = 3 + (lg("fourth") >= 1 and 1 or 0)
+  local luck = Game.stat("luck")
+  local rare = Game.TIER_ODDS.rare + Game.LUCK_RARE * luck + Game.SHARP_RARE * lg("sharpdeal")
+  local epic = Game.TIER_ODDS.epic + Game.LUCK_EPIC * luck
+  local barg = Game.TIER_ODDS.bargain
+  local mile = not only and Game.milestone(p.lv)
+  local picked, out, groups, bargains = {}, {}, {}, 0
+  local function pool(tier, lastGroup)
+    local list, total = {}, 0
+    for _, t in ipairs(D.talents) do
+      if t.tier == tier and not picked[t.id] and t.group ~= lastGroup and Game.talentOk(t) then
+        local w = t.half and 0.5 or 1
+        list[#list + 1] = { t, w }; total = total + w
+      end
+    end
+    return list, total
+  end
+  for i = 1, n do
+    local tier
+    if only then tier = only
+    elseif mile and i == 1 then tier = "hero"
+    else
+      local r = rnd() * 100
+      tier = r < epic and "epic" or r < epic + barg and "bargain" or r < epic + barg + rare and "rare" or "common"
+      if mile and tier == "common" then tier = "rare" end
+      if tier == "bargain" and bargains >= 1 then tier = "rare" end
+    end
+    -- the last card never makes the hand all one group
+    local same = i == n and #out >= 2 and groups[1] or nil
+    if same then for _, g in ipairs(groups) do if g ~= same then same = nil break end end end
+    local list, total = pool(tier, same)
+    for _, fall in ipairs { "rare", "common", "bargain", "epic", "hero" } do   -- an empty tier: the next that has a card
+      if total > 0 then break end
+      if fall ~= tier and not (fall == "bargain" and bargains >= 1) and not (only and fall ~= only) then list, total = pool(fall, same) end
+    end
+    if total == 0 and same then
+      list, total = pool(tier, nil)
+      if total == 0 and not only then list, total = pool("common", nil) end
+      if total == 0 and not only then list, total = pool("rare", nil) end
+    end
+    if total > 0 then
+      local r = rnd() * total
+      for _, e in ipairs(list) do
+        r = r - e[2]
+        if r <= 0 then
+          local t = e[1]
+          picked[t.id] = true; out[#out + 1] = t.id; groups[#groups + 1] = t.group
+          if t.tier == "bargain" then bargains = bargains + 1 end
+          break
+        end
+      end
+    end
+  end
+  return out
+end
+function Game.takeTalent(id)
+  local t, p = D.talentById[id], G.p
+  p.talents[id] = (p.talents[id] or 0) + 1
+  for k, v in pairs(t.stat or {}) do
+    if k == "maxhp" then
+      p.maxhp = math.max(Game.MIN_HP, p.maxhp + v)
+      p.hp = v > 0 and math.min(p.maxhp, p.hp + v) or math.min(p.hp, p.maxhp)
+    elseif k == "maxen" then
+      p.maxen = math.max(Game.MIN_EN, p.maxen + v)
+      p.en = v > 0 and math.min(p.maxen, p.en + v) or math.min(p.en, p.maxen)
+    elseif k == "maxmana" then p.maxMana = p.maxMana + v; p.mana = p.mana + v end
+    p.tstat[k] = (p.tstat[k] or 0) + v
+  end
+  p.taken[#p.taken + 1] = id
+  if p.talents[id] >= 5 then G.feat.maxed = true end
+  msg("Talent: " .. t.name .. (t.max > 1 and (" " .. p.talents[id]) or ""))
+  if p.x then Game.fx.float(p.x, p.y - 0.6, t.name:upper(), D.tierCol[t.tier]); Game.computeFOV() end
+  Game.fx.sfx("level")
+end
+-- The pick itself. The menu is the game's own (Game.ui.menu), drawn as cards by main.lua.
+-- Reroll and Banish (Legacy) sit under the cards while any are left this run.
+function Game.offerTalent()
+  local p = G.p
+  if (p.picks or 0) <= 0 then return false end
+  p.offer = p.offer or Game.dealTalents(p.headPick and "common" or nil)
+  if #p.offer == 0 then p.picks, p.offer, p.headPick = 0, nil, nil; return false end   -- every card held at its last rank
+  local items = {}
+  for _, id in ipairs(p.offer) do
+    local t = D.talentById[id]
+    local rank = p.talents[id] or 0
+    items[#items + 1] = { label = t.name, card = t, tier = D.tierName[t.tier], col = D.tierCol[t.tier], desc = t.desc, cost = t.cost,
+      rank = t.max > 1 and ("rank " .. (rank + 1) .. " of " .. t.max) or nil,
+      act = function()
+        if p.banishing then
+          p.banishing = nil; p.banishes = p.banishes - 1; p.banished[id] = true
+          msg(t.name .. " is struck from the cards")
+          p.offer = nil
+        else
+          Game.takeTalent(id)
+          p.picks, p.offer, p.headPick = p.picks - 1, nil, nil
+        end
+        Game.ui.close()
+        if p.picks > 0 then Game.offerTalent() end
+      end }
+  end
+  if (p.rerolls or 0) > 0 and not p.banishing then
+    items[#items + 1] = { label = "Reroll", right = p.rerolls .. " left", desc = "Deal these cards again", extra = true,
+      act = function() p.rerolls = p.rerolls - 1; p.offer = nil; Game.ui.close(); Game.offerTalent() end }
+  end
+  if (p.banishes or 0) > 0 then
+    items[#items + 1] = { label = p.banishing and "Keep them all" or "Banish", right = p.banishes .. " left", extra = true,
+      desc = p.banishing and "Back to choosing a talent" or "Then pick a card: it is never dealt again this run, and the cards are dealt anew",
+      act = function() p.banishing = not p.banishing or nil; Game.ui.close(); Game.offerTalent() end }
+  end
+  Game.ui.menu { title = p.banishing and "Banish which?" or (p.headPick and "Head Start" or ("Level " .. p.lv)),
+    hint = p.banishing and "It will not be dealt again" or "Choose a talent", items = items, cards = true, locked = true }
+  return true
+end
+
+-- THREAT -------------------------------------------------------------------------
+-- Foes grow with how far the run has gone, never with the hero: by depth within a
+-- level, by the level itself (TIER_HP, as before), and by every level already cleared
+-- in this run (the journey). A fresh hero starting on a late level meets only the
+-- level's own step. Health grows faster than damage. (Game.TIER_HP is set below.)
+Game.DEPTH_HP, Game.JOURNEY_HP, Game.BOSS_JOURNEY_HP = 0.04, 0.20, 0.10
+Game.JOURNEY_ELITE = 0.05   -- more elites per level cleared
+function Game.journey() return G and G.levelsCleared or 0 end
+function Game.threat(depth)
+  local d, j, tier = (depth or G.depth or 1) - 1, Game.journey(), Game.tier()
+  -- boss: a boss's own multiplier. It always stands on the last depth, so the depth
+  -- step is left out for it (a first run's boss is as it always was) and the journey counts for more
+  local base = 1 + Game.TIER_HP * tier + Game.JOURNEY_HP * j
+  return { hp = base + Game.DEPTH_HP * d, boss = base + Game.BOSS_JOURNEY_HP * j,
+    dmg = math.floor((d + 1) / 3) + Game.tierDmg() + j, elite = Game.JOURNEY_ELITE * j }
+end
 
 -- the slot an item is worn in; the wand is held in the shield hand.
 -- Daggers have their own equipped projectile slot (p.dagger) in addition to
@@ -279,8 +570,9 @@ Game.SIGHT = 11   -- field-of-view radius in tiles (light past this is never see
 -- lantern's extra reach against this, see render.lua lanternZoom)
 function Game.lightRadius(noLantern)
   local l = not noLantern and G.p.lantern
-  return 6 + (G.legacy.lantern or 0) + (has("cinder") and 2 or 0)
-    + (l and (l.closed and Game.LANTERN_CLOSED or Game.LANTERN_OPEN) or 0)
+  local v = 6 + (G.legacy.lantern or 0) + (has("cinder") and 2 or 0) + tstat("light")
+  if noLantern then return math.max(Game.MIN_LIGHT, v) end
+  return math.max(Game.MIN_LIGHT, v + (l and (l.closed and Game.LANTERN_CLOSED or Game.LANTERN_OPEN) or 0))
 end
 
 function Game.computeFOV()
@@ -351,14 +643,19 @@ end
 -- PROGRESSION: each level is a step harder than the one before (I easiest, V
 -- hardest), whether you start there or carry a hero through from level I.
 -- Foes get TIER_HP more health and TIER_XP more experience a level, and hit
--- harder by 1 every two levels (II and III +1, IV and V +2).
+-- harder by 1 every two levels (II and III +1, IV and V +2). On top of that comes the
+-- run's own growth, by depth and by levels cleared (Game.threat, THREAT above).
 Game.TIER_HP, Game.TIER_XP = 0.12, 0.12
 function Game.tier() return (G and G.level or 1) - 1 end
 function Game.tierDmg() return math.floor((Game.tier() + 1) / 2) end
+-- what every foe's blow or shot adds: the level's step, and 1 for each level cleared in this run
+function Game.threatDmg() return Game.tierDmg() + (G and G.levelsCleared or 0) end
 local function spawnMon(def, x, y, plus)
   plus = plus or 0
   local m = { def = def, x = x, y = y, rx = x, ry = y, plus = plus, awake = false, stun = 0, tick = 0,
-    hp = math.floor(def.hp * (1 + 0.5 * plus) * (1 + Game.TIER_HP * Game.tier())), flash = 0 }
+    flash = 0 }
+  local th = Game.threat()
+  m.hp = math.floor(def.hp * (1 + 0.5 * plus) * (def.ai == "boss" and th.boss or th.hp))
   m.maxhp = m.hp
   G.mons[#G.mons + 1] = m
   G.monAt[idx(x, y)] = m
@@ -378,12 +675,18 @@ function Game.enter(depth)
   G.toxic, G.aim = {}, nil   -- the poisoned part of the smoke (Poison Bomb); an oil flask being aimed
   G.fire, G.cracks, G.altars = {}, {}, {}   -- burning tiles (turns left), blows a cracked wall has taken, each altar's offer
   G.vault, G.grave = nil, nil
+  G.stoneUsed, G.windUsed = nil, nil   -- Stoneskin and Second Wind: once a floor
   G.omen = Game.rollOmen(m)   -- before the spawns: some omens change them
   if G.omen and G.omen.id == "blackout" then   -- every torch out, every brazier cold
     for i, t in ipairs(m.t) do if t == "torch" then m.t[i] = "wall" elseif t == "brazier" then m.t[i] = "statue" end end
   end
   local p = G.p
   p.x, p.y, p.rx, p.ry = m.start.x, m.start.y, m.start.x, m.start.y
+  if not G.enterTries and (depth > 1 or (G.levelsCleared or 0) > 0) then   -- a new floor (not the run's first, not a rebuild)
+    local breath = G.legacy.breath or 0   -- Legacy: Deep Breath
+    if breath > 0 then p.hp = math.min(p.maxhp, p.hp + math.floor(p.maxhp * 0.10 * breath)) end
+    if Game.talent("fletch") then addItem(Game.newItem("arrows", 3)) end
+  end
   local free = Gen.freeCells(m)
   local fi = 1
   local function nextFree(minD)
@@ -409,14 +712,15 @@ function Game.enter(depth)
       local c = nextFree(9)
       if c then
         local r = rnd()
-        local mo = spawnMon(pool[rnd(#pool)], c.x, c.y, r < 0.03 and 2 or (r < 0.14 and 1 or 0))
+        local el = Game.threat().elite   -- more elites the further the run has come
+        local mo = spawnMon(pool[rnd(#pool)], c.x, c.y, r < 0.03 + el * 0.3 and 2 or (r < 0.14 + el and 1 or 0))
         if mo.plus > 0 then Game.rollAffixes(mo) end   -- elites carry a named trait (two at +2)
       end
     end
     Game.omenSpawns(pool, nextFree)
   end
   for _ = 1, 5 + rnd(3) do local c = nextFree(4); if c then G.items[idx(c.x, c.y)] = rollLoot() end end
-  for _ = 1, 6 do local c = nextFree(4); if c then G.items[idx(c.x, c.y)] = { id = "gold", n = (rnd(4, 9) + depth * 2) * Game.goldMul() } end end
+  for _ = 1, 6 do local c = nextFree(4); if c then G.items[idx(c.x, c.y)] = { id = "gold", n = Game.coins(rnd(4, 9) + depth * 2) } end end
   Game.setupFloor(nextFree)   -- omen features, the secret room, the sealed vault, a fallen hero's grave
   -- the last check before the floor opens: from the start, the hero can reach the exit (or the boss)
   -- and everything to use or pick up. Props in the way are toppled; if walls are, build it again.
@@ -456,9 +760,14 @@ function Game.newRun(save, level, hero)
   local p = { hp = h.hp + 4 * (lg.vigor or 0), en = h.en + (lg.stamina or 0), lv = 1, xp = 0, gold = 0, hunger = 0,
     bag = {}, poison = 0, slow = 0, regen = 0, burn = 0, enTick = 0, brace = false, flash = 0, hop = 0,
     relics = {}, ench = {}, mana = h.mana or 0, maxMana = h.mana or 0, manaTick = 0, hero = h.id,
-    fury = 0, furyIdle = 0, berserk = 0, wet = 0, curses = {} }
+    fury = 0, furyIdle = 0, berserk = 0, wet = 0, curses = {},
+    talents = {}, tstat = {}, taken = {}, banished = {}, picks = 0, steps = 0,
+    rerolls = lg.reroll or 0, banishes = lg.banish or 0 }
   p.maxhp, p.maxen = p.hp, p.en
+  p.gold = Game.PURSE * (lg.purse or 0)
   G.p = p
+  G.feat, G.bossKills, G.clearedSet = {}, 0, {}
+  local mastery = lg["m_" .. h.id] or 0
   for i, id in ipairs(h.kit) do
     local it = Game.newItem(id)
     if i == 1 and (lg.armory or 0) >= 1 then
@@ -470,6 +779,13 @@ function Game.newRun(save, level, hero)
       end
     end
     if h.kitPlus and h.kitPlus[it.id] then it.plus = math.max(it.plus or 0, h.kitPlus[it.id]) end
+    -- Mastery 1: the Mage's wand a plus better, the Amazon's bow longer-lived, the Warrior one more dagger
+    if mastery >= 1 then
+      if h.id == "mage" and it.id == "wand" then it.plus = (it.plus or 0) + 1 end
+      if h.id == "amazon" and it.id == "bow" and it.dur then it.dur = math.floor(it.dur * 1.25) end
+      if h.id == "warrior" and it.id == "dagger" then it.n = it.n + 1 end
+    end
+    if it.id == "dagger" and h.throws then it.n = it.n + (lg.quiver or 0) end   -- Legacy: Quiver
     p.bag[#p.bag + 1] = it
     if it.id == "dagger" then
       if not p.dagger then p.dagger = it; it.eq = true end
@@ -480,22 +796,38 @@ function Game.newRun(save, level, hero)
     end
   end
   if p.weapon and p.weapon.id ~= "dagger" and p.dagger == p.weapon then p.dagger = nil end
-  if h.arrows then addItem(Game.newItem("arrows", h.arrows)) end
+  if h.arrows then addItem(Game.newItem("arrows", h.arrows + 3 * (lg.quiver or 0))) end
   addItem(Game.newItem("food", 2 + (lg.larder or 0)))
   addItem(Game.newItem("medicine", 1 + (lg.larder or 0)))
+  -- Legacy kit: a Bolas for heroes with nothing to throw, oil and smoke, a key, an heirloom charm
+  if (lg.quiver or 0) > 0 and not h.arrows and not h.throws then addItem(Game.newItem("bolas", lg.quiver)) end
+  if (lg.tinder or 0) >= 1 then addItem(Game.newItem("oil")) end
+  if (lg.tinder or 0) >= 2 then addItem(Game.newItem("smoke")) end
+  if (lg.locks or 0) >= 1 then addItem(Game.newItem("key")) end
+  if (lg.heirloom or 0) >= 1 then
+    local charms = {}
+    for _, l in ipairs(D.loot) do
+      local d = D.items[l[1]]
+      if d.kind == "charm" and (not d.lv or d.lv == G.level) then charms[#charms + 1] = l[1] end
+    end
+    table.sort(charms)
+    if #charms > 0 then addItem(Game.newItem(charms[rnd(#charms)])) end
+  end
+  if (lg.headstart or 0) >= 1 then p.picks, p.headPick = 1, true end   -- Head Start: a Common pick before the first step
   Game.enter(1)
   return G
 end
 
 -- COMBAT ---------------------------------------------------------------
 Game.XP_PER_LEVEL = 40
-Game.LEVEL_HP = 4          -- max health gained per level
+Game.LEVEL_HP = 3          -- max health gained per level (the rest is chosen: a talent every level)
+Game.PURSE = 25            -- coins per rank of Legacy's Purse
 Game.BOSS_GUARDS = 6
 -- xp to climb from level lv to the next (the HUD shows the same figure)
 function Game.xpNeed(lv) return Game.XP_PER_LEVEL * lv end
 local function gainXP(n)
   local p = G.p
-  p.xp = p.xp + n
+  p.xp = p.xp + math.floor(n * Game.stat("xp") / 100 + 0.5)
   while p.xp >= Game.xpNeed(p.lv) do
     p.xp = p.xp - Game.xpNeed(p.lv)
     p.lv = p.lv + 1
@@ -506,8 +838,11 @@ local function gainXP(n)
     Game.fx.sfx("level")
     Game.fx.levelup(p.lv)   -- with the new level: a real level up (the Ankh's gold pulse passes none)
     p.blast = true          -- the blast of light throws back every foe in sight (levelBlast, at the end of this turn)
+    p.picks = p.picks + 1   -- and a talent to choose (Game.offerTalent, opened once the level-up cinematic lets go)
   end
 end
+
+Game.grantXP = gainXP   -- tests (GD_LEVELUP)
 
 -- A snapshot of a kill for the cinematic kill cam (cine.lua). Render-side only:
 -- returns true when a kill cam claims the moment (then its gibs replace the burst).
@@ -542,7 +877,7 @@ local function killMon(m)
   if m.arrows then
     -- the Amazon recovers 90% of arrows from a fallen foe innately. The Huntress Knife (75% for anyone
     -- holding it) is out of the loot table for now: only she could find it, and her own rate is higher
-    local rate = G.hero == "amazon" and Game.AMAZON_ARROW_RECOVER or (Game.relic("huntknife") and Game.ARROW_RECOVER)
+    local rate = Game.talent("fletch") and 1 or G.hero == "amazon" and Game.AMAZON_ARROW_RECOVER or (Game.relic("huntknife") and Game.ARROW_RECOVER)
     if rate then
       local n = 0
       for _ = 1, m.arrows do if rnd() < rate then n = n + 1 end end
@@ -555,16 +890,19 @@ local function killMon(m)
   -- unfilmed: it bursts where it stood, once any shot still flying at it lands
   if not filmed then Game.fx.burst(m.x, m.y, m.def.g, m.def.col, nil, { id = Game.monArt(m), rx = m.rx, ry = m.ry, boss = m.def.ai == "boss" }) end
   msg(Game.monName(m) .. " died")
-  gainXP(math.floor(m.def.xp * (1 + 0.5 * m.plus) * (1 + Game.TIER_XP * Game.tier())))
+  -- experience rises in step with the foes' health (Game.threat), so the pace of levels holds
+  gainXP(math.floor(m.def.xp * (1 + 0.5 * m.plus) * (Game.threat().hp + (Game.TIER_XP - Game.TIER_HP) * Game.tier())))
   if has("fang") then G.p.hp = math.min(G.p.maxhp, G.p.hp + 1) end
+  if Game.talent("thirst") then G.p.hp = math.min(G.p.maxhp, G.p.hp + Game.talent("thirst")) end
   if m.def.ai == "boss" then
+    G.bossKills = (G.bossKills or 0) + 1
     dropNear(m.x, m.y, Game.newItem(m.def.drop or "sunstone"))
     msg(m.def.fallMsg or "Something gleams")
     Game.fx.shake(8)
   else
     local r = rnd()
-    if r < 0.30 then dropNear(m.x, m.y, { id = "gold", n = (rnd(3, 8) + G.depth * 2 + m.plus * 10) * Game.goldMul() })
-    elseif r < 0.42 + m.plus * 0.3 then dropNear(m.x, m.y, m.plus > 0 and rnd() < 0.4 and Game.newItem("key") or rollLoot()) end
+    if r < 0.30 then dropNear(m.x, m.y, { id = "gold", n = Game.coins(rnd(3, 8) + G.depth * 2 + m.plus * 10) })
+    elseif r < 0.42 + m.plus * 0.3 + Game.SCAVENGE * (Game.talent("scavenge") or 0) then dropNear(m.x, m.y, m.plus > 0 and rnd() < 0.4 and Game.newItem("key") or rollLoot()) end
   end
 end
 
@@ -595,8 +933,16 @@ Game.BEAT_CRIT = 10   -- in a hundred: added to the weapon's critical chance on 
 Game.PLUS_CRIT, Game.BARE_CRIT = 5, 4
 function Game.critChance(item, onBeat)
   local base = item and D.items[item.id] and D.items[item.id].crit or Game.BARE_CRIT
-  return base + Game.PLUS_CRIT * (item and item.plus or 0) + (onBeat and Game.BEAT_CRIT or 0)
+  local c = base + Game.PLUS_CRIT * (item and item.plus or 0) + Game.stat("crit")
+  return math.min(D.statById.crit.cap, c) + (onBeat and Game.beatCrit() or 0)
 end
+-- the Conductor (an Epic talent) gets more from the beat
+Game.CONDUCT_CRIT, Game.CONDUCT_DMG = 20, 1.75
+function Game.beatCrit() return Game.talent("conduct") and Game.CONDUCT_CRIT or Game.BEAT_CRIT end
+function Game.beatDmg() return Game.talent("conduct") and Game.CONDUCT_DMG or Game.ON_BEAT_DMG end
+function Game.critMul() return Game.stat("critmul") end
+Game.SCAVENGE, Game.OPPORTUNE, Game.RUNUP_STEPS, Game.RUNUP_DMG = 0.15, 1.5, 3, 2
+Game.WIND_AT, Game.WIND_HEAL = 0.25, 0.30   -- Second Wind
 Game.beat = function() return nil end
 local inWorld = false   -- the world's turn (endTurn): its burns and poisons are never on-beat blows
 -- Only the hero's own blow or shot earns the beat's bonus and the weapon's critical:
@@ -610,12 +956,16 @@ local function hurtMon(m, dmg, quiet)
   direct = false
   local struck = own and (kind == "bow" or kind == "wand" or kind == "throw" or (kind == "melee" and hitCtx.weapon ~= "fists"))
   local onBeat = own and (kind == "melee" or RANGED_KIND[kind]) and Game.beat()
-  if onBeat then dmg = math.ceil(dmg * Game.ON_BEAT_DMG) end
+  if onBeat then dmg = math.ceil(dmg * Game.beatDmg()) end
+  -- Opportunist: a foe that can't answer takes half as much again
+  if own and Game.talent("opport") and (m.stun > 0 or (m.root or 0) > 0 or (m.slowed or 0) > 0) then dmg = math.ceil(dmg * Game.OPPORTUNE) end
   -- the weapon's critical roll (the Monk's fists and The Hook's follow-through have their own)
   if struck and not critHit and m.awake and rnd(100) <= Game.critChance(hitCtx.item, onBeat) then
     beatCrit = true
-    dmg = dmg * 2
+    dmg = math.floor(dmg * Game.critMul())
   end
+  -- Lucky Star: a critical shakes coins loose
+  if own and (beatCrit or critHit) and Game.talent("star") then dropNear(m.x, m.y, { id = "gold", n = Game.coins(rnd(2, 4) + G.depth) }) end
   if onBeat or beatCrit then
     Game.fx.float(m.x, m.y - 0.9, (onBeat and beatCrit) and "ON BEAT  CRITICAL" or onBeat and "ON BEAT" or "CRITICAL", C.gold)
   end
@@ -650,6 +1000,7 @@ end
 
 local function wearWeapon(w, slot)
   if not w.dur then return end
+  if Game.talent("steady") and rnd() < 0.5 then return end   -- Steady Hands: half the wear
   w.dur = w.dur - 1
   if w.dur <= 0 and (w.n or 1) > 1 then   -- one dagger of a stack wears out; the rest carry on
     w.n = w.n - 1; w.dur = D.items[w.id].dur
@@ -768,13 +1119,16 @@ end
 Game.FURY_MAX, Game.FURY_DECAY = 5, 3
 Game.BERSERK_TURNS, Game.BERSERK_DMG = 4, 2
 Game.PIN_TURNS = 2   -- Bandolier: a dagger thrown while Berserk pins the foe
+Game.FUSE_MAX, Game.RAGE_TURNS = 4, 6   -- the Warrior's talents: Short Fuse, Long Rage
+function Game.furyMax() return Game.talent("fuse") and Game.FUSE_MAX or Game.FURY_MAX end
+function Game.berserkTurns() return Game.talent("rage") and Game.RAGE_TURNS or Game.BERSERK_TURNS end
 local function furyGain(n)
   local p = G.p
   if not Game.hero().fury or p.berserk > 0 or G.dead then return end
   p.fury = p.fury + n
   p.furyHit = true
-  if p.fury >= Game.FURY_MAX then
-    p.fury, p.berserk, p.berserkFresh = 0, Game.BERSERK_TURNS, true
+  if p.fury >= Game.furyMax() then
+    p.fury, p.berserk, p.berserkFresh = 0, Game.berserkTurns(), true
     msg("Fury takes you. BERSERK")
     Game.fx.float(p.x, p.y - 0.6, "BERSERK", C.red)
     Game.fx.burst(p.x, p.y, "*", C.red, 3)
@@ -815,8 +1169,13 @@ local function attack(m, dx, dy, crit)
   local fierce = Game.berserk() and Game.BERSERK_DMG or 0
   local fists = not w and Game.hero().fists   -- the Monk, bare-handed
   -- a critical punch: rolled once, on the foe struck (not on The Hook's follow-through)
-  local fistCrit = fists and not crit and m.awake and rnd(100) <= Game.fistCrit() + (Game.beat() and Game.BEAT_CRIT or 0)
+  local fistCrit = fists and not crit and m.awake and rnd(100) <= Game.fistCrit() + Game.stat("crit") + (Game.beat() and Game.beatCrit() or 0)
   local unaware = not m.awake
+  local kills0 = G.kills
+  -- Running Start: a few steps taken without a blow put weight behind the next one
+  local runup = Game.talent("runup") and (p.steps or 0) >= Game.RUNUP_STEPS and Game.RUNUP_DMG * Game.talent("runup") or 0
+  if runup > 0 then Game.fx.float(p.x, p.y - 1.2, "RUNNING START +" .. runup, C.orange) end
+  p.steps = 0
   local beat = Game.beat()   -- judged once for the whole swing (hurtMon judges the same instant)
   p.lunge = { dx = dx, dy = dy, t = Game.LUNGE_T }
   hitCtx = { kind = "melee", weapon = w and w.id or (fists and "fists"), item = w, dx = dx, dy = dy,
@@ -835,13 +1194,13 @@ local function attack(m, dx, dy, crit)
   p.sneak = false -- steel on bone is not quiet
   local function roll(target)
     local dmg = wd and rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) or (fists and rnd(Game.FIST_DMG[1], Game.FIST_DMG[2])) or rnd(1, 2)
-    dmg = dmg + math.floor((p.lv - 1) / 2) + (Game.hero().melee or 0) + fierce + (target == m and swing or 0)
+    dmg = dmg + Game.stat("might") + fierce + (target == m and (swing + runup) or 0)
     if wd and wd.breaker and Game.armoured(target) then dmg = dmg * Game.SUNDER_MUL end   -- Warpick
     if tired then dmg = math.max(1, math.floor(dmg / 2)) end
     if crit and target == m then
-      dmg = dmg * (Game.relic("reel") and 3 or 2); Game.fx.float(target.x, target.y - 0.9, "CRITICAL", C.gold)
+      dmg = math.floor(dmg * ((Game.relic("reel") and 3 or 2) + Game.critMul() - 2)); Game.fx.float(target.x, target.y - 0.9, "CRITICAL", C.gold)
     elseif fistCrit and target == m then
-      dmg = dmg * 2; Game.fx.float(target.x, target.y - 0.9, "CRITICAL", C.gold)
+      dmg = math.floor(dmg * Game.critMul()); Game.fx.float(target.x, target.y - 0.9, "CRITICAL", C.gold)
     elseif not target.awake then
       if wd and w.id == "dagger" then dmg = dmg * 3; Game.fx.float(target.x, target.y - 0.6, "SNEAK", C.yellow)
       else dmg = dmg * 2; Game.fx.float(target.x, target.y - 0.6, "FIRST STRIKE", C.yellow) end
@@ -877,11 +1236,16 @@ local function attack(m, dx, dy, crit)
       end
     else
       dead = strike(m, roll(m))
+      -- Twin Strike: now and then the blow lands twice
+      if not dead and not crit and Game.talent("twin") and rnd(100) <= Game.TWIN_CHANCE then
+        Game.fx.float(m.x, m.y - 1.2, "TWIN STRIKE", C.gold)
+        dead = strike(m, roll(m))
+      end
     end
     critHit = false
     -- the Monk's fists drive the foe back: a square, two on a critical
     if not dead and fists then
-      knockBack(m, dx, dy, (fistCrit or unaware) and Game.FIST_KNOCK_CRIT or Game.FIST_KNOCK, Game.fistSlam())
+      knockBack(m, dx, dy, ((fistCrit or unaware) and Game.FIST_KNOCK_CRIT or Game.FIST_KNOCK) + (Game.talent("palm") and 1 or 0), Game.fistSlam())
     end
     if not dead and wd and wd.stun then Game.stunMon(m, beat and Game.STUN_TURNS_BEAT or Game.STUN_TURNS) end
     if not dead and wd and wd.knock then knockBack(m, dx, dy, beat and Game.KNOCK_BEAT or nil) end
@@ -908,6 +1272,8 @@ local function attack(m, dx, dy, crit)
   enchanting = false
   if w then wearWeapon(w, "weapon") end
   furyGain(1)
+  -- Reaper: a kill gives the blow's energy back
+  if Game.talent("reaper") and G.kills > kills0 and not tired then p.en = math.min(p.maxen, p.en + cost) end
 end
 
 -- Spear set (Game.wait): a free thrust at the first foe that steps up beside a hero who
@@ -923,23 +1289,29 @@ function Game.spearSet(m)
   Game.fx.float(m.x, m.y - 0.9, "SET", C.yellow)
   Game.fx.sfx("swing")
   enchanting = true
-  strike(m, rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) + math.floor((p.lv - 1) / 2) + (Game.hero().melee or 0))
+  strike(m, rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) + Game.stat("might"))
   enchanting = false
   wearWeapon(w, "weapon")
 end
 
-function Game.armor()
-  local a = 0
-  if G.p.armor then a = a + D.items[G.p.armor.id].armor end
-  if has("scale") then a = a + 1 end
-  return a
-end
+function Game.armor() return Game.stat("armor") end
 
 local function hurtPlayer(dmg, source, pierce, from)
   if G.dead then return end   -- already fallen this turn (starvation, then poison): one death, one cause
   local p = G.p
   if p.curses.glass then dmg = math.ceil(dmg * Game.GLASS) end   -- Glass Heart
   if not pierce then
+    -- Stoneskin: the first blow on each floor does nothing
+    if Game.talent("stone") and not G.stoneUsed then
+      G.stoneUsed = true
+      msg("Stoneskin turns " .. source); Game.fx.float(p.x, p.y, "STONESKIN", C.gold); Game.fx.sfx("block")
+      return
+    end
+    local dodge = Game.stat("dodge")
+    if dodge > 0 and rnd(100) <= dodge then
+      msg("Dodged " .. source); Game.fx.float(p.x, p.y, "DODGE", C.cyan)
+      return
+    end
     local sd = p.shield and D.items[p.shield.id]
     -- Bronze Mirror, braced: a projectile goes back the way it came
     if sd and sd.reflect and p.brace and from and from.hp and from.hp > 0 and cheb(from.x, from.y, p.x, p.y) > 1 then
@@ -952,7 +1324,17 @@ local function hurtPlayer(dmg, source, pierce, from)
       wearWeapon(p.shield, "shield")
       return
     end
-    if sd and rnd() < (p.brace and (sd.brace or 0.8) or (sd.block or 0.25)) then
+    -- a shield's own chance plus Guard (Game.stat "block"); braced, Guard adds to the brace
+    local block
+    if sd then
+      block = p.brace and math.max(0, math.min(0.95, (sd.brace or 0.8) + tstat("block") / 100)) or Game.stat("block") / 100
+    end
+    if not sd and tstat("block") > 0 and rnd(100) <= Game.stat("block") then   -- no shield: Guard is a parry at half value
+      msg("Parried " .. source); Game.fx.float(p.x, p.y, "PARRY", C.cyan); Game.fx.sfx("block")
+      furyGain(1)
+      return
+    end
+    if sd and rnd() < block then
       msg("Blocked " .. source)
       Game.fx.float(p.x, p.y, "BLOCK", C.cyan)
       Game.fx.sfx("block")
@@ -995,6 +1377,10 @@ local function hurtPlayer(dmg, source, pierce, from)
       Game.fx.burst(p.x, p.y, "@", C.orange)
     end
     Game.fx.sfx("death")
+  elseif Game.talent("wind") and not G.windUsed and p.hp < p.maxhp * Game.WIND_AT then   -- Second Wind, once a floor
+    G.windUsed = true
+    p.hp = math.min(p.maxhp, p.hp + math.floor(p.maxhp * Game.WIND_HEAL))
+    msg("Second Wind"); Game.fx.float(p.x, p.y - 0.6, "SECOND WIND", C.green)
   end
 end
 
@@ -1156,7 +1542,7 @@ end
 
 local function monAttack(m)
   local p = G.p
-  local dmg = rnd(m.def.dmg[1], m.def.dmg[2]) + m.plus + math.floor(G.depth / 3) + Game.tierDmg() + (Game.omen("fever") and 1 or 0)
+  local dmg = rnd(m.def.dmg[1], m.def.dmg[2]) + m.plus + math.floor(G.depth / 3) + Game.threatDmg() + (Game.omen("fever") and 1 or 0)
   m.lunge = { dx = p.x - m.x, dy = p.y - m.y, t = Game.LUNGE_T }
   local hp0 = p.hp
   hurtPlayer(dmg, Game.monName(m), nil, m)
@@ -1165,6 +1551,11 @@ local function monAttack(m)
     if m.def.poison and rnd() < Game.BITE_CHANCE then p.poison = p.poison + Game.BITE_POISON; msg("Poisoned") end
     if m.def.slow and rnd() < Game.BITE_CHANCE then p.slow = p.slow + Game.SPORE_SLOW; msg("Spores slow you") end
     if m.def.drain and p.en > 0 and not (Game.salted(m.x, m.y) and rnd() < 0.5) then p.en = p.en - 1; msg("The Wraith drinks your vigor") end
+  end
+  -- Thorns: a foe that drew blood up close bleeds for it
+  if Game.talent("thorns") and p.hp < hp0 and m.hp > 0 and cheb(m.x, m.y, p.x, p.y) <= 1 then
+    hitCtx = { kind = "thorns", weapon = "thorns", dx = m.x - p.x, dy = m.y - p.y }
+    hurtMon(m, Game.talent("thorns"), true)
   end
 end
 
@@ -1214,12 +1605,12 @@ local function monAct(m)
     if m.def.fire and rnd() < Game.FIRE_SHOT_IGNITE then Game.ignite(p.x, p.y) end   -- and it can catch the grass at your feet
     if m.def.venom and rnd() < m.def.venom then -- venom in the eyes
       local hp0 = p.hp
-      if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) + Game.tierDmg(), Game.monName(m), nil, m) end
+      if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) + Game.threatDmg(), Game.monName(m), nil, m) end
       if p.hp < hp0 and not G.dead then p.poison = p.poison + Game.VENOM_POISON; msg("Venom burns") end
       return
     end
     local hp0 = p.hp
-    if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0) + Game.tierDmg(), Game.monName(m), nil, m)
+    if rnd() < Game.MON_SHOT_HIT then hurtPlayer(rnd(m.def.dmg[1], m.def.dmg[2]) - (ai == "boss" and 2 or 0) + Game.threatDmg(), Game.monName(m), nil, m)
     else msg(Game.monName(m) .. " misses") end
     if m.def.slowShot and p.hp < hp0 and not G.dead then p.slow = p.slow + Game.SPORE_SLOW; msg("Spores! Your limbs grow heavy") end
     return
@@ -1314,20 +1705,22 @@ local function endTurn()
   if Game.fx.beat then Game.fx.beat(Game.beat()) end   -- the beat marker flashes gold or grey
   inWorld = true
   G.turn = G.turn + 1
-  p.hunger = p.hunger + (has("leaf") and 0.6 or 1) * (p.curses.hollow and Game.HOLLOW_HUNGER or 1)
+  p.hunger = p.hunger + Game.stat("hunger") / 100   -- Leaf, the Hollow Belly bargain, talents
   local hn = hungerName(p.hunger)
   if hn ~= p.lastHunger then p.lastHunger = hn; if hn then msg("You are " .. hn:lower()) end end
   if p.hunger > Game.STARVING and G.turn % 3 == 0 then hurtPlayer(1, "starvation", true) end
   if p.poison > 0 then p.poison = p.poison - 1; if G.turn % 2 == 0 then hurtPlayer(1, "poison", true) end end
   if p.regen > 0 then p.regen = p.regen - 1; p.hp = math.min(p.maxhp, p.hp + 1) end
   if has("moss") and G.turn % 6 == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
-  if p.hunger <= Game.HUNGRY and G.turn % 14 == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
+  if p.hunger <= Game.HUNGRY and G.turn % Game.naturalEvery() == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
+  local mend = Game.mendEvery()   -- Mending, or the Blood Price
+  if mend and G.turn % mend == 0 then p.hp = math.min(p.maxhp, p.hp + 1) end
   if tile(p.x, p.y) == "lava" then hurtPlayer(4, "lava", true); msg("The lava sears you") end
   burnPlayer()
   if not p.attacked then
     p.enTick = p.enTick + 1
     if p.enTick >= 2 then p.enTick = 0; p.en = math.min(p.maxen, p.en + 1) end
-  else p.enTick = 0 end
+  else p.enTick = 0; p.steps = 0 end
   p.attacked = false
   if p.maxMana > 0 and p.mana < p.maxMana then   -- the Mage's charges refill on their own
     p.manaTick = p.manaTick + 1
@@ -1374,6 +1767,7 @@ end
 function Game.nextLevel()
   local p = G.p
   G.cleared = nil
+  G.clearedSet[G.level or 1] = true
   G.level = (G.level or 1) + 1
   G.levelsCleared = (G.levelsCleared or 0) + 1
   p.hp, p.en = p.maxhp, p.maxen   -- a breather between lands
@@ -1430,7 +1824,7 @@ local function openChest(x, y, gilded)
     local e = rnd() < Game.ENCH_GILDED and Game.rollEnchant()
     dropNear(x, y, e or rollLoot(true))
   end
-  if not G.p.curses.tongue then dropNear(x, y, { id = "gold", n = ((gilded and 50 or 10) + rnd(5, 15) * G.depth) * Game.goldMul() }) end
+  if not G.p.curses.tongue then dropNear(x, y, { id = "gold", n = Game.coins((gilded and 50 or 10) + rnd(5, 15) * G.depth) }) end
   msg(gilded and "The gilded chest swings open" or "Opened chest")
   -- opened on film (cine.lua A.chest: a quick lid-pop, or the gilded chest's close-up); else it just bursts
   if not Game.fx.chest({ x = x, y = y, before = near, gilded = gilded and true or false }) then Game.fx.burst(x, y, D.G.CHEST, C.brown) end
@@ -1584,6 +1978,7 @@ function Game.act(dx, dy)
   end
   p.x, p.y = nx, ny
   p.hop = 1
+  p.steps = (p.steps or 0) + 1
   local t0 = now()
   p.sneak = t0 - (p.lastStep or -100) >= Game.SNEAK_GAP
   p.lastStep = t0
@@ -1824,7 +2219,7 @@ function Game.fire(target)
   end
   local a = has("arrows")
   if not a then msg("Out of arrows") return end
-  local m, why = pickTarget(target, Game.BOW_RANGE, "Bow", Game.fire)
+  local m, why = pickTarget(target, Game.BOW_RANGE + Game.stat("range"), "Bow", Game.fire)
   if not m then if why == "none" then msg("No target in sight") end return end
   a.n = a.n - 1
   if a.n <= 0 then for i, it in ipairs(p.bag) do if it == a then table.remove(p.bag, i) break end end end
@@ -1835,12 +2230,24 @@ function Game.fire(target)
   p.sneak = false   -- a bowstring is not quiet either
   if G.hero == "amazon" then m.arrows = (m.arrows or 0) + 1 end
   if rnd() < (Game.relic("huntknife") and 1 or Game.BOW_HIT) then   -- the Huntress Knife: never a miss
-    local dmg = rnd(bd.dmg[1], bd.dmg[2]) + p.bow.plus + math.floor((p.lv - 1) / 2)
+    local function roll() return rnd(bd.dmg[1], bd.dmg[2]) + p.bow.plus + Game.stat("aim") end
+    local dmg = roll()
     if not m.awake then dmg = dmg * 2 end
     if G.hero ~= "amazon" then m.arrows = (m.arrows or 0) + 1 end
     enchanting = true
-    strike(m, dmg)
+    local dead = strike(m, dmg)
+    -- the Amazon's talents: a second arrow for free, and one that flies on into the foe behind
+    if not dead and Game.talent("volley") and rnd(100) <= Game.VOLLEY_CHANCE then
+      Game.fx.float(m.x, m.y - 1.2, "VOLLEY", C.gold)
+      Game.fx.shot(p.x, p.y, m.x, m.y, "-", Game.enchColor() or C.cream)
+      strike(m, roll())
+    end
+    if Game.talent("pierce") then
+      local o = Game.foeBehind(m, 3)
+      if o then Game.fx.shot(m.x, m.y, o.x, o.y, "-", Game.enchColor() or C.cream); Game.fx.float(o.x, o.y - 0.9, "PIERCED", C.cream); hurtMon(o, roll()) end
+    end
     enchanting = false
+    Game.ricochet(m, dmg)
   else msg("The arrow goes wide"); m.awake = true end
   wearWeapon(p.bow, "bow")
   p.attacked = true
@@ -1859,27 +2266,59 @@ Game.AMAZON_ARROW_RECOVER = 0.90
 Game.MANA_RECHARGE = 7
 Game.MANA_FOCUS = 5
 Game.CAST_RANGE = 8
-function Game.manaRecharge() return Game.relic("focus") and Game.MANA_FOCUS or Game.MANA_RECHARGE end
+function Game.manaRecharge()
+  local n = Game.relic("focus") and Game.MANA_FOCUS or Game.MANA_RECHARGE
+  return math.max(3, n - (Game.talent("mind") or 0))   -- Quick Mind
+end
+-- the next foe in line behind m as seen from the hero, within n tiles (Piercing Shot)
+function Game.foeBehind(m, n)
+  local p = G.p
+  local dx, dy = m.x - p.x, m.y - p.y
+  local len = math.max(math.abs(dx), math.abs(dy))
+  if len == 0 then return nil end
+  for k = 1, n do
+    local x, y = math.floor(m.x + dx / len * k + 0.5), math.floor(m.y + dy / len * k + 0.5)
+    if not Gen.walk[tile(x, y)] then return nil end
+    local o = monAt(x, y)
+    if o and o ~= m and o.hp > 0 then return o end
+  end
+end
+-- Ricochet (an Epic talent): a shot that landed jumps to the nearest other foe within 2 tiles
+function Game.ricochet(m, dmg)
+  if not Game.talent("ricochet") then return end
+  local best, bd
+  for _, o in ipairs(G.mons) do
+    local d = cheb(o.x, o.y, m.x, m.y)
+    if o ~= m and o.hp > 0 and d <= 2 and G.vis[idx(o.x, o.y)] and (not bd or d < bd) then best, bd = o, d end
+  end
+  if not best then return end
+  Game.fx.shot(m.x, m.y, best.x, best.y, "*", C.gold)
+  Game.fx.float(best.x, best.y - 0.9, "RICOCHET", C.gold)
+  hurtMon(best, math.max(1, math.floor(dmg / 2)), true)
+end
 function Game.cast(target)
   if Game.locked() then return end
   if G.dead or G.won or G.aim then return end
   local p = G.p
   if not p.wand then msg("Ready a wand to cast") return end
   if p.mana < 1 then msg("No mana. It returns in a few turns") return end
-  local m, why = pickTarget(target, Game.CAST_RANGE, "Wand", Game.cast)
+  local m, why = pickTarget(target, Game.CAST_RANGE + Game.stat("range"), "Wand", Game.cast)
   if not m then if why == "none" then msg("No target in sight") end return end
+  local last = p.mana == 1 and Game.talent("over")   -- Overcharge: the last charge hits twice as hard
   p.mana = p.mana - 1
   local d = D.items.wand
   hitCtx = { kind = "wand", weapon = "wand", item = p.wand, dx = m.x - p.x, dy = m.y - p.y }
   Game.fx.shot(p.x, p.y, m.x, m.y, "*", C.cyan, "bolt")
   Game.fx.sfx("bow")
-  local dmg = rnd(d.dmg[1], d.dmg[2]) + (p.wand.plus or 0) + math.floor((p.lv - 1) / 2)
+  local dmg = rnd(d.dmg[1], d.dmg[2]) + (p.wand.plus or 0) + Game.stat("aim")
+  if last then dmg = dmg * 2; Game.fx.float(m.x, m.y - 1.2, "OVERCHARGE", C.cyan) end
   if not m.awake then dmg = dmg * 2; Game.fx.float(m.x, m.y - 0.6, "FIRST STRIKE", C.yellow) end
   p.attacked = true
   p.sneak = false
   enchanting = true
   strike(m, dmg)
   enchanting = false
+  Game.ricochet(m, dmg)
   endTurn()
   return true
 end
@@ -1912,7 +2351,7 @@ function Game.throw(target)
   local wild = Game.berserk()
   local cost = wild and 0 or d.en
   if p.en < cost then msg("Too tired to throw. Wait to catch your breath") return end
-  local m, why = pickTarget(target, Game.THROW_RANGE, "Dagger", Game.throw)
+  local m, why = pickTarget(target, Game.THROW_RANGE + Game.stat("range"), "Dagger", Game.throw)
   if not m then if why == "none" then msg("No target in sight") end return end
   p.en = p.en - cost
   if (w.n or 1) > 1 then   -- off the top of a stack: the stack stays in hand
@@ -1934,7 +2373,7 @@ function Game.throw(target)
   hitCtx = { kind = "throw", weapon = "dagger", item = w, dx = m.x - p.x, dy = m.y - p.y }
   Game.fx.shot(p.x, p.y, m.x, m.y, d.g, Game.enchColor() or d.col)
   Game.fx.sfx("swing")
-  local dmg = rnd(d.dmg[1], d.dmg[2]) + (w.plus or 0) + math.floor((p.lv - 1) / 2)
+  local dmg = rnd(d.dmg[1], d.dmg[2]) + (w.plus or 0) + Game.stat("aim")
   dmg = math.max(1, math.floor(dmg * Game.THROW_MULT + 0.5)) + (wild and Game.BERSERK_DMG or 0)
   if not m.awake then dmg = dmg * 2; Game.fx.float(m.x, m.y - 0.6, "FIRST STRIKE", C.yellow) end
   if w.dur then w.dur = w.dur - 1 end
@@ -1948,7 +2387,16 @@ function Game.throw(target)
   p.sneak = false
   enchanting = true
   local dead = strike(m, dmg)
+  if Game.talent("fan") then   -- Knife Fan: the blade cuts one foe beside its target on the way
+    for _, o in ipairs(G.mons) do
+      if o ~= m and o.hp > 0 and cheb(o.x, o.y, m.x, m.y) <= 1 then
+        Game.fx.float(o.x, o.y - 0.9, "FAN", C.orange); hurtMon(o, dmg)
+        break
+      end
+    end
+  end
   enchanting = false
+  Game.ricochet(m, dmg)
   if Game.relic("bandolier") then   -- daggers stoke the Fury; thrown in a rage they pin the foe
     if wild and not dead and m.def.ai ~= "boss" then m.root = math.max(m.root or 0, Game.PIN_TURNS); Game.fx.float(m.x, m.y - 0.6, "PINNED", C.red) end
     furyGain(1)
@@ -1969,7 +2417,13 @@ end
 -- his main weapon (double damage, a critical for the kill cam).
 Game.HOOK_RANGE = 6
 Game.BARB_RANGE = 8   -- with the Barbed Line (The Hook's relic)
-function Game.hookRange() return (G and G.p and Game.relic("barbline")) and Game.BARB_RANGE or Game.HOOK_RANGE end
+function Game.hookRange()
+  if not (G and G.p) then return Game.HOOK_RANGE end
+  return (Game.relic("barbline") and Game.BARB_RANGE or Game.HOOK_RANGE) + Game.stat("range")
+    + ((G.hero == "hook" and lg("m_hook") >= 1) and 1 or 0)   -- Mastery 1
+end
+Game.CHAIN_STUN = 3   -- The Hook's Long Chain
+function Game.grappleStun() return Game.talent("chain") and Game.CHAIN_STUN or Game.GRAPPLE_STUN end
 Game.GRAPPLE_STUN = 2
 local HOOK_LAND_BAD = { lava = true, trap = true, web = true, door = true, surf = true }
 function Game.hookHeavy(m) return m.def.heavy or m.def.ai == "boss" end   -- heavy: a flag on the D.monsters row
@@ -2086,6 +2540,7 @@ function Game.grapple(it, target)
   end
   m.awake = true
   if not silver then Game.enchantHit(m) end   -- the plain hook draws no blood, but its barbs carry the element
+  if Game.talent("barbs") then Game.poisonMon(m, 4, 1) end
   if heavy then
     p.x, p.y = bx, by
     p.hop = 1
@@ -2099,8 +2554,16 @@ function Game.grapple(it, target)
     end
   else
     monMove(m, bx, by)
-    m.stun = math.max(m.stun, silver and Game.GRAPPLE_STUN or 1)
+    m.stun = math.max(m.stun, silver and Game.grappleStun() or 1)
     msg("You drag the " .. Game.monName(m) .. " in")
+    if Game.talent("whip") then   -- Whiplash: it lands hard among its fellows
+      for _, o in ipairs(G.mons) do
+        if o ~= m and o.hp > 0 and cheb(o.x, o.y, m.x, m.y) <= 1 then
+          hitCtx = { kind = "slam", weapon = "grapple", dx = o.x - p.x, dy = o.y - p.y }
+          Game.fx.float(o.x, o.y - 0.9, "WHIPLASH", C.steel); hurtMon(o, 2, true)
+        end
+      end
+    end
     if silver then attack(m, m.x - p.x, m.y - p.y, true) end
     if m.hp > 0 then Game.fx.float(m.x, m.y - 0.6, silver and "STUNNED" or "HOOKED", C.cyan) end   -- not over a foe the blow felled
   end
@@ -2296,7 +2759,7 @@ function Game.takeEnchant(it)
   local el = D.items[it.id].el
   G.save.codex[it.id] = true
   if p.ench[el] then   -- already held: no stacking, so it melts into coins
-    local n = (Game.ENCH_MELT + 5 * G.depth) * Game.goldMul()
+    local n = Game.coins(Game.ENCH_MELT + 5 * G.depth)
     p.gold = p.gold + n
     it.melted = n
     Game.fx.float(p.x, p.y - 0.6, "+" .. n .. " COINS", C.gold)
@@ -2906,6 +3369,7 @@ function Game.onKill(m)
     end
     if (e.gold or 0) > 0 then dropNear(m.x, m.y, { id = "gold", n = e.gold }) end
     if G.save.echo then G.save.echo[G.level or 1] = nil end
+    G.feat.revenant = true
     msg("The revenant falls. What it guarded is yours again")
   end
 end
@@ -2930,6 +3394,8 @@ function Game.rollOmen(m)
 end
 function Game.omen(id) return G and G.omen and G.omen.id == id or false end
 function Game.goldMul() return Game.omen("fever") and 2 or 1 end
+-- a pile of coins as it is found: the Gold Fever omen, then the hero's coin find (Prospector, Luck)
+function Game.coins(n) return math.floor(n * Game.goldMul() * Game.stat("gold") / 100 + 0.5) end
 -- spawns some omens add to a floor's monsters
 function Game.omenSpawns(pool, nextFree)
   if Game.omen("overgrown") then
@@ -2966,7 +3432,7 @@ function Game.openCoffin(x, y)
     spawnMon(D.monById[sandy and (rnd() < 0.7 and "mummy" or "scarab") or (G.depth >= 4 and "ghoul" or "skel")], x, y).awake = true
   else
     msg(Gen.sandy[G.map.biome] and "Dry linen and a gilded mask" or "Dust and old bones")
-    if rnd() < 0.5 then dropNear(x, y, { id = "gold", n = rnd(8, 20) * Game.goldMul() }) end
+    if rnd() < 0.5 then dropNear(x, y, { id = "gold", n = Game.coins(rnd(8, 20)) }) end
   end
 end
 
@@ -3124,6 +3590,7 @@ local function vaultTick()
   Game.fx.float(v.px, v.py - 1, "VICTORY", C.gold)
   Game.fx.sfx("level")
   Game.fx.shake(3)
+  G.feat.vault = true
   gainXP(10 * G.depth)
 end
 
@@ -3345,7 +3812,7 @@ function Game.setupFloor(nextFree)
   local s = m.secret
   if s and s.kind == "trove" then   -- coins on the floor, and a trap or two among them
     for _, c in ipairs(s.cells) do
-      if tile(c.x, c.y) == "floor" then G.items[idx(c.x, c.y)] = { id = "gold", n = (rnd(8, 16) + G.depth * 3) * Game.goldMul() } end
+      if tile(c.x, c.y) == "floor" then G.items[idx(c.x, c.y)] = { id = "gold", n = Game.coins(rnd(8, 16) + G.depth * 3) } end
     end
   end
   local v = m.vault
@@ -3391,6 +3858,106 @@ end
 -- Item descriptions quote rule numbers as {NAME}: fill them in from the constants above.
 for _, d in pairs(D.items) do
   if d.desc then d.desc = d.desc:gsub("{([%u_]+)}", function(k) return tostring(assert(Game[k], "no Game." .. k .. " for an item desc")) end) end
+end
+
+-- THE CHARACTER SHEET --------------------------------------------------------------
+-- Everything the Character screen shows (main.lua openCharacter), from the same
+-- Game.stat the rules use. Each row: { group, name, value, desc, delta } where desc
+-- spells out the parts and delta is what talents alone add (its colour on screen).
+local function fmtNum(v) return v == math.floor(v) and tostring(v) or string.format("%.1f", v) end
+function Game.statSheet()
+  local p, h = G.p, Game.hero()
+  local rows = {}
+  for _, d in ipairs(D.stats) do
+    local parts = Game.statParts(d.id)
+    local v = Game.stat(d.id)
+    if d.id == "maxhp" then v = p.maxhp elseif d.id == "maxen" then v = p.maxen end
+    local delta = 0
+    for _, part in ipairs(parts) do
+      if part[1] == "talents" or D.talentByName[part[1]] then delta = delta + (part.mul and (part[2] - 1) or part[2]) end
+    end
+    if d.id == "crit" then   -- shown for the weapon in hand (or the Monk's fists)
+      local main = h.main == "bow" and p.bow or h.main == "wand" and p.wand or nil   -- the hero's own weapon first
+      local w = (not Game.fistsNow()) and (main or p.weapon or p.bow or p.wand) or nil
+      local base = Game.fistsNow() and Game.fistCrit() or (w and D.items[w.id].crit or Game.BARE_CRIT) + Game.PLUS_CRIT * (w and w.plus or 0)
+      table.insert(parts, 1, { Game.fistsNow() and "fists" or (w and Game.itemName(w) or "bare hands"), base })
+      v = Game.fistsNow() and math.min(d.cap, base + v) or Game.critChance(w)
+    end
+    local bits = {}
+    for _, part in ipairs(parts) do
+      local n = part[2]
+      bits[#bits + 1] = part[1] .. " " .. (part.mul and ("x" .. fmtNum(n)) or fmtNum(d.id == "regen" and math.floor(n * 10 + 0.5) / 10 or n))
+    end
+    local desc = d.desc
+    if #bits > 0 then desc = (desc ~= "" and (desc .. ". ") or "") .. "From: " .. table.concat(bits, ", ") end
+    if d.cap and v >= d.cap then desc = desc .. ". At its cap" end
+    local shown = string.format(d.fmt, d.id == "regen" and math.floor(v + 0.5) or v)
+    rows[#rows + 1] = { group = d.group, id = d.id, name = d.name, value = shown, desc = desc, delta = d.low and -delta or delta }
+  end
+  -- the hero's own mechanic
+  local function hero(name, value, desc) rows[#rows + 1] = { group = h.name, name = name, value = value, desc = desc, delta = 0 } end
+  if p.maxMana > 0 then
+    hero("Mana charges", tostring(p.maxMana), "One per bolt")
+    hero("Mana recharge", Game.manaRecharge() .. " turns", "Turns for one charge to return")
+  end
+  if h.fury then
+    hero("Fury to Berserk", tostring(Game.furyMax()), "Blows landed, blows taken and kills each add one")
+    hero("Berserk", Game.berserkTurns() .. " turns", "Free strikes and throws, +" .. Game.BERSERK_DMG .. " damage, no bracing")
+  end
+  if h.arrows or p.bow then
+    local rate = Game.talent("fletch") and 1 or G.hero == "amazon" and Game.AMAZON_ARROW_RECOVER or (Game.relic("huntknife") and Game.ARROW_RECOVER) or 0
+    hero("Arrows recovered", math.floor(rate * 100 + 0.5) .. "%", "From each foe that falls with arrows in it")
+    hero("Bow range", tostring(Game.BOW_RANGE + Game.stat("range")), "Tiles")
+  end
+  if p.wand then hero("Wand range", tostring(Game.CAST_RANGE + Game.stat("range")), "Tiles") end
+  if h.throws then hero("Throw range", tostring(Game.THROW_RANGE + Game.stat("range")), "Tiles") end
+  if h.grapple or has("hook") then
+    hero("Grapple range", tostring(Game.hookRange()), "Tiles")
+    if h.grapple then hero("Grapple stun", Game.grappleStun() .. " turns", "Heavy foes and bosses only 1") end
+  end
+  if h.fists then
+    hero("Fist knock-back", tostring(Game.FIST_KNOCK + (Game.talent("palm") and 1 or 0)), "Squares; one more on a critical or a First Strike")
+  end
+  return rows
+end
+-- the talents taken, in the order they were first taken: { t, rank }
+function Game.talentList()
+  local seen, out = {}, {}
+  for _, id in ipairs(G.p.taken) do
+    if not seen[id] then seen[id] = true; out[#out + 1] = { D.talentById[id], G.p.talents[id] } end
+  end
+  return out
+end
+-- what the dungeon adds to every foe here, for the Character screen
+function Game.threatLine()
+  local th = Game.threat()
+  local dmg = math.floor(G.depth / 3) + Game.threatDmg()
+  return string.format("+%d%% health, +%d damage", math.floor((th.hp - 1) * 100 + 0.5), dmg)
+end
+
+-- FEATS ----------------------------------------------------------------------------
+-- One-time bounties of embers (D.feats). Checked when a run ends (main.lua finishRun);
+-- returns the feats this run earned for the first time and marks them in the save.
+function Game.checkFeats(won)
+  local p, s, out = G.p, G.save, {}
+  s.feats = s.feats or {}
+  local cleared = (G.levelsCleared or 0) + (won and 1 or 0)
+  local set = {}
+  for k in pairs(G.clearedSet or {}) do set[k] = true end
+  if won then set[G.level or 1] = true end
+  local bargains = 0
+  for id, n in pairs(p.talents) do if D.talentById[id].tier == "bargain" and n > 0 then bargains = bargains + 1 end end
+  local ok = {
+    ["win_" .. G.hero] = cleared > 0, journey = cleared >= #D.levels,
+    level10 = p.lv >= 10, kills100 = G.kills >= 100, rich = p.gold >= 1000,
+    bare = won and not p.armor, bargains = won and bargains >= 2,
+    revenant = G.feat.revenant, vault = G.feat.vault, maxed = G.feat.maxed, elements = #Game.enchants() >= 3,
+  }
+  for i = 1, #D.levels do ok["clear_" .. i] = set[i] end
+  for _, f in ipairs(D.feats) do
+    if ok[f.id] and not s.feats[f.id] then s.feats[f.id] = true; out[#out + 1] = f end
+  end
+  return out
 end
 
 return Game
