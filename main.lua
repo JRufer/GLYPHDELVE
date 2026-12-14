@@ -89,6 +89,7 @@ if not os.getenv("GD_LOGIC") then
   Cine.onPulse = Edge.pulse
   Game.fx.levelup = function(lv) Edge.pulse(); if lv then Cine.onLevelUp() end end
   Game.fx.shrine = Cine.onShrine   -- a blessing taken: a glowing red ripple from the shrine
+  Game.fx.thunder = Cine.onThunder -- a Thunder Stone smashed: a gold shock ring from the hero
   Game.fx.chest = Cine.onChest   -- opening a chest: a quick lid-pop, or the gilded chest's close-up in gold light (A.chest)
 end
 Game.locked = Cine.blocking
@@ -568,10 +569,11 @@ local function heroStatLines(h)
   if h.arrows then kit[#kit + 1] = h.arrows .. " Arrows" end
   local melee = string.format("%s %d-%d%s, %d%% crit", wd.name, mMin, mMax, mBon > 0 and (" (+" .. mBon .. ")") or "",
     Game.critChance({ id = wId, plus = wPlus }))
-  if h.fists then   -- the Monk: bare hands, knock-back
-    melee = string.format("Fists %d-%d (%d%% crit, knock-back)", Game.FIST_DMG[1], Game.FIST_DMG[2], Game.FIST_CRIT)
+  if h.fists then   -- the Monk: fists (Armory: in Brass Knuckles +1 / +2), knock-back
+    local kp = lg.armory or 0
+    melee = string.format("Fists %d-%d (%d%% crit, knock-back)", Game.FIST_DMG[1] + kp, Game.FIST_DMG[2] + kp, Game.FIST_CRIT + Game.PLUS_CRIT * kp)
     ranged = "None"
-    if #kit == 0 then kit[1] = "Bare hands" end
+    if kp > 0 then kit[#kit + 1] = "Brass Knuckles +" .. kp elseif #kit == 0 then kit[1] = "Bare hands" end
   end
   return {
     { "Health", tostring(hp) .. ((lg.vigor or 0) > 0 and string.format(" (%d+%d)", h.hp, 4 * lg.vigor) or ""), C.red },
@@ -1012,6 +1014,25 @@ local function testDrive(dt)
       if bx == 0 and by == 0 then Game.wait() else Game.act(bx, by) end
     elseif r == 9 then Game.wait() else Game.fire(); if Game.aiming() then Game.aimFire() end end
   elseif menu and state ~= "title" and not os.getenv("GD_MENU") and not os.getenv("GD_SCENE") and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
+  -- GD_THUNDER=1: foes gather round at frame 30, a Thunder Stone is smashed at frame 40,
+  -- and thunder01.png.. are saved every 3rd frame to 76 (then quit)
+  if os.getenv("GD_THUNDER") and state == "play" then
+    local p = G.p
+    if frame == 30 then
+      local Gen = require "gen"
+      for _, d in ipairs { { 1, 0 }, { -1, 0 }, { 1, 1 }, { 0, -2 }, { -2, 1 }, { 2, -2 } } do
+        local x, y = p.x + d[1], p.y + d[2]
+        if Gen.walk[Gen.get(G.map, x, y)] and not G.monAt[Gen.idx(G.map, x, y)] then
+          local mo = Game.spawnMon(D.monById[os.getenv("GD_KCMON") or "skel"], x, y); mo.hp, mo.maxhp, mo.awake, mo.stun = 999, 999, true, 99
+        end
+      end
+      Game.computeFOV()
+    end
+    if frame == 40 then print("THUNDER", Game.thunder()) end
+    if frame >= 37 and frame <= 76 and (frame - 37) % 3 == 0 then love.graphics.captureScreenshot(string.format("thunder%02d.png", (frame - 37) / 3 + 1)) end
+    if frame > 78 then love.event.quit() end
+    return
+  end
   -- GD_LEVELUP=1: earn a level at frame 40 and report when its cards come up (after the cinematic)
   if os.getenv("GD_LEVELUP") and state == "play" then
     if frame == 40 then Game.grantXP(Game.xpNeed(G.p.lv)); print("LEVELUP given", G.p.lv, G.p.picks) end

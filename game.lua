@@ -10,7 +10,7 @@ Game.fx = { float = function() end, burst = function() end, shake = function() e
   kill = function() return false end, die = function() return false end, levelup = function() end,
   ankh = function() return false end, win = function() end, grapple = function() return false end,
   chest = function() return false end, shrine = function() end, door = function() end,
-  berserk = function() end, vault = function() end }
+  berserk = function() end, vault = function() end, thunder = function() end }
 -- What the player's current action is hitting with (for the kill cam): set by
 -- attack, fire, cast, throw and the oil flask before they hurt anything.
 local hitCtx = nil
@@ -121,7 +121,7 @@ function Game.rollPlus(it, good)
   if not PLUSSABLE[D.items[it.id].kind] then return it end
   if rnd() < (good and Game.PLUS2_GOOD or Game.PLUS2_WILD) then it.plus = 2
   elseif rnd() < (good and Game.PLUS1_GOOD or Game.PLUS1_WILD) then it.plus = 1 end
-  if it.id == "wand" and it.plus < 1 then it.plus = 1 end
+  if (it.id == "wand" or it.id == "knuckles") and it.plus < 1 then it.plus = 1 end   -- never plain
   return it
 end
 -- what the Pedlar asks: consumables are cheap, gear dearer, and a +2 very dear
@@ -178,7 +178,9 @@ function Game.talent(id) return G and G.p and G.p.talents and G.p.talents[id] or
 local function tstat(id) return G.p.tstat and G.p.tstat[id] or 0 end
 local function lg(id) return G.legacy and G.legacy[id] or 0 end
 Game.legacyRank = lg
-function Game.fistsNow() return Game.hero().fists and not G.p.weapon or false end
+-- the Monk fights with his fists: bare, or in Brass Knuckles (a weapon flagged fists)
+function Game.fistWeapon(w) return not w or (D.items[w.id].fists and true) or false end
+function Game.fistsNow() return Game.hero().fists and Game.fistWeapon(G.p.weapon) or false end
 -- how often wounds mend on their own while fed (Legacy: Mender), and Mending's own beat
 function Game.naturalEvery() return Game.NATURAL_EVERY - 2 * lg("mender") end
 function Game.mendEvery()
@@ -796,6 +798,11 @@ function Game.newRun(save, level, hero)
     end
   end
   if p.weapon and p.weapon.id ~= "dagger" and p.dagger == p.weapon then p.dagger = nil end
+  if h.fists and (lg.armory or 0) >= 1 then   -- Armory, for the Monk: Brass Knuckles +1, then +2
+    local k = Game.newItem("knuckles")
+    k.plus = lg.armory
+    addItem(k); p.weapon = k; k.eq = true
+  end
   if h.arrows then addItem(Game.newItem("arrows", h.arrows + 3 * (lg.quiver or 0))) end
   addItem(Game.newItem("food", 2 + (lg.larder or 0)))
   addItem(Game.newItem("medicine", 1 + (lg.larder or 0)))
@@ -1054,7 +1061,7 @@ Game.FIST_DMG = { 3, 5 }
 Game.FIST_CRIT, Game.CRANE_CRIT = 15, 30
 Game.FIST_KNOCK, Game.FIST_KNOCK_CRIT = 1, 2
 Game.FIST_SLAM, Game.PALM_SLAM = 3, 6
-function Game.fists() return G and G.p and Game.hero().fists and not G.p.weapon or false end
+function Game.fists() return G and G.p and Game.hero().fists and Game.fistWeapon(G.p.weapon) or false end
 function Game.fistCrit() return Game.relic("crane") and Game.CRANE_CRIT or Game.FIST_CRIT end
 function Game.fistSlam() return Game.relic("ironpalm") and Game.PALM_SLAM or Game.FIST_SLAM end
 -- WEAPON ATTACKS: every melee weapon strikes its own shape (docs/gameplay-systems.md,
@@ -1167,9 +1174,10 @@ local function attack(m, dx, dy, crit)
   local wd = w and D.items[w.id]
   local cost = (crit or Game.berserk()) and 0 or (wd and wd.en or 1)
   local fierce = Game.berserk() and Game.BERSERK_DMG or 0
-  local fists = not w and Game.hero().fists   -- the Monk, bare-handed
+  local fists = Game.hero().fists and Game.fistWeapon(w)   -- the Monk: bare-handed or in Brass Knuckles
+  local knuckle = fists and w and (w.plus or 0) or 0
   -- a critical punch: rolled once, on the foe struck (not on The Hook's follow-through)
-  local fistCrit = fists and not crit and m.awake and rnd(100) <= Game.fistCrit() + Game.stat("crit") + (Game.beat() and Game.beatCrit() or 0)
+  local fistCrit = fists and not crit and m.awake and rnd(100) <= Game.fistCrit() + Game.PLUS_CRIT * knuckle + Game.stat("crit") + (Game.beat() and Game.beatCrit() or 0)
   local unaware = not m.awake
   local kills0 = G.kills
   -- Running Start: a few steps taken without a blow put weight behind the next one
@@ -1178,7 +1186,7 @@ local function attack(m, dx, dy, crit)
   p.steps = 0
   local beat = Game.beat()   -- judged once for the whole swing (hurtMon judges the same instant)
   p.lunge = { dx = dx, dy = dy, t = Game.LUNGE_T }
-  hitCtx = { kind = "melee", weapon = w and w.id or (fists and "fists"), item = w, dx = dx, dy = dy,
+  hitCtx = { kind = "melee", weapon = fists and "fists" or (w and w.id), item = w, dx = dx, dy = dy,
     sunder = wd and (wd.momentum or wd.breaker) or nil }
   -- Flail: each blow in a row on the same foe swings harder
   local swing = 0
@@ -1193,7 +1201,7 @@ local function attack(m, dx, dy, crit)
   p.attacked = true
   p.sneak = false -- steel on bone is not quiet
   local function roll(target)
-    local dmg = wd and rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) or (fists and rnd(Game.FIST_DMG[1], Game.FIST_DMG[2])) or rnd(1, 2)
+    local dmg = fists and rnd(Game.FIST_DMG[1], Game.FIST_DMG[2]) + knuckle or wd and rnd(wd.dmg[1], wd.dmg[2]) + (w.plus or 0) or rnd(1, 2)
     dmg = dmg + Game.stat("might") + fierce + (target == m and (swing + runup) or 0)
     if wd and wd.breaker and Game.armoured(target) then dmg = dmg * Game.SUNDER_MUL end   -- Warpick
     if tired then dmg = math.max(1, math.floor(dmg / 2)) end
@@ -1504,6 +1512,40 @@ local function levelBlast()
   return n
 end
 
+-- THUNDER STONE: smashed, it throws every foe within THUNDER_R squares a square
+-- straight back from the hero (the furthest first, so the near ones have room) and
+-- stuns each for THUNDER_STUN turn. One thrown into a wall, a door or another foe
+-- stops dead and takes KNOCK_SLAM, as with the Maul; heavy foes and bosses don't
+-- move, but are stunned all the same.
+Game.THUNDER_R, Game.THUNDER_STUN = 2, 1
+function Game.thunder()
+  local p = G.p
+  local list = {}
+  for _, m in ipairs(G.mons) do
+    if m.hp > 0 and cheb(m.x, m.y, p.x, p.y) <= Game.THUNDER_R then list[#list + 1] = m end
+  end
+  local function d2(m) return (m.x - p.x) ^ 2 + (m.y - p.y) ^ 2 end
+  table.sort(list, function(a, b)
+    if d2(a) ~= d2(b) then return d2(a) > d2(b) end
+    if a.y ~= b.y then return a.y < b.y end
+    return a.x < b.x
+  end)
+  for _, m in ipairs(list) do
+    local dx = m.x > p.x and 1 or (m.x < p.x and -1 or 0)
+    local dy = m.y > p.y and 1 or (m.y < p.y and -1 or 0)
+    m.awake = true
+    hitCtx = { kind = "slam", weapon = "thunder", dx = dx, dy = dy }
+    knockBack(m, dx, dy, 1, Game.KNOCK_SLAM)
+    if m.hp > 0 then Game.stunMon(m, Game.THUNDER_STUN) end
+  end
+  Game.fx.thunder(p.x, p.y)
+  Game.fx.shake(6)
+  Game.fx.sfx("level")
+  p.sneak = false
+  msg(#list > 0 and "The stone bursts in a clap of thunder" or "The stone bursts in a clap of thunder. Nothing was near")
+  return #list
+end
+
 local function monApproach(m)
   if (m.root or 0) > 0 then return end   -- bolas
   local best, bx, by = 1e9, nil, nil
@@ -1540,9 +1582,23 @@ local function monWander(m)
   if (dx ~= 0 or dy ~= 0) and monFree(m.x + dx, m.y + dy, m) then monMove(m, m.x + dx, m.y + dy) end
 end
 
+-- CROWDING: foes get in each other's way. In one turn the first blow that comes at the
+-- hero up close lands in full; the next at CROWD[2] of its force, every one after at
+-- CROWD[3] (rounded up, never under 1). Shots from range are not crowded.
+Game.CROWD = { 1, 0.5, 0.25 }
+function Game.crowdMul()
+  if G.crowdTurn ~= G.turn then G.crowdTurn, G.crowdN = G.turn, 0 end
+  G.crowdN = G.crowdN + 1
+  return Game.CROWD[math.min(#Game.CROWD, G.crowdN)]
+end
 local function monAttack(m)
   local p = G.p
   local dmg = rnd(m.def.dmg[1], m.def.dmg[2]) + m.plus + math.floor(G.depth / 3) + Game.threatDmg() + (Game.omen("fever") and 1 or 0)
+  local crowd = Game.crowdMul()
+  if crowd < 1 then
+    dmg = math.max(1, math.ceil(dmg * crowd))
+    Game.fx.float(p.x, p.y - 1.0, "CROWDED", C.grey)
+  end
   m.lunge = { dx = p.x - m.x, dy = p.y - m.y, t = Game.LUNGE_T }
   local hp0 = p.hp
   hurtPlayer(dmg, Game.monName(m), nil, m)
@@ -2446,7 +2502,7 @@ end
 -- when FIRE shoots his bow, and the bombs and bolas in bag order. The D-pad (or
 -- [ and ]) picks one, the right bumper (or R) uses it. A pick stays while it has
 -- ammo; once it runs out the bar falls back to the first slot.
-local QUICK_IDS = { oil = true, bolas = true, smoke = true, poison = true }
+local QUICK_IDS = { oil = true, bolas = true, smoke = true, poison = true, thunder = true }
 function Game.quickbar()
   if not G or not G.p then return {}, 0 end
   local p = G.p
@@ -3046,6 +3102,8 @@ function Game.useItem(it)
     if m.def.ai == "boss" then msg(Game.monName(m) .. " snaps the cords")
     else m.root = math.max(m.root or 0, Game.BOLAS_TURNS); Game.fx.float(m.x, m.y - 0.6, "ROOTED", C.brown); msg(Game.monName(m) .. " is bound") end
     p.attacked = true
+  elseif id == "thunder" then
+    Game.thunder()
   elseif id == "smoke" or id == "poison" then
     local toxic = id == "poison"
     for dy = -Game.SMOKE_R, Game.SMOKE_R do for dx = -Game.SMOKE_R, Game.SMOKE_R do
@@ -3879,8 +3937,9 @@ function Game.statSheet()
     if d.id == "crit" then   -- shown for the weapon in hand (or the Monk's fists)
       local main = h.main == "bow" and p.bow or h.main == "wand" and p.wand or nil   -- the hero's own weapon first
       local w = (not Game.fistsNow()) and (main or p.weapon or p.bow or p.wand) or nil
-      local base = Game.fistsNow() and Game.fistCrit() or (w and D.items[w.id].crit or Game.BARE_CRIT) + Game.PLUS_CRIT * (w and w.plus or 0)
-      table.insert(parts, 1, { Game.fistsNow() and "fists" or (w and Game.itemName(w) or "bare hands"), base })
+      local base = Game.fistsNow() and Game.fistCrit() + Game.PLUS_CRIT * (p.weapon and p.weapon.plus or 0)
+        or (w and D.items[w.id].crit or Game.BARE_CRIT) + Game.PLUS_CRIT * (w and w.plus or 0)
+      table.insert(parts, 1, { Game.fistsNow() and (p.weapon and Game.itemName(p.weapon) or "fists") or (w and Game.itemName(w) or "bare hands"), base })
       v = Game.fistsNow() and math.min(d.cap, base + v) or Game.critChance(w)
     end
     local bits = {}

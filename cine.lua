@@ -291,6 +291,17 @@ function Cine.onShrine(x, y)
   R.lightPart(x, y, R.LIGHT.shrine, 1.3, 0.8)
 end
 
+-- A Thunder Stone (Game.fx.thunder): a fast gold-white shock ring out from the hero,
+-- two squares wide, and a flash of light. Presentation only, like the shrine's.
+local THUNDER_GOLD, THUNDER_WHITE = { 1.0, 0.86, 0.30 }, { 1.0, 0.98, 0.86 }
+function Cine.onThunder(x, y)
+  for k, sp in ipairs { 7.0, 5.2 } do
+    Gibs.ripple(R, x, y, { rng = rng, speed = sp, n = 56 - k * 8, scale = 1.5 - k * 0.15, life = 0.42, delay = (k - 1) * 0.08,
+      col = k == 1 and THUNDER_WHITE or THUNDER_GOLD, sparkCol = THUNDER_WHITE, alpha = 0.8, glow = 1.5 })
+  end
+  R.lightPart(x, y, R.LIGHT.thunder, 0.5, 0.4)
+end
+
 -- A level up (Game.fx.levelup with the new level): A.levelup plays as soon as
 -- nothing else is on film, so a kill cam for the blow that earned it goes first.
 function Cine.onLevelUp()

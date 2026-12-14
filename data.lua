@@ -87,6 +87,9 @@ D.items = {
   flail  = {name="Flail",  g="{", col=C.grey,  kind="weapon", dmg={3,6}, crit=8, en=2, dur=60, momentum=true, desc="Heavy. Each hit in a row on the same foe swings harder; goes through Ironhide"},
   whip   = {name="Whip",   g="<", col=C.brown, kind="weapon", dmg={2,4}, crit=10, en=1, dur=50, lash=true, desc="Lashes a foe two squares off, over gaps, and slows it"},
   warpick = {name="Warpick", g="7", col=C.stone, kind="weapon", dmg={3,6}, crit=8, en=2, dur=65, breaker=true, desc="Heavy. Double damage to big foes, bosses and Ironhide; breaks a cracked wall in one blow"},
+  -- the Monk's own: fists still (they knock back, punch and crit as fists), a plus harder.
+  -- Never plain: found, bought or begun with at +1 or +2. Never wears out
+  knuckles = {name="Brass Knuckles", g="=", col=C.gold, kind="weapon", fists=true, hero="monk", en=1, desc="Brass over the fists. Every punch hits harder by the plus and lands a critical more often, and still drives the foe back"},
   bow    = {name="Bow",    g=")", col=C.brown, kind="bow", dmg={3,6}, crit=12, dur=45, desc="Press F to loose an arrow"},
   arrows = {name="Arrows", g="-", col=C.cream, kind="ammo", stack=true, desc="Ammunition for a bow"},
   shield = {name="Shield", g="]", col=C.brown, kind="shield", dur=40, block=0.25, brace=0.8, desc="Blocks blows. Waiting braces it"},
@@ -130,6 +133,7 @@ D.items = {
   serum    = {name="Serum",    g="j", col=C.gold,   kind="use", stack=true, desc="Cures ailments, restores energy"},
   oil      = {name="Oil",      g="o", col=C.ember,  kind="use", stack=true, desc="Aim with left/right, then throw: sets four squares ablaze"},
   bolas    = {name="Bolas",    g=":", col=C.brown, kind="use", stack=true, desc="Hurl at the nearest foe. Roots it for {BOLAS_TURNS} turns"},
+  thunder  = {name="Thunder Stone", g="%", col=C.yellow, kind="use", stack=true, desc="Smash it: every foe within {THUNDER_R} squares is thrown back a square and stunned for a turn. A foe thrown into something solid takes {KNOCK_SLAM}"},
   smoke    = {name="Smoke Bomb", g="\"", col=C.grey, kind="use", stack=true, desc="A cloud that blocks sight. Foes who lose you forget you"},
   poison   = {name="Poison Bomb", g="\"", col=C.lime, kind="use", stack=true, desc="A smoke bomb laced with venom. Foes inside it or wandering in are poisoned"},
   salt     = {name="Grave Salt", g=",", col=C.white, kind="use", stack=true, desc="A ring wraiths cannot cross. Inside it they are solid"},
@@ -158,7 +162,7 @@ for id, it in pairs(D.items) do it.id = id end
 -- loot tables: {id, weight, minDepth}
 D.loot = {
   {"food",10,1},{"medicine",9,1},{"dew",4,1},{"serum",4,2},{"oil",5,2},{"map",3,1},{"blink",3,2},
-  {"whet",3,2},{"hook",2,2},{"pack",2,2},{"pick",2,2},{"snarekit",2,2},{"bolas",4,1},{"smoke",3,2},{"poison",2,3},{"salt",3,4},
+  {"whet",3,2},{"hook",2,2},{"pack",2,2},{"pick",2,2},{"snarekit",2,2},{"bolas",4,1},{"thunder",4,1},{"knuckles",3,1},{"smoke",3,2},{"poison",2,3},{"salt",3,4},
   {"maul",2,3},{"lantern",2,1},{"mirror",2,2},{"ankh",1,3},{"arrows",6,1},{"key",3,1},{"dagger",3,1},{"sword",3,1},{"spear",3,1},{"axe",3,2},
   {"mace",2,4},{"scythe",3,1},{"rapier",2,2},{"whip",2,2},{"flail",2,3},{"warpick",2,3},{"bow",3,1},{"wand",2,1},{"shield",3,1},{"cloak",2,1},{"mail",1,4},
   {"feather",1,1},{"scale",1,2},{"moss",1,2},{"leaf",1,1},{"cinder",1,1},{"fang",1,3},
@@ -183,8 +187,8 @@ D.heroes = {
     desc = "Lean, with forged silver arms. His grapple stuns and drags foes onto his sword for a critical" },
   -- fists: bare-handed (no weapon readied) he hits for FIST_DMG, may land a critical,
   -- and every blow knocks the foe back a square (two on a critical). See game.lua FISTS
-  { id = "monk", name = "Monk", hp = 18, en = 3, kit = {}, fists = true,
-    desc = "Fights bare-handed. Every blow drives foes back a square, two on a critical, and slams them into walls" },
+  { id = "monk", name = "Monk", hp = 18, en = 3, kit = {}, fists = true, main = "knuckles",
+    desc = "Fights with his fists. Every blow drives foes back a square, two on a critical, and slams them into walls. Brass Knuckles make them hit harder" },
 }
 D.heroById = {}
 for _, h in ipairs(D.heroes) do D.heroById[h.id] = h end
@@ -540,7 +544,7 @@ D.talents = {
   { id = "barbs",    name = "Barbs",         tier = "hero", hero = "hook", group = "off", max = 1, flag = true, mastery = true, desc = "A grappled foe is poisoned for 4 turns" },
   { id = "palm",     name = "Open Palm",     tier = "hero", hero = "monk", group = "off", max = 1, flag = true, desc = "Your fists knock a foe back one square further" },
   { id = "flow",     name = "Flow",          tier = "hero", hero = "monk", group = "def", max = 1, flag = true, desc = "+5% dodge for every foe beside you" },
-  { id = "ironbody", name = "Iron Body",     tier = "hero", hero = "monk", group = "def", max = 1, flag = true, mastery = true, desc = "+1 armor while bare-handed" },
+  { id = "ironbody", name = "Iron Body",     tier = "hero", hero = "monk", group = "def", max = 1, flag = true, mastery = true, desc = "+1 armor while fighting with your fists" },
 }
 D.talentById, D.talentByName = {}, {}
 for _, t in ipairs(D.talents) do D.talentById[t.id] = t; D.talentByName[t.name] = t end
@@ -590,7 +594,7 @@ for _, t in ipairs(D.talents) do
 end
 D.MASTERY = {   -- rank 1 of each hero's Mastery
   warrior = "Begin with one more dagger", mage = "The wand is +1 better", amazon = "The bow lasts a quarter longer",
-  hook = "The grapple reaches 1 tile further", monk = "+1 damage with bare fists",
+  hook = "The grapple reaches 1 tile further", monk = "+1 damage with your fists",
 }
 for _, h in ipairs(D.heroes) do
   local third

@@ -1287,6 +1287,78 @@ return function(save)
     assert(G.map and G.enterTries == nil, "and never loops forever")
   end
 
+  -- BRASS KNUCKLES, THUNDER STONE, CROWDING -------------------------------------
+  do
+    -- Brass Knuckles: the Monk's fists still, a plus harder; never plain; the Monk's alone
+    sx, sy = fresh(1, "monk")
+    local k = Game.rollPlus(Game.newItem("knuckles"))
+    assert((k.plus or 0) >= 1, "Brass Knuckles are never plain")
+    k.plus = 2
+    assert(Game.addItem(k)); Game.useItem(k)
+    assert(p.weapon == k and Game.fists() and Game.fistsNow(), "Brass Knuckles fight as fists")
+    for _ = 1, 6 do
+      local m = foe("rat", sx + 5, sy); m.stun = 9; p.en = 9; Game.computeFOV()   -- held, so it can't walk back in
+      Game.act(-1, 0)
+      assert(m.x <= sx + 4, "a knuckled punch still knocks the foe back")
+      assert(999 - m.hp >= Game.FIST_DMG[1] + 2 + Game.stat("might"), "the plus adds to the punch")
+      G.mons, G.monAt = {}, {}
+    end
+    local w0 = k.dur
+    assert(w0 == nil, "Brass Knuckles never wear out")
+    assert(Game.critChance and true)
+    sx, sy = fresh(1, "warrior")
+    local k2 = Game.newItem("knuckles"); k2.plus = 1; Game.addItem(k2)
+    Game.useItem(k2); assert(p.weapon ~= k2, "only the Monk can wear Brass Knuckles")
+    -- Armory gives the Monk his knuckles; the Pedlar stocks them
+    local oldLegacy = save.legacy
+    save.legacy = { armory = 2 }
+    G = Game.newRun(save, 1, "monk"); p = G.p
+    assert(p.weapon and p.weapon.id == "knuckles" and p.weapon.plus == 2 and Game.fists(), "Armory 2: the Monk begins in Brass Knuckles +2")
+    save.legacy = oldLegacy
+    -- Thunder Stone: everything within 2 squares a square back and stunned; the far ones first
+    sx, sy = fresh(1, "warrior")
+    local a = foe("rat", sx + 5, sy)        -- beside the hero
+    local b = foe("rat", sx + 4, sy)        -- two off, behind it
+    local c = foe("rat", sx + 2, sy)        -- four off: out of reach
+    local st = Game.newItem("thunder"); Game.addItem(st)
+    assert(Game.quickbar and (function() for _, e in ipairs((Game.quickbar())) do if e.id == "thunder" then return true end end end)(), "the Thunder Stone is on the quick bar")
+    Game.useItem(st)
+    assert(a.x == sx + 4 and b.x == sx + 3 and a.hp == 999 and b.hp == 999, "the far foe moves first: both go back a square, no slam")
+    assert(not Game.has("thunder"), "the stone is spent")
+    assert(c.x >= sx + 2, "a foe out of reach is not thrown")
+    -- thrown into something that won't move: a slam, and the stun on both
+    sx, sy = fresh(1, "warrior")
+    local og = foe("ogre", sx + 4, sy)      -- heavy: unmoved, still stunned
+    local d = foe("rat", sx + 5, sy)
+    og.stun, d.stun = 0, 0
+    local st2 = Game.newItem("thunder"); Game.addItem(st2)
+    local n = Game.thunder()
+    assert(n == 2 and og.x == sx + 4 and d.x == sx + 5, "a heavy foe doesn't move, and blocks the one in front")
+    assert(d.hp == 999 - Game.KNOCK_SLAM and og.hp == 999 - Game.KNOCK_SLAM, "the blocked one slams into it: both hurt")
+    assert(og.stun >= Game.THUNDER_STUN and d.stun >= Game.THUNDER_STUN, "everyone in reach is stunned")
+    -- Crowding: the first blow up close in a turn lands in full, the next at 60%, the rest at 35%
+    G.turn = 500
+    assert(Game.crowdMul() == 1 and Game.crowdMul() == Game.CROWD[2] and Game.crowdMul() == Game.CROWD[3] and Game.crowdMul() == Game.CROWD[3], "crowded blows weaken")
+    G.turn = 501
+    assert(Game.crowdMul() == 1, "a new turn, a fresh first blow")
+    -- three foes at once can take no more than the crowded sum of their hardest blows
+    sx, sy = fresh(1, "warrior")
+    p.maxhp, p.hp = 999, 999
+    local def = D.monById.rat
+    local most = def.dmg[2] + Game.threatDmg()
+    for _, at in ipairs { { 1, 0 }, { 1, -1 }, { 1, 1 } } do
+      local m = Game.spawnMon(def, p.x + at[1], p.y + at[2]); m.awake = true; m.hp = 999
+    end
+    for _ = 1, 20 do
+      local hp0 = p.hp
+      Game.wait()
+      local cap = 0
+      for i = 1, 3 do cap = cap + math.max(1, math.ceil(most * Game.CROWD[i])) end
+      assert(hp0 - p.hp <= cap, "three blows at once are crowded")
+    end
+    G = Game.newRun(save, 1); p = G.p
+  end
+
   -- STATS, TALENTS, THREAT, FEATS (docs/gameplay-systems.md section 12) -----------
   do
     local oldLegacy = save.legacy

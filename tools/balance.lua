@@ -12,6 +12,11 @@
 -- time, on open ground, and the hero never uses items. It answers one question: does
 -- an average build stay about where today's hero is, and does a good one pull ahead?
 --   GD_RUNS=n  journeys per hero and build (default 20)     GD_HEROES=warrior,amazon
+--   GD_CROWD=n  also, at depth 4 of each level, n fights against three foes at once
+--               (the hero surrounded at the start), and print how often the hero falls
+--   GD_MODES=par,greedy  only these builds
+--   GD_STONE=1  in the crowd fights the hero carries one Thunder Stone and smashes it
+--               the first time two or more foes stand beside them
 local D = require "data"
 local Game = require "game"
 local Gen = require "gen"
@@ -24,11 +29,15 @@ local GREED = {
   monk = { "palm", "flow", "execute", "duelist", "keen", "might", "glass", "edge", "nimble", "opport", "hide", "vitality" },
 }
 local KILL_SHARE = 0.6   -- of a floor's foes the hero fights
+local CROWD = 0
 
 return function(save)
   Game.ui.menu = function() end
   Game.ui.close = function() end
   local runs = tonumber(os.getenv("GD_RUNS") or "") or 20
+  CROWD = tonumber(os.getenv("GD_CROWD") or "") or 0
+  local modes = {}
+  for m in (os.getenv("GD_MODES") or "today,par,greedy,veteran"):gmatch("[%w]+") do modes[#modes + 1] = m end
   local heroes = {}
   for h in (os.getenv("GD_HEROES") or "warrior,amazon,mage"):gmatch("[%w]+") do heroes[#heroes + 1] = h end
   local real = { LEVEL_HP = Game.LEVEL_HP, DEPTH_HP = Game.DEPTH_HP, JOURNEY_HP = Game.JOURNEY_HP,
@@ -45,6 +54,65 @@ return function(save)
       end end
       if ok then return x, y end
     end end
+  end
+
+  -- three foes at once: one in front, one on each diagonal. The hero strikes the
+  -- weakest beside them (casting or shooting when it has nothing to swing).
+  local function crowdFights(G, p, sx, sy, pool, n)
+    local out = { falls = 0, lost = 0, turns = 0, n = n }
+    local melee = {}
+    for _, d in ipairs(pool) do if d.ai ~= "ranged" and d.ai ~= "web" then melee[#melee + 1] = d end end
+    if #melee == 0 then melee = pool end
+    for _ = 1, n do
+      G.mons, G.monAt, G.items, G.fire, G.smoke, G.toxic = {}, {}, {}, {}, {}, {}
+      G.dead, G.won, G.cleared, G.aim = nil, nil, nil, nil
+      G.stoneUsed, G.windUsed = true, true
+      local cx, cy = sx + 3, sy
+      p.x, p.y, p.rx, p.ry = cx, cy, cx, cy
+      p.hp, p.en, p.mana, p.hunger, p.poison, p.slow, p.burn, p.fury, p.berserk = p.maxhp, p.maxen, p.maxMana, 0, 0, 0, 0, 0, 0
+      local foes = {}
+      for _, at in ipairs { { 1, 0 }, { 1, -1 }, { 1, 1 } } do
+        local m = Game.spawnMon(melee[love.math.random(#melee)], cx + at[1], cy + at[2], 0)
+        m.awake = true
+        foes[#foes + 1] = m
+      end
+      Game.computeFOV()
+      local stone
+      if os.getenv("GD_STONE") then
+        for i = #p.bag, 1, -1 do if p.bag[i].id == "thunder" then table.remove(p.bag, i) end end
+        stone = Game.newItem("thunder"); Game.addItem(stone)
+      end
+      local turns, hp = 0, p.hp
+      local function alive() local k = 0 for _, m in ipairs(foes) do if m.hp > 0 then k = k + 1 end end return k end
+      while alive() > 0 and turns < 200 and not G.dead and p.hp > 0 do
+        turns = turns + 1
+        local t0 = G.turn
+        pcall(function()
+          local near = 0
+          for _, m in ipairs(foes) do if m.hp > 0 and math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) <= 1 then near = near + 1 end end
+          if stone and near >= 2 then Game.useItem(stone); stone = nil return end
+          local tgt
+          for _, m in ipairs(foes) do
+            if m.hp > 0 and math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) <= 1 and (not tgt or m.hp < tgt.hp) then tgt = m end
+          end
+          if p.wand and p.mana > 0 then
+            local any; for _, m in ipairs(foes) do if m.hp > 0 then any = any or m end end
+            Game.cast(tgt or any)
+          elseif tgt then Game.act(tgt.x - p.x, tgt.y - p.y)
+          elseif p.bow then
+            local any; for _, m in ipairs(foes) do if m.hp > 0 then any = any or m end end
+            Game.fire(any)
+          else Game.wait() end
+          if G.aim then Game.aimFire() end
+        end)
+        if G.turn == t0 then pcall(Game.wait) end
+      end
+      if G.dead or p.hp <= 0 then out.falls = out.falls + 1; out.lost = out.lost + 1
+      else out.lost = out.lost + (p.maxhp - p.hp) / p.maxhp end
+      out.turns = out.turns + turns
+      G.dead = nil
+    end
+    return out
   end
 
   local function journey(hero, mode)
@@ -80,6 +148,7 @@ return function(save)
         for _, d in ipairs(D.monsters) do
           if (d.lv or 1) == level and d.d[1] <= depth and depth <= d.d[2] and d.ai ~= "boss" and not d.special then pool[#pool + 1] = d end
         end
+        if depth == 4 and CROWD > 0 then st.crowd = crowdFights(G, p, sx, sy, pool, CROWD) end
         local n = math.floor((9 + depth * 2) * KILL_SHARE + 0.5)
         local boss = depth == #D.levels[level].depths and D.monById[D.levels[level].boss]
         for k = 1, n + (boss and 1 or 0) do
@@ -148,18 +217,24 @@ return function(save)
   for _, hero in ipairs(heroes) do
     print("")
     print(string.format("%-8s %-7s | %s", hero, "build", "level I            II             III            IV             V"))
-    for _, mode in ipairs { "today", "par", "greedy", "veteran" } do
+    for _, mode in ipairs(modes) do
       local sum = {}
       for _ = 1, runs do
         local j = journey(hero, mode)
         for level, st in ipairs(j) do
           local s = sum[level] or { turns = 0, kills = 0, hurt = 0, falls = 0, lv = 0, bossTurns = 0, bossHurt = 0, maxhp = 0 }
-          for k, v in pairs(st) do s[k] = s[k] + v end
+          for k, v in pairs(st) do
+            if type(v) == "table" then
+              s[k] = s[k] or { falls = 0, lost = 0, turns = 0, n = 0 }
+              for kk, vv in pairs(v) do s[k][kk] = s[k][kk] + vv end
+            else s[k] = s[k] + v end
+          end
           sum[level] = s
         end
       end
-      local a, b, c = {}, {}, {}
+      local a, b, c, e = {}, {}, {}, {}
       for level, s in ipairs(sum) do
+        if s.crowd then e[#e + 1] = string.format("3 foes: fall%3.0f%% lost%3.0f%%", 100 * s.crowd.falls / s.crowd.n, 100 * s.crowd.lost / s.crowd.n) end
         a[#a + 1] = string.format("lv%4.1f hp%3d   ", s.lv / runs, s.maxhp / runs)
         b[#b + 1] = string.format("t%4.1f h%3.0f%% f%3.1f", s.turns / s.kills, 100 * s.hurt / s.kills, s.falls / runs)
         c[#c + 1] = string.format("boss t%3.0f h%3.0f%%", s.bossTurns / runs, 100 * s.bossHurt / runs)
@@ -167,6 +242,7 @@ return function(save)
       print(string.format("%-8s %-7s | %s", "", mode, table.concat(a, " ")))
       print(string.format("%-8s %-7s | %s", "", "", table.concat(b, " ")))
       print(string.format("%-8s %-7s | %s", "", "", table.concat(c, " ")))
+      if #e > 0 then print(string.format("%-8s %-7s | %s", "", "", table.concat(e, " "))) end
     end
   end
   for k, v in pairs(real) do Game[k] = v end

@@ -160,16 +160,18 @@ A shaven-headed fighter in a saffron robe who needs no weapon: his fists drive f
 | Stat | Value |
 | :--- | :--- |
 | Max health / energy | 18 / 3 |
-| Starting kit | none: bare hands, 2 Food, 1 Medicine |
-| `D.heroes` flags | `fists = true` |
+| Starting kit | none: bare hands, 2 Food, 1 Medicine (Armory: Brass Knuckles +1, then +2) |
+| `D.heroes` flags | `fists = true`, `main = "knuckles"` |
 
 ### Signature: bare-knuckle fighting (`Game.fists()`, FISTS in `game.lua`)
-- **Only bare-handed.** With no weapon readied (`p.weapon == nil`) a punch rolls **3–5** (`Game.FIST_DMG`) plus half his level, for 1 energy (any other hero's bare hands hit 1–2). He can still ready any weapon he finds; then he fights like anyone else, with no knock-back. Picked-up daggers don't jump to his hand the way they do for the others.
+- **Fists: bare, or in Brass Knuckles.** With no weapon readied, or with **Brass Knuckles** (`knuckles`, a weapon flagged `fists`; `Game.fistWeapon`), a punch rolls **3–5** (`Game.FIST_DMG`) plus his Might, for 1 energy (any other hero's bare hands hit 1–2). He can still ready any other weapon he finds; then he fights like anyone else, with no knock-back. Picked-up daggers don't jump to his hand the way they do for the others.
+- **Brass Knuckles** are the Monk's alone (`hero = "monk"`) and never plain: found at **+1** (sometimes **+2**), stocked by the Pedlar as his main weapon, and given at the start by Legacy's Armory (+1, then +2). The plus adds to every punch's damage and, at `Game.PLUS_CRIT` per plus, to the fists' critical chance. They never wear out. Brass bands show on both fists.
 - **Criticals.** **15%** of punches on a foe that sees him coming (`Game.FIST_CRIT`) are **critical**: double damage, CRITICAL over the foe, and a critical for the kill cam. A First Strike on an unaware foe (already double) counts as a critical too.
 - **Knock-back.** Every punch that doesn't kill drives the foe **1 tile** straight back along the blow (`Game.FIST_KNOCK`), **2 tiles** on a critical (`Game.FIST_KNOCK_CRIT`). It uses the Maul's knock-back, so landing on lava sears, a web tangles, and a trap or a set snare springs.
 - **Slams.** If a wall, a pillar, a boulder, a shut door or another foe is in the way, the foe stops there and takes **3** extra damage (`Game.FIST_SLAM`) and is stunned 1 turn; a foe it is driven into takes the same 3. A cracked wall gives way.
 - **Heavy foes** (Ogres, Colossi) and **bosses** don't budge ("UNMOVED"), but still take the punch.
 - The HUD shows **Fists 3-5** in the equipment list while his hands are free.
+- Knock-back also keeps a crowd off him: a foe driven back spends its next turn stepping back in rather than striking.
 
 ### Relics
 | Relic | Effect | Limit |
