@@ -297,6 +297,8 @@ function Cine.onLevelUp()
   levelPending = { G = Game.state() }
   return true
 end
+-- a level-up cinematic is still waiting its turn (main.lua holds the talent cards until it has played)
+function Cine.levelDue() return levelPending ~= nil end
 
 -- A gilded chest opened (Game.fx.chest; logic has already cleared the tile and
 -- dropped its loot): film the lid lifting on a stand-in, the loot hidden until

@@ -1287,6 +1287,155 @@ return function(save)
     assert(G.map and G.enterTries == nil, "and never loops forever")
   end
 
+  -- STATS, TALENTS, THREAT, FEATS (docs/gameplay-systems.md section 12) -----------
+  do
+    local oldLegacy = save.legacy
+    save.legacy = {}
+    sx, sy = fresh(1, "warrior"); p = G.p
+    -- a fresh hero's sheet is today's rules: nothing added
+    assert(Game.stat("might") == 0 and Game.stat("aim") == 0 and Game.stat("crit") == 0 and Game.stat("critmul") == 2
+      and Game.stat("armor") == 0 and Game.stat("dodge") == 0 and Game.stat("luck") == 0 and Game.stat("range") == 0
+      and Game.stat("hunger") == 100 and Game.stat("xp") == 100 and Game.stat("gold") == 100 and Game.stat("bag") == 10,
+      "a fresh hero's stats are the old rules")
+    -- every talent can be taken to its last rank, and each stat it names moves by what it says
+    for _, t in ipairs(D.talents) do
+      sx, sy = fresh(1, t.hero or "warrior"); p = G.p
+      local hp0, en0, mana0 = p.maxhp, p.maxen, p.maxMana
+      local before = {}
+      for k in pairs(t.stat or {}) do before[k] = p.tstat[k] or 0 end
+      for _ = 1, t.max do Game.takeTalent(t.id) end
+      assert(Game.talent(t.id) == t.max, t.id .. ": ranks held")
+      for k, v in pairs(t.stat or {}) do assert((p.tstat[k] or 0) == before[k] + v * t.max, t.id .. ": " .. k) end
+      assert(p.maxhp >= Game.MIN_HP and p.maxen >= Game.MIN_EN and Game.stat("light") >= Game.MIN_LIGHT, t.id .. ": a floor under every cost")
+      assert(not Game.talentOk(t), t.id .. ": never dealt past its last rank")
+      for _, r in ipairs(Game.statSheet()) do assert(r.name and r.value and r.desc, "a sheet row") end
+      -- a turn of everything with the talent held
+      local m = foe("rat", sx + 5, sy); p.hp, p.en = p.maxhp, p.maxen; Game.computeFOV()
+      Game.act(-1, 0); Game.wait(); Game.fire(); if Game.aiming() then Game.aimFire() end
+      G.dead = nil
+    end
+    -- the sheet and the rules agree
+    sx, sy = fresh(1, "warrior"); p = G.p
+    equip("sword")
+    Game.takeTalent("might"); Game.takeTalent("might"); Game.takeTalent("hide"); Game.takeTalent("keen"); Game.takeTalent("execute")
+    assert(Game.stat("might") == 2 and Game.armor() == 1 and Game.stat("critmul") == 2.5, "talents reach the rules")
+    assert(realCrit(p.weapon) == D.items.sword.crit + Game.PLUS_CRIT * (p.weapon.plus or 0) + 5, "Keen Edge adds to the weapon's own chance")
+    local m = foe("ogre", sx + 5, sy); m.hp, m.maxhp = 999, 999
+    local sw = D.items.sword
+    p.en = 9; Game.computeFOV(); Game.act(-1, 0)
+    local dealt = 999 - m.hp
+    assert(dealt >= sw.dmg[1] + (p.weapon.plus or 0) + 2 and dealt <= sw.dmg[2] + (p.weapon.plus or 0) + 2, "Might adds to the blow")
+    -- armor from talents stops at its cap; Heavy Plating sits on top
+    Game.takeTalent("hide"); Game.takeTalent("bulwark")
+    assert(Game.armor() == D.TALENT_ARMOR_CAP, "talent armor is capped")
+    Game.takeTalent("plating"); assert(Game.armor() == D.TALENT_ARMOR_CAP + 2, "Heavy Plating goes over the cap")
+    -- dodge: capped, and a dodged blow does nothing
+    G.mons, G.monAt = {}, {}
+    sx, sy = fresh(1, "warrior"); p = G.p
+    p.tstat.dodge = 999; assert(Game.stat("dodge") == D.statById.dodge.cap, "dodge is capped")
+    -- Stoneskin: the first blow of a floor does nothing, the second lands
+    sx, sy = fresh(1, "warrior"); p = G.p
+    Game.takeTalent("stone")
+    local hp0 = p.hp; Game.hurt(5, "a test"); assert(p.hp == hp0 and G.stoneUsed, "Stoneskin turns the first blow")
+    Game.hurt(5, "a test"); assert(p.hp == hp0 - 5, "and only the first")
+    -- Second Wind: once a floor under a quarter health
+    sx, sy = fresh(1, "warrior"); p = G.p
+    Game.takeTalent("wind"); p.hp = 6
+    Game.hurt(3, "a test", true); assert(p.hp == 3 + math.floor(p.maxhp * Game.WIND_HEAL) and G.windUsed, "Second Wind heals once")
+    -- Bargains show their cost and keep their floors
+    sx, sy = fresh(1, "warrior"); p = G.p
+    local mh = p.maxhp; Game.takeTalent("glass")
+    assert(p.maxhp == mh - 8 and Game.stat("might") == 3 and Game.stat("aim") == 3, "Glass Cannon")
+    p.maxhp = Game.MIN_HP + 2; assert(not Game.talentOk(D.talentById.price), "a Bargain that would break the health floor is not dealt")
+    -- THE DEAL: three different cards, never all one group, at most one Bargain, never a card that can't be taken
+    for hi, h in ipairs(D.heroes) do
+      for lv = 2, 21 do
+        sx, sy = fresh(1, h.id); p = G.p
+        p.lv = lv
+        for _ = 1, 12 do
+          local heroLeft = false
+          for _, t in ipairs(D.talents) do if t.tier == "hero" and Game.talentOk(t) then heroLeft = true end end
+          local deal = Game.dealTalents()
+          assert(#deal == 3, "three cards")
+          local seen, groups, barg, hero = {}, {}, 0, 0
+          for _, id in ipairs(deal) do
+            local t = D.talentById[id]
+            assert(not seen[id], "no card twice"); seen[id] = true
+            assert(Game.talentOk(t), "a dealt card can be taken")
+            assert(t.tier ~= "epic", "Epic cards are locked until bought")
+            assert(not t.hero or t.hero == h.id, "only the hero's own")
+            assert(not t.mastery, "a Mastery talent waits for Mastery 2")
+            groups[t.group] = true
+            if t.tier == "bargain" then barg = barg + 1 end
+            if t.tier == "hero" then hero = hero + 1 end
+            if lv % 5 == 0 then assert(t.tier ~= "common", "a milestone deals Rare or better") end
+          end
+          local ng = 0; for _ in pairs(groups) do ng = ng + 1 end
+          assert(ng >= 2 and barg <= 1, "mixed groups, one Bargain at most")
+          if lv % 5 == 0 and heroLeft then assert(hero >= 1, "a milestone deals a hero talent") end
+          Game.takeTalent(deal[1])   -- and the pool thins as cards are taken
+        end
+      end
+    end
+    -- the same seed deals the same cards
+    sx, sy = fresh(1, "mage"); p = G.p
+    love.math.setRandomSeed(77); local a = table.concat(Game.dealTalents(), ",")
+    love.math.setRandomSeed(77); local b = table.concat(Game.dealTalents(), ",")
+    assert(a == b, "a seeded deal repeats")
+    -- Legacy: Fourth Card, an unlocked Epic, Mastery, Reroll, Banish, Head Start
+    save.legacy = { fourth = 1, t_twin = 1, m_mage = 3, reroll = 1, banish = 1, headstart = 1, sharpdeal = 3 }
+    sx, sy = fresh(1, "mage"); p = G.p
+    assert(p.picks == 1 and p.headPick and p.rerolls == 1 and p.banishes == 1, "Head Start owes a pick; rerolls and banishes are stocked")
+    assert(#Game.dealTalents() == 4, "the Fourth Card")
+    assert(Game.talentOk(D.talentById.twin) and Game.talentOk(D.talentById.over), "bought cards join the pool")
+    assert(Game.milestone(3) and not Game.milestone(5) and Game.milestone(10), "Mastery 3 moves the first milestone to level 3")
+    for _, id in ipairs(Game.dealTalents("common")) do assert(D.talentById[id].tier == "common", "Head Start deals Commons") end
+    -- the pick: the stub takes the first card; a level up owes one more
+    local n0 = #p.taken
+    Game.offerTalent(); assert(#p.taken == n0 + 1 and p.picks == 0 and not p.offer, "the pick is taken and spent")
+    p.xp = Game.xpNeed(p.lv) - 1
+    local m2 = foe("rat", sx + 5, sy); m2.hp = 1; p.en = 9; Game.computeFOV(); Game.act(-1, 0)
+    assert(p.picks == 1, "a level up owes a talent")
+    Game.offerTalent(); assert(p.picks == 0, "and it is taken")
+    -- banish: the card is struck and never dealt again
+    p.picks = 1; p.offer = { "might", "nimble", "fortune" }; p.banishing = true
+    Game.offerTalent()
+    assert(p.banished.might and p.banishes == 0 and not Game.talentOk(D.talentById.might), "a banished card is gone for the run")
+    p.picks, p.offer = 0, nil
+    save.legacy = {}
+    -- Legacy kit and body
+    save.legacy = { purse = 2, tinder = 2, locks = 1, heirloom = 1, quiver = 2, keeneye = 5, fleet = 5, lucky = 3, scholar = 3, haggler = 3, mender = 2 }
+    sx, sy = fresh(1, "amazon"); p = G.p
+    -- (fresh empties the bag: build the run again to see the kit)
+    G = Game.newRun(save, 1, "amazon"); p = G.p
+    assert(p.gold == 2 * Game.PURSE and Game.has("oil") and Game.has("smoke") and Game.has("key") and Game.has("arrows").n == 6 + 6, "Legacy kit")
+    assert(Game.stat("crit") == 10 and Game.stat("dodge") == 10 and Game.stat("luck") == 3 and Game.stat("xp") == 115
+      and Game.stat("gold") == 100 + 3 * Game.LUCK_GOLD and Game.naturalEvery() == 10, "Legacy body and fortune")
+    save.legacy = {}
+    -- THREAT: foes grow by depth and by levels cleared in this run, never with the hero
+    G = Game.newRun(save, 1); p = G.p
+    local def = D.monById.goblin or D.monsters[1]
+    local h1 = Game.spawnMon(def, 1, 1).hp
+    p.lv = 30; Game.takeTalent("might")
+    assert(Game.spawnMon(def, 2, 1).hp == h1, "a stronger hero does not make stronger foes")
+    G.depth = 8; local h8 = Game.spawnMon(def, 3, 1).hp
+    assert(h8 > h1 and Game.threat().hp == 1 + Game.DEPTH_HP * 7, "deeper foes are tougher")
+    G.depth = 1; G.levelsCleared = 2
+    assert(Game.spawnMon(def, 4, 1).hp > h1 and Game.threatDmg() == 2 and Game.threat().elite > 0, "and tougher for each level cleared")
+    G = Game.newRun(save, 4); assert(Game.threat().hp == 1 + Game.TIER_HP * 3 and Game.threatDmg() == Game.tierDmg(), "a fresh start on a late level meets only its own step")
+    -- FEATS: paid once
+    G = Game.newRun(save, 1, "monk"); p = G.p
+    local oldFeats = save.feats; save.feats = {}
+    p.lv = 10; G.kills = 100
+    local got = Game.checkFeats(true)
+    local ids = {}; for _, f in ipairs(got) do ids[f.id] = true end
+    assert(ids.win_monk and ids.clear_1 and ids.level10 and ids.kills100 and ids.bare, "feats earned by the run")
+    assert(#Game.checkFeats(true) == 0, "a feat pays once")
+    save.feats = oldFeats
+    save.legacy = oldLegacy
+    G = Game.newRun(save, 1); p = G.p
+  end
+
   -- kill cams: every weapon's strike composes with all three styles, and the
   -- director's tracks are well formed (cine.lua never touches game state)
   local kc = require("cine").selfCheck()

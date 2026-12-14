@@ -2378,9 +2378,9 @@ local function statRows(G)
     end)
   end
   if Game.hero().fury then -- the Warrior's Fury: red pips, all lit while Berserk
-    add(24 + Game.FURY_MAX * 8, function(x, y)
+    add(24 + Game.furyMax() * 8, function(x, y)
       R.text("fy", x, y, C.red)
-      for i = 1, Game.FURY_MAX do R.text(GL.PIP, x + 16 + i * 8, y, ((p.berserk or 0) > 0 or i <= (p.fury or 0)) and C.red or C.dgrey) end
+      for i = 1, Game.furyMax() do R.text(GL.PIP, x + 16 + i * 8, y, ((p.berserk or 0) > 0 or i <= (p.fury or 0)) and C.red or C.dgrey) end
     end)
   end
   local lv, xp = "lv " .. p.lv, "(" .. p.xp .. "/" .. Game.xpNeed(p.lv) .. ")"

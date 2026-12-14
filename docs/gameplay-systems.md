@@ -27,10 +27,10 @@ At the start of a run (`Game.newRun` in [`game.lua`](../game.lua)):
 
 | Stat | Base Value | Legacy / Level Modifier | Notes |
 | :--- | :--- | :--- | :--- |
-| **Health (`hp` / `maxhp`)** | `20` (Warrior), `12` (Mage), `24` (Amazon), `16` (The Hook) | `+4` per rank of **Vigor**; `+4` per character level | Reaching `0` ends the run. |
+| **Health (`hp` / `maxhp`)** | `20` (Warrior), `12` (Mage), `24` (Amazon), `16` (The Hook) | `+4` per rank of **Vigor**; `+3` per character level (`Game.LEVEL_HP`); talents | Reaching `0` ends the run. |
 | **Energy (`en` / `maxen`)** | `3` | `+1` per rank of **Stamina**; `+1` from Shrine *Breath* | Spent on melee attacks and thrown daggers; recovers when not attacking or when waiting. |
 | **Mana Charges (`mana` / `maxMana`)** | `3` (Mage only) | `+1` per **Mana Vessel** relic found; recharges 1 charge every `7` turns (`5` with **Focus Crystal**) | Consumed by casting magic bolts with the Mage's Wand (`F`). |
-| **Level (`lv`) & XP (`xp`)** | Level `1`, `0` XP | Threshold: `40 * lv` XP to level up (`Game.xpNeed`, `Game.XP_PER_LEVEL = 40`) | Leveling up grants `+4 maxhp`, heals `floor(maxhp / 2)`, knocks every foe in sight one square back from the hero (`levelBlast`, at the end of that turn, before foes move; a foe with no free square behind it stays put), and increases weapon/bow/wand/thrown damage by `+floor((lv - 1) / 2)`. |
+| **Level (`lv`) & XP (`xp`)** | Level `1`, `0` XP | Threshold: `40 * lv` XP to level up (`Game.xpNeed`, `Game.XP_PER_LEVEL = 40`) | Leveling up grants `+3 maxhp`, a **talent pick** (section 12), heals `floor(maxhp / 2)`, knocks every foe in sight one square back from the hero (`levelBlast`, at the end of that turn, before foes move; a foe with no free square behind it stays put), and increases weapon/bow/wand/thrown damage by `+floor((lv - 1) / 2)` (the level's part of **Might** and **Aim**). |
 | **Armor (`Game.armor()`)** | `0` | Equipped armor (`+1` Cloak, `+2` Mail) + `Scale` charm (`+1`) | Subtracted from incoming physical attacks (minimum 1 damage taken unless blocked). |
 | **Bag Capacity (`Game.bagCap()`)** | `10` slots | `+2` slots per rank of **Packrat**; `+4` with the **Delver's Pack** (`Game.PACK_SLOTS`), up to 20 | Stackable items (`stack = true`) share a single slot per item ID; coins (`gold`), relics (`kind = "relic"`) and the Delver's Pack (`kind = "pack"`) do not use a slot. |
 | **Light Radius (`Game.lightRadius()`)** | `6` tiles | `+1` per rank of **Lantern**; `+2` if carrying **Cinder** charm | Controls personal illumination falloff inside the 11-tile FOV radius. |
@@ -390,16 +390,40 @@ Interactive tiles are triggered by bumping into them (or pressing Wait/Act while
 
 ## 9. Legacy Meta-Progression
 
-Purchased from the Title screen (`Legacy` menu) using **Embers** (`save.embers`). Each rank's cost scales linearly: `cost = base_cost * (current_rank + 1)`.
+Bought from the Title screen (`Legacy`) with **Embers** (`save.embers`). A rank costs `base cost x (rank + 1)`. The menu has five tabs (`D.legacyTabs`), the **Feats**, and **Refund all** (every ember spent comes back, free). Everything is data in `D.legacy` in [`data.lua`](../data.lua). Buying all of it costs **9,250 embers** (1,080 before talents).
 
-| ID | Name | Max Ranks | Base Cost | Rank Costs | Total Cost | Effect per Rank |
-| :--- | :--- | :---: | :---: | :--- | :---: | :--- |
-| `vigor` | Vigor | 5 | 25 | 25 / 50 / 75 / 100 / 125 | 375 | `+4` Max Health |
-| `stamina` | Stamina | 2 | 60 | 60 / 120 | 180 | `+1` Max Energy |
-| `pack` | Packrat | 3 | 30 | 30 / 60 / 90 | 180 | `+2` Bag Slots |
-| `lantern` | Lantern | 2 | 40 | 40 / 80 | 120 | `+1` Light Radius |
-| `larder` | Larder | 2 | 25 | 25 / 50 | 75 | Start each run with `+1` Food and `+1` Medicine |
-| `armory` | Armory | 2 | 50 | 50 / 100 | 150 | Rank 1: Start with a **Sword** instead of a Dagger. Rank 2: Start with a **Sword +1**. |
+| Tab | Upgrade (`id`) | Ranks | Base cost | Effect per rank |
+| :--- | :--- | :---: | :---: | :--- |
+| Body | Vigor (`vigor`) | 5 | 25 | `+4` max health |
+| | Stamina (`stamina`) | 2 | 60 | `+1` max energy |
+| | Keen Eye (`keeneye`) | 5 | 30 | `+2%` critical chance |
+| | Fleet (`fleet`) | 5 | 30 | `+2%` dodge |
+| | Mender (`mender`) | 2 | 60 | Natural healing every 12, then 10 turns (from 14) |
+| | Deep Breath (`breath`) | 3 | 40 | Heal 10% of max health on each new floor |
+| Kit | Packrat (`pack`) | 3 | 30 | `+2` bag slots |
+| | Lantern (`lantern`) | 2 | 40 | `+1` light radius |
+| | Larder (`larder`) | 2 | 25 | `+1` Food and `+1` Medicine at the start |
+| | Armory (`armory`) | 2 | 50 | A Sword in place of the Dagger, then a Sword +1 |
+| | Quiver (`quiver`) | 2 | 40 | `+3` arrows (Amazon), `+1` dagger (Warrior), a Bolas (the others) |
+| | Purse (`purse`) | 3 | 30 | Begin with 25 coins |
+| | Tinderbox (`tinder`) | 2 | 50 | Begin with an Oil flask; rank 2 adds a Smoke Bomb |
+| | Locksmith (`locks`) | 1 | 120 | Begin with a Key |
+| | Heirloom (`heirloom`) | 1 | 200 | Begin with one random charm |
+| Fortune | Lucky (`lucky`) | 3 | 60 | `+1` Luck |
+| | Haggler (`haggler`) | 3 | 40 | Pedlar prices 5% lower |
+| | Scholar (`scholar`) | 3 | 40 | `+5%` experience |
+| | Ember Sense (`embers`) | 5 | 50 | `+10%` embers from every run |
+| Talents | Reroll (`reroll`) | 3 | 80 | Once a run per rank, deal a level up's cards again |
+| | Banish (`banish`) | 2 | 100 | Once a run per rank, strike a card from the pool for the run |
+| | Head Start (`headstart`) | 1 | 250 | A pick from three Common talents before the first step |
+| | Sharp Deal (`sharpdeal`) | 3 | 90 | `+3%` Rare cards |
+| | Fourth Card (`fourth`) | 1 | 400 | Level ups deal four cards |
+| | Unlock: *Epic talent* (`t_<id>`) | 1 each | 120 | Adds that Epic talent to the pool (six of them) |
+| Heroes | *Hero* Mastery (`m_<hero>`) | 3 each | 60 | 1: a starter bump (Warrior one more dagger, Mage wand +1, Amazon bow lasts 25% longer, The Hook grapple +1 range, Monk +1 fist damage). 2: the hero's third talent joins the pool. 3: the first hero card comes at level 3, not 5 |
+
+**Embers earned** (`finishRun` in [`main.lua`](../main.lua)): coins / 10, 4 per depth reached, 60 per level won, plus **2 per hero level** and **25 per boss felled**; the sum is raised 10% per rank of Ember Sense, and Feats are paid on top.
+
+**Feats** (`D.feats`, `Game.checkFeats`): twenty one-time bounties of 30 to 150 embers, checked when a run ends and recorded in `save.feats`: a win with each hero, each level cleared, all five in one run, hero level 10, 100 kills, 1,000 coins, a win with no armor, a win with two Bargain talents, a Revenant felled, all three enchantments held, a Sealed Vault cleared, a talent at rank 5. The end screen lists the ones the run earned.
 
 ---
 
@@ -535,3 +559,72 @@ Bump a boulder (`rock`) to shove it 1 tile (2 with a Maul) for 2 energy (`Game.P
 | Reel Strike | The Hook | The critical after a pull deals triple damage. |
 | Iron Palm | Monk | A foe his fists drive into something solid takes 6 instead of 3. |
 | Crane Feather | Monk | 30% of his bare-handed punches are critical instead of 15%. |
+
+---
+
+## 12. Stats, Talents & Threat
+
+### 12.1 The stat layer
+
+Every number a build can move is a **stat** (`D.stats`), worked out in one place: `Game.stat(id)` in [`game.lua`](../game.lua). It sums the stat's parts (`Game.statParts`: the hero, the level, Legacy, talents, gear, charms, curses) and holds it to its cap. Combat, the HUD and the Character screen all read it.
+
+| Stat | What it does | Cap |
+| :--- | :--- | :--- |
+| Might | Added to every melee blow (half the level, the hero's own bonus, talents) | |
+| Aim | Added to every arrow, bolt and thrown dagger | |
+| Crit chance | Added to the weapon's own chance (`Game.critChance`) and the Monk's fists | 60% before the beat's bonus |
+| Crit damage | A critical's multiplier, x2 to start | |
+| Range | Extra tiles for bow, wand, throw and grapple | +3 |
+| Armor | Off every blow that lands (at least 1 gets through) | +2 from talents (`D.TALENT_ARMOR_CAP`); Heavy Plating and Iron Body sit on top |
+| Block | Added to the shield's own block; braced, to its brace (95% at most). With no shield, half of it is a parry | 60% |
+| Dodge | A blow or shot misses outright (rolled before block) | 35% |
+| Regen | Mending heals 1 every 16 / 13 / 10 / 8 turns by rank; the Blood Price every 4 | |
+| Luck | Per point: +2% Rare and +0.5% Epic cards, a 3% second roll on loot (the better kept), +5% coins | |
+| Light, Hunger, XP gain, Coin find, Bag slots | As named | Light never under 3 |
+
+Max health, energy and mana stay on the hero (`p.maxhp`, `p.maxen`, `p.maxMana`), since shrines and altars move them too.
+
+### 12.2 Talents
+
+Each level up owes a pick (`p.picks`). When the level-up cinematic lets go, three cards come up (`Game.offerTalent`; drawn by `drawCards` in [`main.lua`](../main.lua)) and one must be taken. Talents are rows in `D.talents`: a pure stat talent is only a row, a rule talent has `flag = true` and is checked where the rule applies with `Game.talent(id)`.
+
+**The deal** (`Game.dealTalents`):
+- Each card rolls its tier: Epic 4%, Bargain 6%, Rare 22%, else Common. Luck and Sharp Deal move Commons to Rares.
+- The cards are all different, never all one group (offence, defence, utility), and at most one is a Bargain.
+- Never dealt (`Game.talentOk`): a talent at its last rank, a banished one, another hero's, a locked Epic, a ranged talent to a hero with nothing ranged, a talent whose every stat is at its cap, a Bargain whose cost would break a floor (health 6, energy 2, light 3).
+- **Milestones** (levels 5, 10, 15, 20...): Rare or better, and the first card is one of the hero's own talents.
+
+| Tier | Talents |
+| :--- | :--- |
+| Common | Might, Marksman, Keen Edge (+5%), Vitality (+6), Thick Hide, Guard (+5%), Nimble (+4%), Mending, Endurance, Fortune, Long Reach, Lamplight, Iron Stomach, Quick Study, Prospector, Deep Pockets |
+| Rare | Duelist, Sharpshooter, Bulwark, Survivor, Executioner (x2.5, x3), Second Wind, Bloodthirst, Thorns, Running Start, Scavenger, Steady Hands, Opportunist |
+| Bargain | Glass Cannon (+3 damage, -8 health), Berserker's Edge (+12% crit, -1 armor), Heavy Plating (+2 armor, -1 energy), Giant's Blood (+14 health, hunger +25%), Gambler (+3 Luck, -10% dodge), Tunnel Vision (+2 range and ranged damage, -2 light), Reckless (+2 melee and +1 energy, -10% block), Blood Price (regen every 4 turns, -6 health) |
+| Epic (bought in Legacy) | Twin Strike, Ricochet, Lucky Star, Stoneskin, Conductor, Reaper |
+| Hero | Warrior: Short Fuse, Long Rage, Knife Fan. Mage: Deep Well, Quick Mind, Overcharge. Amazon: Fletcher, Piercing Shot, Volley. The Hook: Long Chain, Whiplash, Barbs. Monk: Open Palm, Flow, Iron Body. The third of each waits for Mastery 2 |
+
+Exact numbers are in each row's `desc` in [`data.lua`](../data.lua).
+
+### 12.3 The Character screen
+
+**Pause > Character** (or `V`): the level, the foes' current bonus, every stat by group with its value (green when talents raise it, red when they lower it), the hero's own mechanic, then the talents taken, relics, charms, enchantments and curses. Selecting a stat shows its parts, e.g. `From: Mail 2, talents 1, Scale 1`. It is built from `Game.statSheet()`, the same numbers the rules use.
+
+### 12.4 Threat: how foes grow
+
+Foes grow with how far the run has gone and **never with the hero** (`Game.threat`):
+
+| | Rule | Constant |
+| :--- | :--- | :--- |
+| Health per level | +12% per level (as before) | `TIER_HP` |
+| Health per depth | +4% per depth below the first | `DEPTH_HP` |
+| Health per level cleared in this run | +20% each | `JOURNEY_HP` |
+| Bosses | No depth step (a first run's boss is unchanged); +10% more per level cleared | `BOSS_JOURNEY_HP` |
+| Damage | As before (`floor(depth / 3)` and the level's step), +1 per level cleared in this run | `Game.threatDmg` |
+| Elites | +5% chance per level cleared | `JOURNEY_ELITE` |
+| Experience | Rises with the foes' health | |
+
+A fresh hero who starts on a late level meets only that level's own step.
+
+### 12.5 The balance model
+
+`GD_BALANCE=1 love .` runs [`tools/balance.lua`](../tools/balance.lua): each hero walks a whole I to V run as a chain of duels on the real rules, for four builds (the rules before talents, a random card each level, a focused build, a focused build with a deep Legacy). It prints turns per kill, health lost per kill and boss fights per level. It is a model (one foe at a time, full health each fight, no items), for comparing builds, not a playthrough.
+

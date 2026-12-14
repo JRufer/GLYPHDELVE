@@ -12,7 +12,7 @@ Data lives in `D.heroes` and `D.items` ([`data.lua`](../data.lua)); the rules ar
 
 When `SHOW_HERO_STATS = true` in [`main.lua`](../main.lua), the **Choose your hero** screen displays each hero's starting HP on their row and renders a live stat block below the hero list (**Health**, **Energy**, **Melee** damage range, **Ranged** damage/resource/recovery, and **Starting Kit**, including any active Legacy bonuses). Set `SHOW_HERO_STATS = false` in [`main.lua`](../main.lua) to disable the stat readout.
 
-Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max health per rank, Stamina +1 max energy per rank, Armory swaps the starting Dagger for a Sword, and so on).
+Legacy upgrades apply to every hero on top of their base stats (Vigor +4 max health per rank, Stamina +1 max energy per rank, Armory swaps the starting Dagger for a Sword, and so on). Each hero also has a **Mastery** track in Legacy and three **hero talents** dealt at milestone levels: see [gameplay-systems.md](gameplay-systems.md) sections 9 and 12.
 
 ## 2. At a glance
 

@@ -442,14 +442,187 @@ D.affixes = {
 D.affixById = {}
 for _, a in ipairs(D.affixes) do D.affixById[a.id] = a end
 
+-- STATS ----------------------------------------------------------------
+-- Every number the hero's build can move. Game.stat(id) is the one place each is worked
+-- out (game.lua, STATS); the Character screen lists them in this order with where each
+-- point comes from. cap: the most the stat can reach (talent armor has its own, below).
+D.stats = {
+  { id = "might",  group = "Offence", name = "Might",       fmt = "+%d",   desc = "Added to every melee blow" },
+  { id = "aim",    group = "Offence", name = "Aim",         fmt = "+%d",   desc = "Added to every arrow, bolt and thrown dagger" },
+  { id = "crit",   group = "Offence", name = "Crit chance", fmt = "%d%%",  cap = 60, desc = "Chance a blow or shot with the weapon in hand is a critical" },
+  { id = "critmul",group = "Offence", name = "Crit damage", fmt = "x%.1f", desc = "What a critical multiplies the blow by" },
+  { id = "range",  group = "Offence", name = "Range",       fmt = "+%d",   cap = 3, desc = "Extra tiles for the bow, wand, thrown dagger and grapple" },
+  { id = "maxhp",  group = "Defence", name = "Max health",  fmt = "%d",    desc = "" },
+  { id = "armor",  group = "Defence", name = "Armor",       fmt = "%d",    desc = "Taken off every blow that lands (a blow always does at least 1)" },
+  { id = "block",  group = "Defence", name = "Block",       fmt = "%d%%",  cap = 60, desc = "Chance to stop a blow outright. Waiting braces a shield for far more" },
+  { id = "dodge",  group = "Defence", name = "Dodge",       fmt = "%d%%",  cap = 35, desc = "Chance a blow or shot misses you" },
+  { id = "regen",  group = "Defence", name = "Regen",       fmt = "%d",    desc = "Health mended per 100 turns" },
+  { id = "maxen",  group = "Utility", name = "Max energy",  fmt = "%d",    desc = "" },
+  { id = "luck",   group = "Utility", name = "Luck",        fmt = "%d",    desc = "Each point: better level-up cards, a 3% second roll on loot, +5% coins" },
+  { id = "light",  group = "Utility", name = "Light",       fmt = "%d",    desc = "How far your light reaches, in tiles" },
+  { id = "hunger", group = "Utility", name = "Hunger",      fmt = "%d%%",  desc = "How fast hunger grows", low = true },
+  { id = "xp",     group = "Utility", name = "XP gain",     fmt = "%d%%",  desc = "" },
+  { id = "gold",   group = "Utility", name = "Coin find",   fmt = "%d%%",  desc = "" },
+  { id = "bag",    group = "Utility", name = "Bag slots",   fmt = "%d",    desc = "" },
+}
+D.statById = {}
+for _, s in ipairs(D.stats) do D.statById[s.id] = s end
+D.TALENT_ARMOR_CAP = 2   -- armor from talents (stat armor); armorx (Heavy Plating, Iron Body) sits on top
+
+-- TALENTS ----------------------------------------------------------------
+-- Every level up deals three of these and the player keeps one (game.lua, TALENTS).
+-- tier: common | rare | bargain (a big gain, a small cost) | epic (bought into the pool
+--   in Legacy) | hero (dealt at milestone levels, to that hero only)
+-- group: off | def | util (a deal is never all one group)
+-- stat: what one rank adds (see D.stats; mend = a rank of Mending, maxmana = a charge)
+-- flag: a rule checked in game.lua by Game.talent(id)
+-- cost: the red line on a bargain's card      needs: "ranged" | "shield" | "rhythm"
+-- half: dealt half as often     mastery: joins the pool at that hero's Mastery rank 2
+D.talents = {
+  -- common
+  { id = "might",    name = "Might",        tier = "common", group = "off",  max = 5, stat = { might = 1 }, desc = "+1 melee damage" },
+  { id = "marksman", name = "Marksman",     tier = "common", group = "off",  max = 5, stat = { aim = 1 }, needs = "ranged", desc = "+1 damage with arrows, bolts and thrown daggers" },
+  { id = "keen",     name = "Keen Edge",    tier = "common", group = "off",  max = 5, stat = { crit = 5 }, desc = "+5% critical chance" },
+  { id = "vitality", name = "Vitality",     tier = "common", group = "def",  max = 5, stat = { maxhp = 6 }, desc = "+6 max health, healed at once" },
+  { id = "hide",     name = "Thick Hide",   tier = "common", group = "def",  max = 2, stat = { armor = 1 }, half = true, desc = "+1 armor" },
+  { id = "guard",    name = "Guard",        tier = "common", group = "def",  max = 5, stat = { block = 5 }, desc = "+5% block. With no shield, half of it as a parry" },
+  { id = "nimble",   name = "Nimble",       tier = "common", group = "def",  max = 5, stat = { dodge = 4 }, desc = "+4% dodge" },
+  { id = "mending",  name = "Mending",      tier = "common", group = "def",  max = 4, stat = { mend = 1 }, desc = "Mend 1 health every 16 turns. Further ranks: every 13, 10, 8" },
+  { id = "endure",   name = "Endurance",    tier = "common", group = "util", max = 2, stat = { maxen = 1 }, desc = "+1 max energy" },
+  { id = "fortune",  name = "Fortune",      tier = "common", group = "util", max = 5, stat = { luck = 1 }, desc = "+1 Luck: better cards, better loot, more coins" },
+  { id = "reach",    name = "Long Reach",   tier = "common", group = "off",  max = 3, stat = { range = 1 }, needs = "ranged", desc = "+1 range for bow, wand, thrown dagger and grapple" },
+  { id = "lamp",     name = "Lamplight",    tier = "common", group = "util", max = 2, stat = { light = 1 }, desc = "+1 light radius" },
+  { id = "stomach",  name = "Iron Stomach", tier = "common", group = "util", max = 3, stat = { hunger = -15 }, desc = "Hunger grows 15% slower" },
+  { id = "study",    name = "Quick Study",  tier = "common", group = "util", max = 3, stat = { xp = 10 }, desc = "+10% experience" },
+  { id = "prospect", name = "Prospector",   tier = "common", group = "util", max = 3, stat = { gold = 20 }, desc = "+20% coins" },
+  { id = "pockets",  name = "Deep Pockets", tier = "common", group = "util", max = 2, stat = { bag = 2 }, desc = "+2 bag slots" },
+  -- rare
+  { id = "duelist",  name = "Duelist",      tier = "rare", group = "off",  max = 3, stat = { might = 1, crit = 5 }, desc = "+1 melee damage and +5% critical chance" },
+  { id = "sharp",    name = "Sharpshooter", tier = "rare", group = "off",  max = 2, stat = { aim = 1, range = 1 }, needs = "ranged", desc = "+1 ranged damage and +1 range" },
+  { id = "bulwark",  name = "Bulwark",      tier = "rare", group = "def",  max = 1, stat = { armor = 1, block = 5 }, desc = "+1 armor and +5% block" },
+  { id = "survivor", name = "Survivor",     tier = "rare", group = "def",  max = 2, stat = { maxhp = 6, mend = 1 }, desc = "+6 max health and a rank of Mending" },
+  { id = "execute",  name = "Executioner",  tier = "rare", group = "off",  max = 2, stat = { critmul = 0.5 }, desc = "Criticals multiply by half as much again (x2.5, then x3)" },
+  { id = "wind",     name = "Second Wind",  tier = "rare", group = "def",  max = 1, flag = true, desc = "Once a floor, falling under a quarter health heals 30% of it" },
+  { id = "thirst",   name = "Bloodthirst",  tier = "rare", group = "def",  max = 2, flag = true, desc = "Every kill restores 1 health" },
+  { id = "thorns",   name = "Thorns",       tier = "rare", group = "def",  max = 3, flag = true, desc = "A foe that hits you up close takes 1" },
+  { id = "runup",    name = "Running Start",tier = "rare", group = "off",  max = 2, flag = true, desc = "After 3 steps without attacking, your next blow deals +2" },
+  { id = "scavenge", name = "Scavenger",    tier = "rare", group = "util", max = 2, flag = true, desc = "Foes drop loot 15% more often" },
+  { id = "steady",   name = "Steady Hands", tier = "rare", group = "util", max = 1, flag = true, desc = "Weapons, bows and shields wear half as fast" },
+  { id = "opport",   name = "Opportunist",  tier = "rare", group = "off",  max = 1, flag = true, desc = "+50% damage to stunned, rooted and slowed foes" },
+  -- bargains
+  { id = "glass",    name = "Glass Cannon",     tier = "bargain", group = "off",  max = 1, stat = { might = 3, aim = 3, maxhp = -8 }, desc = "+3 damage on every attack", cost = "-8 max health" },
+  { id = "edge",     name = "Berserker's Edge", tier = "bargain", group = "off",  max = 1, stat = { crit = 12, armorx = -1 }, desc = "+12% critical chance", cost = "-1 armor" },
+  { id = "plating",  name = "Heavy Plating",    tier = "bargain", group = "def",  max = 1, stat = { armorx = 2, maxen = -1 }, desc = "+2 armor", cost = "-1 max energy" },
+  { id = "giant",    name = "Giant's Blood",    tier = "bargain", group = "def",  max = 1, stat = { maxhp = 14, hunger = 25 }, desc = "+14 max health", cost = "Hunger grows 25% faster" },
+  { id = "gambler",  name = "Gambler",          tier = "bargain", group = "util", max = 1, stat = { luck = 3, dodge = -10 }, desc = "+3 Luck", cost = "-10% dodge" },
+  { id = "tunnel",   name = "Tunnel Vision",    tier = "bargain", group = "off",  max = 1, stat = { range = 2, aim = 2, light = -2 }, needs = "ranged", desc = "+2 range and +2 ranged damage", cost = "-2 light radius" },
+  { id = "reckless", name = "Reckless",         tier = "bargain", group = "off",  max = 1, stat = { might = 2, maxen = 1, block = -10 }, desc = "+2 melee damage and +1 max energy", cost = "-10% block" },
+  { id = "price",    name = "Blood Price",      tier = "bargain", group = "def",  max = 1, stat = { maxhp = -6 }, flag = true, desc = "Mend 1 health every 4 turns", cost = "-6 max health" },
+  -- epic: locked until bought in Legacy (id "t_" .. id)
+  { id = "twin",     name = "Twin Strike", tier = "epic", group = "off",  max = 1, flag = true, desc = "One melee blow in five lands twice" },
+  { id = "ricochet", name = "Ricochet",    tier = "epic", group = "off",  max = 1, flag = true, needs = "ranged", desc = "A shot that lands jumps to a second foe within 2 tiles for half damage" },
+  { id = "star",     name = "Lucky Star",  tier = "epic", group = "util", max = 1, stat = { luck = 2 }, flag = true, desc = "+2 Luck, and every critical shakes coins loose" },
+  { id = "stone",    name = "Stoneskin",   tier = "epic", group = "def",  max = 1, flag = true, desc = "The first blow that lands on each floor does nothing" },
+  { id = "conduct",  name = "Conductor",   tier = "epic", group = "off",  max = 1, flag = true, needs = "rhythm", desc = "On the beat: critical chance +20% instead of +10%, and damage x1.75 instead of x1.5" },
+  { id = "reaper",   name = "Reaper",      tier = "epic", group = "util", max = 1, flag = true, desc = "A melee kill gives back the energy the blow cost" },
+  -- hero talents (milestone levels)
+  { id = "fuse",     name = "Short Fuse",    tier = "hero", hero = "warrior", group = "off", max = 1, flag = true, desc = "Berserk at 4 Fury, not 5" },
+  { id = "rage",     name = "Long Rage",     tier = "hero", hero = "warrior", group = "off", max = 1, flag = true, desc = "Berserk lasts 6 turns, not 4" },
+  { id = "fan",      name = "Knife Fan",     tier = "hero", hero = "warrior", group = "off", max = 1, flag = true, mastery = true, desc = "A thrown dagger that lands also cuts one foe beside its target" },
+  { id = "well",     name = "Deep Well",     tier = "hero", hero = "mage", group = "util", max = 2, stat = { maxmana = 1 }, desc = "+1 mana charge" },
+  { id = "mind",     name = "Quick Mind",    tier = "hero", hero = "mage", group = "util", max = 2, flag = true, desc = "Mana returns 1 turn sooner (never faster than every 3)" },
+  { id = "over",     name = "Overcharge",    tier = "hero", hero = "mage", group = "off", max = 1, flag = true, mastery = true, desc = "The bolt that spends your last charge deals double damage" },
+  { id = "fletch",   name = "Fletcher",      tier = "hero", hero = "amazon", group = "util", max = 1, flag = true, desc = "Recover every arrow from the fallen, and find 3 more on each new floor" },
+  { id = "pierce",   name = "Piercing Shot", tier = "hero", hero = "amazon", group = "off", max = 1, flag = true, desc = "An arrow that lands flies on into the next foe behind, within 3 tiles" },
+  { id = "volley",   name = "Volley",        tier = "hero", hero = "amazon", group = "off", max = 1, flag = true, mastery = true, desc = "One shot in five looses a second arrow for free" },
+  { id = "chain",    name = "Long Chain",    tier = "hero", hero = "hook", group = "def", max = 1, flag = true, desc = "The grapple stuns for 3 turns, not 2" },
+  { id = "whip",     name = "Whiplash",      tier = "hero", hero = "hook", group = "off", max = 1, flag = true, desc = "A foe dragged in slams the ground: every other foe beside it takes 2" },
+  { id = "barbs",    name = "Barbs",         tier = "hero", hero = "hook", group = "off", max = 1, flag = true, mastery = true, desc = "A grappled foe is poisoned for 4 turns" },
+  { id = "palm",     name = "Open Palm",     tier = "hero", hero = "monk", group = "off", max = 1, flag = true, desc = "Your fists knock a foe back one square further" },
+  { id = "flow",     name = "Flow",          tier = "hero", hero = "monk", group = "def", max = 1, flag = true, desc = "+5% dodge for every foe beside you" },
+  { id = "ironbody", name = "Iron Body",     tier = "hero", hero = "monk", group = "def", max = 1, flag = true, mastery = true, desc = "+1 armor while bare-handed" },
+}
+D.talentById, D.talentByName = {}, {}
+for _, t in ipairs(D.talents) do D.talentById[t.id] = t; D.talentByName[t.name] = t end
+D.tierCol = { common = C.white, rare = C.cyan, bargain = C.red, epic = C.gold, hero = C.purple }
+D.tierName = { common = "Common", rare = "Rare", bargain = "Bargain", epic = "Epic", hero = "Hero" }
+
 -- LEGACY (meta progression) -------------------------------------------
+-- Bought with embers between runs (main.lua, Legacy). A rank costs cost x (rank + 1).
+-- tab: body | kit | fortune | talents | heroes     hero: a hero's Mastery track
+D.legacyTabs = {
+  { id = "body",    name = "Body",    desc = "The hero's own strength" },
+  { id = "kit",     name = "Kit",     desc = "What you set out with" },
+  { id = "fortune", name = "Fortune", desc = "Luck, coins and embers" },
+  { id = "talents", name = "Talents", desc = "Control over the level-up cards" },
+  { id = "heroes",  name = "Heroes",  desc = "A Mastery track for each hero" },
+}
 D.legacy = {
-  {id="vigor",   name="Vigor",     max=5, cost=25, desc="+4 max health per rank"},
-  {id="stamina", name="Stamina",   max=2, cost=60, desc="+1 max energy per rank"},
-  {id="pack",    name="Packrat",   max=3, cost=30, desc="+2 bag slots per rank"},
-  {id="lantern", name="Lantern",   max=2, cost=40, desc="+1 light radius per rank"},
-  {id="larder",  name="Larder",    max=2, cost=25, desc="Begin with extra food and medicine"},
-  {id="armory",  name="Armory",    max=2, cost=50, desc="Begin with a better blade"},
+  {id="vigor",   tab="body", name="Vigor",     max=5, cost=25, desc="+4 max health per rank"},
+  {id="stamina", tab="body", name="Stamina",   max=2, cost=60, desc="+1 max energy per rank"},
+  {id="keeneye", tab="body", name="Keen Eye",  max=5, cost=30, desc="+2% critical chance per rank"},
+  {id="fleet",   tab="body", name="Fleet",     max=5, cost=30, desc="+2% dodge per rank"},
+  {id="mender",  tab="body", name="Mender",    max=2, cost=60, desc="Wounds mend on their own every 12 turns, then 10 (from 14)"},
+  {id="breath",  tab="body", name="Deep Breath", max=3, cost=40, desc="Heal 10% of max health per rank on each new floor"},
+  {id="pack",    tab="kit", name="Packrat",   max=3, cost=30, desc="+2 bag slots per rank"},
+  {id="lantern", tab="kit", name="Lantern",   max=2, cost=40, desc="+1 light radius per rank"},
+  {id="larder",  tab="kit", name="Larder",    max=2, cost=25, desc="Begin with extra food and medicine"},
+  {id="armory",  tab="kit", name="Armory",    max=2, cost=50, desc="Begin with a better blade"},
+  {id="quiver",  tab="kit", name="Quiver",    max=2, cost=40, desc="Begin with more to throw: +3 arrows, +1 dagger, or a Bolas for the others"},
+  {id="purse",   tab="kit", name="Purse",     max=3, cost=30, desc="Begin with 25 coins per rank"},
+  {id="tinder",  tab="kit", name="Tinderbox", max=2, cost=50, desc="Begin with an Oil flask. Second rank: a Smoke Bomb too"},
+  {id="locks",   tab="kit", name="Locksmith", max=1, cost=120, desc="Begin with a Key"},
+  {id="heirloom",tab="kit", name="Heirloom",  max=1, cost=200, desc="Begin with one random charm"},
+  {id="lucky",   tab="fortune", name="Lucky",       max=3, cost=60, desc="+1 Luck per rank"},
+  {id="haggler", tab="fortune", name="Haggler",     max=3, cost=40, desc="The Pedlar's prices are 5% lower per rank"},
+  {id="scholar", tab="fortune", name="Scholar",     max=3, cost=40, desc="+5% experience per rank"},
+  {id="embers",  tab="fortune", name="Ember Sense", max=5, cost=50, desc="+10% embers from every run per rank"},
+  {id="reroll",  tab="talents", name="Reroll",      max=3, cost=80, desc="Once a run per rank, deal a level up's cards again"},
+  {id="banish",  tab="talents", name="Banish",      max=2, cost=100, desc="Once a run per rank, strike a card from the pool for the rest of the run"},
+  {id="headstart",tab="talents", name="Head Start", max=1, cost=250, desc="Begin every run with a pick from three Common talents"},
+  {id="sharpdeal",tab="talents", name="Sharp Deal", max=3, cost=90, desc="+3% Rare cards per rank"},
+  {id="fourth",  tab="talents", name="Fourth Card", max=1, cost=400, desc="Every level up deals four cards"},
+}
+for _, t in ipairs(D.talents) do
+  if t.tier == "epic" then
+    D.legacy[#D.legacy + 1] = { id = "t_" .. t.id, tab = "talents", name = "Unlock: " .. t.name, max = 1, cost = 120, desc = "Adds an Epic card to the pool. " .. t.desc }
+  end
+end
+D.MASTERY = {   -- rank 1 of each hero's Mastery
+  warrior = "Begin with one more dagger", mage = "The wand is +1 better", amazon = "The bow lasts a quarter longer",
+  hook = "The grapple reaches 1 tile further", monk = "+1 damage with bare fists",
+}
+for _, h in ipairs(D.heroes) do
+  local third
+  for _, t in ipairs(D.talents) do if t.hero == h.id and t.mastery then third = t.name end end
+  D.legacy[#D.legacy + 1] = { id = "m_" .. h.id, tab = "heroes", hero = h.id, name = h.name .. " Mastery", max = 3, cost = 60,
+    desc = "1: " .. D.MASTERY[h.id] .. ". 2: " .. third .. " joins the cards. 3: the first hero card comes at level 3, not 5" }
+end
+D.legacyById = {}
+for _, l in ipairs(D.legacy) do D.legacyById[l.id] = l end
+
+-- FEATS: one-time bounties of embers (main.lua finishRun; game.lua Game.feats)
+D.feats = {
+  { id = "win_warrior", name = "Blade's End",   embers = 60,  desc = "Win a level as the Warrior" },
+  { id = "win_mage",    name = "Last Charge",   embers = 60,  desc = "Win a level as the Mage" },
+  { id = "win_amazon",  name = "True Flight",   embers = 60,  desc = "Win a level as the Amazon" },
+  { id = "win_hook",    name = "Reeled In",     embers = 60,  desc = "Win a level as The Hook" },
+  { id = "win_monk",    name = "Empty Hands",   embers = 60,  desc = "Win a level as the Monk" },
+  { id = "clear_1",     name = "Thornwood Cleared", embers = 40, desc = "Take the prize of Level I" },
+  { id = "clear_2",     name = "Sands Cleared",     embers = 50, desc = "Take the prize of Level II" },
+  { id = "clear_3",     name = "Rimefrost Cleared", embers = 60, desc = "Take the prize of Level III" },
+  { id = "clear_4",     name = "Warrens Cleared",   embers = 70, desc = "Take the prize of Level IV" },
+  { id = "clear_5",     name = "Forge Cleared",     embers = 80, desc = "Take the prize of Level V" },
+  { id = "journey",     name = "The Long Road", embers = 150, desc = "Clear all five levels in one run" },
+  { id = "level10",     name = "Seasoned",      embers = 40,  desc = "Reach hero level 10" },
+  { id = "kills100",    name = "Reaping",       embers = 40,  desc = "Fell 100 foes in one run" },
+  { id = "rich",        name = "Hoard",         embers = 40,  desc = "End a run holding 1,000 coins" },
+  { id = "bare",        name = "Skin and Bone", embers = 75,  desc = "Win a level wearing no armor" },
+  { id = "bargains",    name = "Deal with It",  embers = 50,  desc = "Win a level holding two Bargain talents" },
+  { id = "revenant",    name = "Laid to Rest",  embers = 30,  desc = "Fell a Revenant" },
+  { id = "elements",    name = "Storm of Three", embers = 50, desc = "Hold all three enchantments at once" },
+  { id = "vault",       name = "Vault Breaker", embers = 30,  desc = "Clear a Sealed Vault" },
+  { id = "maxed",       name = "Specialist",    embers = 40,  desc = "Take one talent to its last rank (5 ranks)" },
 }
 
 return D

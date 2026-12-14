@@ -66,6 +66,7 @@ Game.fx.float, Game.fx.burst, Game.fx.shake, Game.fx.shot = R.float, R.burst, R.
 -- the sounds of blows and shots are held back a hair to land on the music's grid
 local Rh = require "rhythm"
 Game.beat = Rh.judge
+Game.rhythmOn = function() return Rh.on and true or false end
 Game.fx.beat = Rh.mark
 local ON_GRID = { swing = true, hit = true, bow = true, thud = true, whoosh = true, block = true, fire = true, ["break"] = true }
 Game.fx.sfx = function(name, vol)
@@ -148,24 +149,75 @@ openInventory = function(sel)
       or T.enabled and "OK use/equip   DROP   BACK close" or "Enter use/equip   X drop   Esc close" }
 end
 
-local function openLegacy()
+-- LEGACY: embers buy upgrades that last across runs. Five tabs (D.legacyTabs), the
+-- Feats (one-time bounties) and a free refund of everything bought.
+local openLegacy
+local function legacySpent()
+  local n = 0
+  for _, l in ipairs(D.legacy) do
+    for r = 1, save.legacy[l.id] or 0 do n = n + l.cost * r end
+  end
+  return n
+end
+local function openLegacyTab(tab, sel)
   local items = {}
   for _, l in ipairs(D.legacy) do
-    local rank = save.legacy[l.id] or 0
-    local cost = l.cost * (rank + 1)
-    items[#items + 1] = { label = l.name .. " " .. string.rep(GL.PIP, rank) .. string.rep(".", l.max - rank), desc = l.desc,
-      right = rank >= l.max and "max" or tostring(cost), dim = rank >= l.max,
-      act = function()
-        if rank >= l.max then return end
-        if save.embers < cost then S.play("block") return end
-        save.embers = save.embers - cost
-        save.legacy[l.id] = rank + 1
-        saveGame(); S.play("level")
-        local s = menu.sel; openLegacy(); menu.sel = s
-      end }
+    if l.tab == tab.id then
+      local rank = save.legacy[l.id] or 0
+      local cost = l.cost * (rank + 1)
+      items[#items + 1] = { label = l.name .. " " .. string.rep(GL.PIP, rank) .. string.rep(".", l.max - rank), desc = l.desc,
+        right = rank >= l.max and "max" or tostring(cost), dim = rank >= l.max,
+        rightCol = (rank < l.max and save.embers < cost) and C.red or nil,
+        act = function()
+          if rank >= l.max then return end
+          if save.embers < cost then S.play("block") return end
+          save.embers = save.embers - cost
+          save.legacy[l.id] = rank + 1
+          saveGame(); S.play("level")
+          openLegacyTab(tab, menu.sel)
+        end }
+    end
   end
-  openMenu { title = "Legacy", hint = "Embers " .. save.embers, items = items, foot = "Embers are earned at the end of every run" }
+  openMenu { title = "Legacy: " .. tab.name, hint = "Embers " .. save.embers, items = items, sel = sel,
+    foot = tab.desc, back = function() openLegacy(tab.id) end }
 end
+local function openFeats()
+  local items, done = {}, 0
+  save.feats = save.feats or {}
+  for _, f in ipairs(D.feats) do
+    local got = save.feats[f.id]
+    if got then done = done + 1 end
+    items[#items + 1] = { label = f.name, desc = f.desc, right = got and "done" or ("+" .. f.embers), dim = got, mark = got or nil,
+      rightCol = C.ember, act = function() end }
+  end
+  openMenu { title = "Feats", hint = done .. "/" .. #D.feats, items = items, foot = "Each pays its embers once, when the run ends",
+    back = function() openLegacy("feats") end }
+end
+openLegacy = function(at)
+  local items, sel = {}, 1
+  for i, tab in ipairs(D.legacyTabs) do
+    local have, total = 0, 0
+    for _, l in ipairs(D.legacy) do if l.tab == tab.id then have = have + (save.legacy[l.id] or 0); total = total + l.max end end
+    if tab.id == at then sel = i end
+    items[#items + 1] = { label = tab.name, right = have .. "/" .. total, desc = tab.desc, act = function() openLegacyTab(tab) end }
+  end
+  local done = 0
+  for _, f in ipairs(D.feats) do if save.feats and save.feats[f.id] then done = done + 1 end end
+  if at == "feats" then sel = #items + 1 end
+  items[#items + 1] = { label = "Feats", right = done .. "/" .. #D.feats, desc = "One-time bounties of embers", act = openFeats }
+  local spent = legacySpent()
+  items[#items + 1] = { label = "Refund all", right = spent > 0 and ("+" .. spent) or "", dim = spent == 0,
+    desc = "Take back every ember spent, free, to try another setup",
+    act = function()
+      if spent == 0 then return end
+      save.embers = save.embers + spent
+      save.legacy = {}
+      saveGame(); S.play("coin")
+      openLegacy(); menu.sel = #menu.items
+    end }
+  openMenu { title = "Legacy", hint = "Embers " .. save.embers, items = items, sel = sel, foot = "Embers are earned at the end of every run" }
+end
+
 
 local function openCodex()
   local items = {}
@@ -324,9 +376,54 @@ local function nudgeSlider(it, n, frac)
   v = math.max(sl.min, math.min(sl.max, v))
   if v ~= sl.get() then sl.set(v); applySettings(); saveGame(); S.play("select") end
 end
-local function openPause()
+local openPause
+-- CHARACTER: every stat with where it comes from, then the build (Game.statSheet)
+local function openCharacter(sel)
+  local p, h = G.p, Game.hero()
+  local items = {}
+  local function head(s) items[#items + 1] = { label = s, header = true, dim = true, act = function() end } end
+  local function row(t) t.portrait = "hero:" .. h.id; t.act = t.act or function() end; items[#items + 1] = t end
+  row { label = "Level " .. p.lv, right = p.xp .. "/" .. Game.xpNeed(p.lv) .. " xp",
+    desc = "Health " .. p.hp .. "/" .. p.maxhp .. ", energy " .. p.en .. "/" .. p.maxen .. ", coins " .. p.gold }
+  row { label = "Foes here", right = Game.threatLine(),
+    desc = "The dungeon grows with each depth and each level you clear in a run. It never grows with your hero" }
+  local group
+  for _, r in ipairs(Game.statSheet()) do
+    if r.group ~= group then group = r.group; head(group) end
+    row { label = r.name, right = r.value, rightCol = r.delta > 0 and C.lime or (r.delta < 0 and C.red or nil), desc = r.desc }
+  end
+  local tl = Game.talentList()
+  if #tl > 0 then
+    head("Talents")
+    for _, e in ipairs(tl) do
+      local t, n = e[1], e[2]
+      row { label = t.name, right = t.max > 1 and (n .. "/" .. t.max) or D.tierName[t.tier], rightCol = D.tierCol[t.tier],
+        desc = t.desc .. (t.cost and (". Cost: " .. t.cost) or "") }
+    end
+  end
+  local carried = {}
+  for id in pairs(p.relics) do carried[#carried + 1] = id end
+  for _, it in ipairs(p.bag) do if D.items[it.id].kind == "charm" then carried[#carried + 1] = it.id end end
+  for _, el in ipairs(Game.enchants()) do carried[#carried + 1] = Game.ENCH_ITEM[el] end
+  table.sort(carried)
+  if #carried > 0 then
+    head("Relics, charms and enchantments")
+    for _, id in ipairs(carried) do row { label = D.items[id].name, desc = D.items[id].desc } end
+  end
+  local cursed = false
+  for _, b in ipairs(D.bargains) do
+    if p.curses[b.id] then
+      if not cursed then cursed = true; head("Curses") end
+      row { label = b.name, desc = b.desc }
+    end
+  end
+  openMenu { title = "Character", hint = h.name, items = items, sel = sel or 1, portraits = true,
+    foot = "Select a stat to see where it comes from", back = function() openPause(2) end }
+end
+openPause = function(sel)
   local items = {
     { label = "Resume", act = closeMenu },
+    { label = "Character", desc = "Your stats, talents and everything else in the build", act = function() openCharacter() end },
     { label = "Codex", act = openCodex },
     { label = "Settings", act = openSettings },
     { label = "Fullscreen", act = toggleFullscreen },
@@ -335,10 +432,10 @@ local function openPause()
   if T.mobile then -- phones are always fullscreen
     for i = #items, 1, -1 do if items[i].label == "Fullscreen" then table.remove(items, i) end end
   end
-  openMenu { title = "Paused", hint = "", items = items,
+  openMenu { title = "Paused", hint = "", items = items, sel = sel,
     foot = P.active and "Stick pick  LB move  D-pad pick  RB use  A act/wait  B fire  X hook/throw  Y bag  Back map  RS zoom"
       or T.enabled and "Pad move  ACT interact  hold WAIT rest  BAG items"
-      or "WADX/QEZC move  S wait/act  Space fire  1-9 pick  F hook/throw  I bag  M map  K codex  -/= zoom" }
+      or "WADX/QEZC move  S wait/act  Space fire  1-9 pick  F hook/throw  I bag  M map  K codex  V character  -/= zoom" }
 end
 
 local titleSel = 1
@@ -515,17 +612,22 @@ openLevels = function(hero)
     foot = "Each level is a separate run", back = openHeroes }
 end
 
+local EMBERS_PER_LEVEL, EMBERS_PER_BOSS, EMBER_SENSE = 2, 25, 0.10
 local function finishRun(won)
   local p = G.p
   local through = G.levelsCleared or 0   -- whole levels already won on the way here
   local embers = math.floor(p.gold / 10) + (G.depth - 1 + 8 * through) * 4 + (won and 60 or 0) + 60 * through
+    + EMBERS_PER_LEVEL * p.lv + EMBERS_PER_BOSS * (G.bossKills or 0)
+  embers = math.floor(embers * (1 + EMBER_SENSE * (save.legacy.embers or 0)) + 0.5)   -- Legacy: Ember Sense
+  local feats = Game.checkFeats(won)   -- one-time bounties, paid on top
+  for _, f in ipairs(feats) do embers = embers + f.embers end
   local score = p.gold + (G.depth - 1 + 8 * through) * 100 + G.kills * 5 + (won and 1000 or 0) + 1000 * through
   save.embers = save.embers + embers
   table.insert(save.scores, score)
   table.sort(save.scores, function(a, b) return a > b end)
   save.scores[6] = nil
   saveGame()
-  endInfo = { won = won, embers = embers, score = score, depth = G.depth, cause = G.cause, kills = G.kills, level = Game.level(), hero = Game.hero() }
+  endInfo = { won = won, embers = embers, feats = feats, score = score, depth = G.depth, cause = G.cause, kills = G.kills, level = Game.level(), hero = Game.hero() }
   state = "over"
   endT = 0
 end
@@ -559,6 +661,12 @@ function love.load()
     love.event.quit(ok and 0 or 1)
     return
   end
+  if os.getenv("GD_BALANCE") then   -- GD_BALANCE=1: the balance model (tools/balance.lua; source runs only)
+    local ok, err = xpcall(function() love.filesystem.load("tools/balance.lua")()(save) end, debug.traceback)
+    if not ok then print("BALANCE FAIL", err) end
+    love.event.quit(ok and 0 or 1)
+    return
+  end
   if test then
     introOn = os.getenv("GD_INTRO") ~= nil   -- GD_INTRO=1: play the level intro in test runs
     love.math.setRandomSeed(tonumber(test) or 1)
@@ -581,7 +689,12 @@ function love.load()
         for _, m in ipairs(D.monsters) do save.codex[m.id] = true end
         for id in pairs(D.items) do save.codex[id] = true end
       end
-      local open = { codex = openCodex, settings = openSettings, pause = openPause, legacy = openLegacy }
+      -- GD_TALENT=id,id: talents already taken. GD_MENU=character | levelup | legacy:<tab> | feats
+      for id in (os.getenv("GD_TALENT") or ""):gmatch("[%w_]+") do if D.talentById[id] then Game.takeTalent(id) end end
+      local open = { codex = openCodex, settings = openSettings, pause = openPause, legacy = openLegacy,
+        character = openCharacter, feats = openFeats,
+        levelup = function() G.p.picks = 1; G.p.lv = tonumber(os.getenv("GD_LV") or "") or G.p.lv; Game.offerTalent() end }
+      for _, tab in ipairs(D.legacyTabs) do open["legacy:" .. tab.id] = function() openLegacyTab(tab) end end
       ;(open[gm] or openInventory)()
       menu.sel = math.min(#menu.items, tonumber(os.getenv("GD_SEL") or "") or 1)
     end
@@ -711,6 +824,7 @@ function love.load()
 end
 
 local shots, frame, tstep = 0, 0, 0
+local lvSeen
 local KC_TIMES = { -0.9, -0.6, -0.4, -0.2, -0.08, 0.01, 0.06, 0.15, 0.45, 0.9, 1.4, 1.8, 2.1 }
 if os.getenv("GD_KCTIMES") then   -- override the still times: GD_KCTIMES="0.02,0.3"
   KC_TIMES = {}
@@ -898,6 +1012,16 @@ local function testDrive(dt)
       if bx == 0 and by == 0 then Game.wait() else Game.act(bx, by) end
     elseif r == 9 then Game.wait() else Game.fire(); if Game.aiming() then Game.aimFire() end end
   elseif menu and state ~= "title" and not os.getenv("GD_MENU") and not os.getenv("GD_SCENE") and frame % 30 == 0 then menu.items[1].act(); if menu and frame % 60 == 0 then closeMenu() end end
+  -- GD_LEVELUP=1: earn a level at frame 40 and report when its cards come up (after the cinematic)
+  if os.getenv("GD_LEVELUP") and state == "play" then
+    if frame == 40 then Game.grantXP(Game.xpNeed(G.p.lv)); print("LEVELUP given", G.p.lv, G.p.picks) end
+    if menu and menu.cards and not lvSeen then lvSeen = frame; print("LEVELUP cards", frame, "cine", tostring(Cine.active), "blocking", tostring(Cine.blocking()), #menu.items) end
+    if lvSeen and frame == lvSeen + 20 then love.graphics.captureScreenshot("levelup.png") end
+    if lvSeen and frame == lvSeen + 40 then if menu then menu.items[1].act() end; print("LEVELUP picked", G.p.picks, #G.p.taken, tostring(menu)) end
+    if lvSeen and frame > lvSeen + 60 then love.event.quit() end
+    if frame > 900 then print("LEVELUP never came up"); love.event.quit() end
+    return
+  end
   -- GD_FRAMES=n: n quick frames (every 4th) for an animated look at the waves, then quit
   -- GD_EDGE=poison|hurt|both|gold: hold an edge tint and take one still (edge.png)
   local ge = os.getenv("GD_EDGE")
@@ -1009,6 +1133,11 @@ function love.update(dt)
   updateIdle(dt)                    -- the hero's idle animations when the controls are left alone
   Cine.tickStage(dt)                -- the ending's last shot stays alive behind the victory screen
   Edge.update(dt, G, state == "play")
+  -- a level up owes a talent: the three cards come up once its cinematic lets go of the turn
+  if state == "play" and G and (G.p.picks or 0) > 0 and not menu and not Cine.blocking() and not Cine.levelDue()
+    and not G.dead and not G.won and not G.aim then
+    Game.offerTalent()
+  end
   if state == "play" and G and G.cleared and not menu and not Cine.blocking() then Game.clearedMenu() end   -- a level won: go on, or stop
   if state ~= "over" then S.setMusic(musicFor()) end   -- the end screen keeps the run's tune
   S.update(dt, ambience())
@@ -1115,6 +1244,103 @@ local function menuLayout()
   local sp = lw >= 240 and 6 or 4                          -- slider pip spacing: tighter in a narrow list
   return { r = r, stats = stats, x0 = x0, rx = rx, lx = lx, sp = sp, slx = rx - 40 - SLIDER_CELLS * sp, y0 = y0, ly = ly, rows = rows, top = top,
     cx = (l + r) / 2, cw = cw, descY = descY, footY = descY + (descN > 0 and descN * 11 + 8 or 0), foot = foot, card = card }
+end
+
+-- LEVEL-UP CARDS (Game.offerTalent): the menu's card items side by side, or stacked
+-- on a narrow screen; Reroll and Banish, when owned, in a row beneath. cardLayout gives
+-- every item's rectangle (the cards and the rows under them), for drawing and for taps.
+local CARD_W, CARD_H, CARD_GAP, CARD_MIN = 172, 128, 12, 124
+local function cardLayout()
+  local l, t, r, b = R.uiArea()
+  local cw, ch = r - l, b - t
+  local cards, extras = {}, {}
+  for i, it in ipairs(menu.items) do if it.card then cards[#cards + 1] = i else extras[#extras + 1] = i end end
+  local n = math.max(1, #cards)
+  local head = 28
+  local below = (#extras > 0 and 18 or 0) + 2 * 11 + 6 + 11
+  local rects = {}
+  local L = { rects = rects, cx = (l + r) / 2, cw = cw }
+  L.wide = (cw - CARD_GAP * (n - 1)) / n >= CARD_MIN
+  if L.wide then
+    local w = math.floor(math.min(CARD_W, (cw - CARD_GAP * (n - 1)) / n))
+    local h = math.floor(math.max(96, math.min(CARD_H, ch - head - below)))
+    local x = math.floor(l + (cw - n * w - (n - 1) * CARD_GAP) / 2)
+    L.y0 = math.floor(t + math.max(0, (ch - head - h - below) / 2))
+    for k, i in ipairs(cards) do rects[i] = { x = x + (k - 1) * (w + CARD_GAP), y = L.y0 + head, w = w, h = h } end
+    L.bottom = L.y0 + head + h
+  else
+    local w = math.floor(math.min(cw, 320))
+    local h = math.floor(math.max(40, math.min(64, (ch - head - below - (n - 1) * 5) / n)))
+    L.y0 = math.floor(t + math.max(0, (ch - head - n * h - (n - 1) * 5 - below) / 2))
+    for k, i in ipairs(cards) do rects[i] = { x = math.floor(l + (cw - w) / 2), y = L.y0 + head + (k - 1) * (h + 5), w = w, h = h } end
+    L.bottom = L.y0 + head + n * h + (n - 1) * 5
+  end
+  local total = 0
+  for _, i in ipairs(extras) do
+    local it = menu.items[i]
+    rects[i] = { w = (#it.label + (it.right and #it.right + 2 or 0)) * 8 + 24, h = 12 }
+    total = total + rects[i].w
+  end
+  local x = math.floor(L.cx - (total + 12 * math.max(0, #extras - 1)) / 2)
+  for _, i in ipairs(extras) do rects[i].x, rects[i].y = x, L.bottom + 8; x = x + rects[i].w + 12 end
+  L.descY = L.bottom + (#extras > 0 and 26 or 8)
+  L.footY = L.descY + 2 * 11 + 6
+  return L
+end
+local function drawCards()
+  R.veil(0.82)
+  local L = cardLayout()
+  local lg = love.graphics
+  R.textC(menu.title, L.cx, L.y0, C.yellow)
+  R.textC(R.clip(menu.hint or "", L.cw / 8), L.cx, L.y0 + 13, C.grey)
+  for i, it in ipairs(menu.items) do
+    local b, sel = L.rects[i], i == menu.sel
+    if it.card then
+      local col = it.col
+      lg.setColor(col[1], col[2], col[3], sel and 0.13 or 0.04)
+      lg.rectangle("fill", b.x, b.y, b.w, b.h, 3, 3)
+      lg.setColor(col[1], col[2], col[3], sel and 1 or 0.4)
+      lg.setLineWidth(sel and 2 or 1)
+      lg.rectangle("line", b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1, 3, 3)
+      lg.setLineWidth(1)
+      lg.setColor(1, 1, 1, 1)
+      local pad = 8
+      local chars = math.floor((b.w - 2 * pad) / 8)
+      local x, y = b.x + pad, b.y + pad
+      local bottom = b.y + b.h - pad
+      if L.wide then
+        R.text(it.tier, x, y, col)
+        if it.rank then   -- "rank 2 of 5", or just "2/5" on a narrow card
+          local short = it.rank:gsub("rank ", ""):gsub(" of ", "/")
+          R.textR(#it.tier + #it.rank + 2 <= chars and it.rank or short, b.x + b.w - pad, y, C.dgrey)
+        end
+        y = y + 18
+        for _, ln in ipairs(R.wrap(it.label, chars)) do R.text(ln, x, y, sel and C.yellow or C.white); y = y + 11 end
+        y = y + 7
+      else
+        R.text(R.clip(it.label, chars - #it.tier - 1), x, y, sel and C.yellow or C.white)
+        R.textR(it.tier, b.x + b.w - pad, y, col)
+        y = y + 13
+      end
+      local cost = it.cost and R.wrap("Cost: " .. it.cost, chars) or {}
+      local room = math.max(1, math.floor((bottom - y - #cost * 11) / 11))
+      local desc = R.wrap(it.desc, chars)
+      for k = 1, math.min(room, #desc) do R.text(desc[k], x, y, C.grey); y = y + 11 end
+      if L.wide then y = math.max(y + 5, bottom - #cost * 11) end
+      for _, ln in ipairs(cost) do if y + 8 <= bottom + 2 then R.text(ln, x, y, C.red); y = y + 11 end end
+    else
+      if sel then R.text(GL.CURSOR, b.x, b.y, C.yellow) end
+      R.text(it.label, b.x + 14, b.y, sel and C.yellow or C.white)
+      if it.right then R.text(it.right, b.x + 14 + (#it.label + 2) * 8, b.y, C.dgrey) end
+    end
+  end
+  local it = menu.items[menu.sel]
+  if it and not it.card and it.desc then
+    local lines = R.wrap(it.desc, L.cw / 8)
+    for i = 1, math.min(2, #lines) do R.textC(lines[i], L.cx, L.descY + (i - 1) * 11, C.grey) end
+  end
+  R.textC(R.clip(P.active and "Stick or D-pad choose   A take" or T.enabled and "Tap a card, then tap it again to take it"
+    or "Left / right choose   Enter take", L.cw / 8), L.cx, L.footY, C.dgrey)
 end
 
 local function drawMenu()
@@ -1251,6 +1477,7 @@ local function drawOver()
     e.hero.name .. ", " .. e.level.name,
     "", "Foes felled    " .. e.kills, "Coins          " .. G.p.gold, "Score          " .. e.score,
   }
+  for _, f in ipairs(e.feats or {}) do lines[#lines + 1] = "Feat: " .. f.name .. "  +" .. f.embers end
   local blockH = 8 * big + 20 + #lines * rowH + 12 + 8 + 24 + 8
   local cx, chars = (l + r) / 2, (r - l) / 8
   local y = math.floor(t + math.max(0, (b - t - blockH) / 2))
@@ -1323,7 +1550,7 @@ function love.draw()
     R.flushHud()
     -- GD_CHECK=1: report menu text that overlaps other menu text or leaves the screen (layout tests)
     if os.getenv("GD_CHECK") then R.rects = {} end
-    drawMenu()
+    if menu.cards then drawCards() else drawMenu() end
     if R.rects then
       local rs, u = R.rects, R.ui
       for i = 1, #rs do
@@ -1358,9 +1585,18 @@ local moves = {
   kp8 = { 0, -1 }, kp2 = { 0, 1 }, kp4 = { -1, 0 }, kp6 = { 1, 0 }, kp7 = { -1, -1 }, kp9 = { 1, -1 }, kp1 = { -1, 1 }, kp3 = { 1, 1 },
 }
 
+local function menuStep(d)   -- headers (the Character screen's group names) are passed over
+  for _ = 1, #menu.items do
+    menu.sel = (menu.sel - 1 + d) % #menu.items + 1
+    if not menu.items[menu.sel].header then break end
+  end
+  S.play("select")
+end
 local function menuKey(key)
-  if key == "up" or key == "w" or key == "k" or key == "kp8" then menu.sel = (menu.sel - 2) % #menu.items + 1; S.play("select")
-  elseif key == "down" or key == "s" or key == "j" or key == "kp2" then menu.sel = menu.sel % #menu.items + 1; S.play("select")
+  if menu.cards and (key == "left" or key == "a" or key == "h" or key == "kp4") then menuStep(-1)
+  elseif menu.cards and (key == "right" or key == "d" or key == "l" or key == "kp6") then menuStep(1)
+  elseif key == "up" or key == "w" or key == "k" or key == "kp8" then menuStep(-1)
+  elseif key == "down" or key == "s" or key == "j" or key == "kp2" then menuStep(1)
   elseif key == "return" or key == "kpenter" or key == "space" or key == "e" then menu.items[menu.sel].act(menu.items[menu.sel])
   elseif (key == "left" or key == "a" or key == "h" or key == "kp4") and menu.items[menu.sel].slider then nudgeSlider(menu.items[menu.sel], -1)
   elseif (key == "right" or key == "d" or key == "l" or key == "kp6") and menu.items[menu.sel].slider then nudgeSlider(menu.items[menu.sel], 1)
@@ -1370,6 +1606,7 @@ local function menuKey(key)
     local it = menu.items[menu.sel].it
     if it then local s = menu.sel; Game.dropItem(it); openInventory(s) end
   elseif key == "escape" or key == "i" or key == "c" or key == "backspace" then
+    if menu.locked then return end   -- a level up's cards: one must be taken
     if menu.back then menu.back() else closeMenu() end   -- the level select steps back to the hero select
   end
 end
@@ -1471,6 +1708,7 @@ local function handleKey(key, isrepeat)
     elseif key == "zoomstep" then stepZoom(1, true)                   -- right stick click: cycles round
     elseif key == "t" then Game.throw()
     elseif key == "k" then openCodex()
+    elseif key == "v" then openCharacter()
     elseif key == "escape" then openPause() end
   elseif state == "over" then
     if endT > 0.8 and not isrepeat and (key == "return" or key == "space" or key == "escape" or key == "kpenter") then toTitle() end
@@ -1490,7 +1728,14 @@ end
 -- TOUCH / MOUSE ----------------------------------------------------------
 local function tapAt(cx, cy)   -- UI units
   noteInput()
-  if menu then
+  if menu and menu.cards then
+    for i, b in ipairs(cardLayout().rects) do
+      if cx >= b.x and cx <= b.x + b.w and cy >= b.y and cy <= b.y + b.h then
+        if i == menu.sel then menu.items[i].act(menu.items[i]) else menu.sel = i; S.play("select") end
+        break
+      end
+    end
+  elseif menu then
     local L = menuLayout()
     local i = L.top + math.floor((cy - L.ly + 2) / ROW)
     if cx >= L.x0 - 28 and cx <= L.rx + 12 and cy >= L.ly - 2 and i < L.top + L.rows and menu.items[i] then
