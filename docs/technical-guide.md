@@ -139,6 +139,7 @@ python3 tools/export_glyphs.py   # regenerates glyphs.lua (and its GL.glyphs lis
 python3 tools/subset_fonts.py    # only needed when a design uses a glyph not yet in fonts/
 python3 tools/export_sdf.py      # the 3D stage's distance-field atlas (fonts/glyphs-sdf.png); needs pillow, numpy, scipy
 ```
+`export_glyphs.py` also writes `GL.fit` (from [`tools/fit_designs.py`](../tools/fit_designs.py), needs pillow and numpy): for every hero, monster and item, a shift that centres its inked footprint on its square and a scale that keeps it within `CAP` (1.3) tiles at its play zoom. Bosses are only centred. `drawStack` applies it through `o.fit`; the 3D stage and portraits frame figures themselves and ignore it.
 The self-test fails if `fonts/glyphs-sdf.png` no longer matches `GL.glyphs` (see [animation-system.md](animation-system.md), section 8).
 `fonts/glyphs-cjk.otf` and `fonts/glyphs-sym.ttf` are subsets of **Noto Sans CJK JP Bold** and **DejaVu Sans Bold** holding only the glyphs in `GL.glyphs`. `subset_fonts.py` needs `fonttools` and the two source fonts (Debian/Ubuntu `fonts-noto-cjk` + `fonts-dejavu-core`, Arch `noto-fonts-cjk` + `ttf-dejavu`; or set `NOTO_CJK` / `DEJAVU` to their paths). Re-subsetting keeps the outlines of existing glyphs identical.
 
