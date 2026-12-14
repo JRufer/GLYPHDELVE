@@ -38,6 +38,12 @@ GEAR = {
     L('丨', 0.72, '#e8eef5', s=1.0, dx=R, dy=-0.12, glow=0.35),   # blade
     L('十', 0.80, '#e0b040', s=0.42, dx=R, dy=0.2),               # crossguard
   ],
+  'knuckles': [   # the Monk's Brass Knuckles: brass bands over both wrapped fists
+    L('口', 0.73, '#c8962e', s=0.2, dx=R, dy=0.12),
+    L('口', 0.73, '#c8962e', s=0.2, dx=LH, dy=0.12),
+    L('・', 0.76, '#fff0b0', s=0.1, dx=R + 0.05, dy=0.08, glow=0.7),
+    L('・', 0.76, '#fff0b0', s=0.1, dx=LH + 0.05, dy=0.08, glow=0.7),
+  ],
   'dagger': [
     L('丨', 0.72, '#d8e0e8', s=0.52, dx=R, dy=0.0, glow=0.3),     # short blade
     L('一', 0.80, '#e0b040', s=0.26, dx=R, dy=0.2),               # small guard
@@ -1684,6 +1690,24 @@ MONSTERS.update({
 })
 
 ITEMS.update({
+  'knuckles': [  # Brass Knuckles: a brass grip bar under four finger rings
+    L('一', 0.04, '#4a3410', s=0.74, dy=0.2),
+    L('一', 0.07, '#b8862a', s=0.7, dy=0.16),
+    L('◆', 0.06, '#8a6420', s=0.2, dx=-0.34, dy=0.14),
+    L('◆', 0.06, '#8a6420', s=0.2, dx=0.34, dy=0.14),
+    L('口', 0.10, '#d8a840', s=0.22, dx=-0.27, dy=-0.04),
+    L('口', 0.10, '#d8a840', s=0.22, dx=-0.09, dy=-0.06),
+    L('口', 0.10, '#d8a840', s=0.22, dx=0.09, dy=-0.06),
+    L('口', 0.10, '#d8a840', s=0.22, dx=0.27, dy=-0.04),
+    L('・', 0.13, '#fff4c0', s=0.1, dx=0.12, dy=-0.16, glow=0.9),
+  ],
+  'thunder': [  # Thunder Stone: a dark storm-stone split by a glowing crack, ringed by a faint charge
+    L('◯', 0.03, '#ffd040', s=0.74, glow=0.5, shadow=0),
+    L('●', 0.05, '#252a3a', s=0.5),
+    L('●', 0.09, '#3e4660', s=0.38, dx=-0.04, dy=-0.04),
+    L('乙', 0.13, '#ffe060', s=0.28, glow=1.3),
+    L('・', 0.15, '#ffffff', s=0.1, dx=0.08, dy=-0.1, glow=1.2),
+  ],
   'frostheart': [  # Level III's prize: a heart of blue ice
     L('◆', 0.06, '#2e6684', s=0.6),
     L('◆', 0.16, '#6ab8e0', s=0.46, glow=0.6),
