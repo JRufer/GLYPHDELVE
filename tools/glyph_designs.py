@@ -237,6 +237,10 @@ HERO_BODIES = {
   ],
 }
 HERO_SPLIT = {'mage': 6, 'amazon': 14, 'hook': 9, 'monk': 11}
+# Play view only: shift a hero's whole figure up the screen (tiles, -y = north) so it sits
+# centred on its square. The Monk's and Amazon's long legs reach into the square below otherwise.
+# The upright 3D stage grounds figures by their feet, so it ignores this.
+HERO_NUDGE = {'monk': -0.16, 'amazon': -0.18}
 
 # --------------------------------------------------------------- MONSTERS
 MONSTERS = {
